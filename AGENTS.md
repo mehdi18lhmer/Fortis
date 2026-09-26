@@ -5,7 +5,7 @@ Architecture and folder organization only. Do not implement applications, servic
 
 The reference is `Document of archecture.png`. Read `docs/architecture/README.md` for the folder mapping and boundaries.
 
-Existing website files remain in `dist/`. Preserve them and `.openai/hosting.json`.
+Existing website files live in `apps/website/dist/`. Original supplied website images live in `apps/website/reference-images/`. Preserve their contents. `.openai/hosting.json` points to `apps/website/dist`.
 
 ## Browsing
 Use `/browse` from gstack for web browsing. Never use `mcp__claude-in-chrome__*` tools.

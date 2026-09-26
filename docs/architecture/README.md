@@ -8,7 +8,7 @@ This document maps the supplied diagram to folders. **There is no new applicatio
 
 | Folder | Responsibility |
 | --- | --- |
-| `apps/website` | Public marketing website; existing implementation remains in root `dist/` |
+| `apps/website` | Public marketing website; existing static files in `apps/website/dist/` |
 | `apps/customer-web` | Customer web banking |
 | `apps/mobile` | Customer mobile banking, React Native |
 | `apps/admin` | Administration portal |
@@ -16,7 +16,7 @@ This document maps the supplied diagram to folders. **There is no new applicatio
 | `apps/support` | Customer support portal |
 | `apps/operations` | Operations portal |
 
-The diagram names Next.js for the marketing website and React Native for mobile. Other framework and vendor choices remain undecided. The current website is static HTML/CSS/JavaScript; no migration has been performed.
+The diagram names Next.js for the marketing website and React Native for mobile. Other framework and vendor choices remain undecided. The current website is static HTML/CSS/JavaScript; it has only been relocated into `apps/website/dist/`, without a framework migration.
 
 ## Backend boundaries
 

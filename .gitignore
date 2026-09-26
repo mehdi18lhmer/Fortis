@@ -12,4 +12,4 @@ node_modules/
 .expo/
 *.tsbuildinfo
 
-# The existing website in root dist/ is intentionally tracked.
+# The existing website in apps/website/dist/ is intentionally tracked.

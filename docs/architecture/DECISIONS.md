@@ -2,7 +2,7 @@
 
 ## Existing website
 
-Keep `dist/` and `.openai/hosting.json` unchanged. `apps/website` is a reserved place in the proposed structure, not a migrated application. A future Next.js migration needs its own agreed scope.
+The user requested that the complete existing website be placed inside `apps/website`. Static files now live in `apps/website/dist/`; original supplied images live in `apps/website/reference-images/`. `.openai/hosting.json` stays at the repository root and points to the relocated site. File contents and design are unchanged. A future Next.js migration needs its own agreed scope.
 
 ## Frameworks and deployment granularity
 

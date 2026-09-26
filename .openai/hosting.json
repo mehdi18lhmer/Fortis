@@ -1,6 +1,6 @@
 {
   "static": {
-    "directory": "dist"
+    "directory": "apps/website/dist"
   },
   "project_id": "appgprj_6ab7f187868881919b0d05b5e8be97c2"
 }

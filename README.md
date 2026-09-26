@@ -1,22 +1,24 @@
 # Fortis — website and app architecture
 
-This folder now contains the **architecture structure only**, following `Document of archecture.png`. The new folders contain documentation, not application code.
+This folder now contains the **architecture structure only**, following `Document of archecture.png`. The architecture folders contain documentation. `apps/website` contains the existing static website; no new application code has been written.
 
 ## Existing website
 
-Your website stays exactly where it was:
+The complete existing website is organized under `apps/website`:
 
-- `dist/index.html` — landing page
-- `dist/assets/` — styles, scripts and photos
-- `.openai/hosting.json` — existing hosting configuration
+- `apps/website/dist/index.html` — landing page
+- `apps/website/dist/assets/` — styles, scripts and photos
+- `apps/website/reference-images/` — original supplied website images
+- `apps/website/README.md` — website documentation and preview instructions
+- `.openai/hosting.json` — hosting configuration, now pointing to `apps/website/dist`
 
-The website has not been moved, redesigned or migrated. Original supplied images and the architecture PNG are preserved.
+Only file locations have changed. Website content, design and functionality are preserved. The platform architecture PNG remains at the repository root.
 
 ## Planned organization
 
 ```text
 apps/
-  website/          Public website (reserved; existing files remain in dist)
+  website/          Existing static website, assets and reference images
   customer-web/     Customer web banking
   mobile/           Customer mobile banking
   admin/            Administration portal

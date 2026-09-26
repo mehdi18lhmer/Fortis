@@ -32,3 +32,7 @@ No build, runtime, database or security-control tests apply to this documentatio
 ## Still open
 
 The decisions document remains authoritative for unresolved implementation choices. In particular, transactional recovery/reservation semantics, permission assignments, provider contracts and production recovery/SLO requirements must be resolved and later tested. Folder completeness must not be mistaken for a production-ready design.
+
+## Subsequent website organization
+
+Following the user’s request, the existing website was moved from root `dist/` to `apps/website/dist/`; the supplied website images moved to `apps/website/reference-images/`. Hosting and documentation paths were updated. The documentation-only checks above describe the architecture review before this relocation: the website folder now intentionally contains existing code, while the other architecture areas remain documentation-only. No website implementation or design was changed.

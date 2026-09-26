@@ -23,6 +23,6 @@ Review scope: the local `Document of archecture.png` and the documentation-only 
 
 The shared-package folders and the exact names of logical service folders are organizational choices. The PNG does not require a separate deployable process for every folder. No additional banking products or business services have been invented to populate the tree.
 
-The existing website lives in root `dist/`. `apps/website` reserves its place in the proposed application structure without creating a second editable copy. Migration remains a separate decision.
+The complete existing website lives in `apps/website/dist/`, with original supplied images in `apps/website/reference-images/`. There is one editable copy. The hosting configuration points to this location; migration to a new framework remains a separate decision.
 
 This confirms coverage of the diagram's major blocks. It does not establish that API contracts, schemas, provider behavior or operational controls have been implemented or proven.
