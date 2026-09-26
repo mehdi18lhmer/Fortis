@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f56a32">
+  <title>Fortis — L’argent avance. Vous aussi.</title>
+  <meta name="description" content="Découvrez Fortis, une vision plus claire et plus simple de vos finances au quotidien : épargne, carte, assistant, sécurité et investissement, pensés pour le Maroc.">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="/assets/site.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+  <script defer src="/assets/main.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "Fortis",
+    "url": "https://fortis.ma",
+    "description": "Fortis est une vision conceptuelle d’une expérience financière plus claire, pensée pour le Maroc.",
+    "slogan": "L’argent avance. Vous aussi."
+  }
+  </script>
+</head>
+<body>
+  <div class="scroll-progress" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Fortis, accueil">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span>fortis<span class="brand-period">.</span></span>
+    </a>
+    <button class="menu-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="primary-nav">
+      <span></span><span></span>
+    </button>
+    <nav class="primary-nav" id="primary-nav" aria-label="Navigation principale">
+      <a href="#experience">L’expérience</a>
+      <a href="#epargne">Épargne</a>
+      <a href="#carte">La carte</a>
+      <a href="#offres">Nos offres</a>
+      <a href="#vision">Notre vision</a>
+      <a class="nav-cta" href="#decouvrir">Découvrir Fortis <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-bg-shade" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow eyebrow-light"><span class="eyebrow-dot"></span> Une nouvelle vision de la finance</div>
+          <h1 id="hero-title"><span>L’argent avance.</span><span class="hero-title-second">Vous aussi<span class="orange-dot">.</span></span></h1>
+          <p class="hero-description">Une expérience financière plus claire, plus fluide, pensée pour suivre votre rythme.</p>
+          <div class="hero-actions">
+            <a class="button button-dark-pill" href="#experience">Découvrir Fortis</a>
+          </div>
+        </div>
+      </div>
+      <div class="hero-overlay-ui" aria-hidden="true">
+        <div class="hero-phone-frame">
+          <div class="hero-balance-card">
+            <span class="hero-balance-label">Compte Personnel</span>
+            <div class="hero-balance-amount">12 480<span>,50</span> <small>MAD</small></div>
+            <span class="hero-balance-chip">Comptes</span>
+          </div>
+          <div class="hero-trust-row">
+            <span class="trust-badge"><i>✓</i> Protection des dépôts <small>· vision</small></span>
+            <span class="trust-badge"><i>✓</i> Portabilité bancaire <small>· vision</small></span>
+          </div>
+        </div>
+      </div>
+      <a class="scroll-hint" href="#experience"><span class="scroll-line"></span><span>Faites défiler</span><span class="scroll-arrow">↓</span></a>
+      <div class="hero-bottom-label"><span>CASABLANCA · 33°35′N</span><span>DEPUIS LE MAROC</span></div>
+    </section>
+
+    <section class="intro-section section-pad" id="experience">
+      <div class="section-overline reveal"><span class="overline-number">01</span><span>Au rythme de votre vie</span><span class="overline-rule"></span><span>FORTIS, EN UN REGARD</span></div>
+      <div class="intro-grid">
+        <h2 class="intro-heading reveal">La finance<br>en <em>mouvement.</em></h2>
+        <div class="intro-copy reveal">
+          <p>Vos projets changent. Vos journées aussi. Votre expérience financière devrait pouvoir les suivre.</p>
+          <p>Fortis imagine une relation à l’argent plus lisible, pensée autour de vos choix et de vos gestes du quotidien.</p>
+          <a class="text-link" href="#vision">Voici notre vision <span aria-hidden="true">↘</span></a>
+        </div>
+      </div>
+      <div class="intro-ticker" aria-label="Fortis, plus clair, plus simple, plus proche">
+        <div class="ticker-track" aria-hidden="true"><span>PLUS CLAIR <i>✳</i> PLUS SIMPLE <i>✳</i> PLUS PROCHE <i>✳</i> PLUS CLAIR <i>✳</i> PLUS SIMPLE <i>✳</i> PLUS PROCHE <i>✳</i></span><span>PLUS CLAIR <i>✳</i> PLUS SIMPLE <i>✳</i> PLUS PROCHE <i>✳</i> PLUS CLAIR <i>✳</i> PLUS SIMPLE <i>✳</i> PLUS PROCHE <i>✳</i></span></div>
+      </div>
+    </section>
+
+    <section class="proof-section section-pad" aria-label="Pourquoi Fortis, maintenant">
+      <div class="proof-grid">
+        <div class="proof-stat reveal"><b>5M+</b><span>Marocain·e·s vivent hors du Maroc<i>*</i></span></div>
+        <div class="proof-stat reveal"><b>115 Md DH+</b><span>Transferts annuels de la diaspora<i>*</i></span></div>
+        <div class="proof-stat reveal"><b>100%</b><span>Pensée mobile, du premier geste</span></div>
+        <div class="proof-stat reveal"><b>0 DH</b><span>Pour ouvrir un compte Essentiel</span></div>
+      </div>
+      <div class="proof-badges reveal">
+        <span class="store-badge">Bientôt sur <b>l’App Store</b></span>
+        <span class="store-badge">Bientôt sur <b>Google Play</b></span>
+      </div>
+      <p class="proof-disclaimer">* Chiffres de marché indicatifs (Office des Changes, HCP) — un contexte, pas des métriques Fortis.</p>
+    </section>
+
+    <section class="feature-photo-section section-pad" id="epargne" aria-labelledby="epargne-title">
+      <div class="story-meta reveal"><span>02 — VOTRE ÉPARGNE</span><span>MISE DE CÔTÉ, SANS EFFORT</span></div>
+      <div class="feature-photo-layout">
+        <div class="photo-panel reveal" aria-label="Photo illustrant l’épargne Fortis">
+          <div class="photo-panel-figure figure-epargne" aria-hidden="true"></div>
+          <div class="photo-panel-shade" aria-hidden="true"></div>
+          <div class="floating-chip chip-savings">
+            <span>Objectif Voyage</span>
+            <b>3 200 <small>/ 5 000 MAD</small></b>
+            <i class="chip-bar"><i style="width:64%"></i></i>
+          </div>
+          <div class="photo-panel-caption">Photo générée par IA · illustration</div>
+        </div>
+        <div class="story-copy feature-photo-copy reveal">
+          <span class="story-kicker"><span class="kicker-dot"></span> La vie, plus l’épargne</span>
+          <h2 id="epargne-title">Un objectif clair.<br><em>Un geste suffit.</em></h2>
+          <p>Définissez une cagnotte, laissez Fortis y glisser automatiquement de petits montants, et regardez-la grandir — sans jamais y penser deux fois.</p>
+          <a class="button button-orange button-sm-inline" href="#offres">Découvrir l’épargne Fortis <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="story-section story-overview section-pad" aria-labelledby="overview-title">
+      <div class="story-meta reveal"><span>03 — UNE VUE D’ENSEMBLE</span><span>VOTRE ARGENT, EN CLAIR</span></div>
+      <div class="story-layout">
+        <div class="story-copy reveal">
+          <span class="story-kicker"><span class="kicker-dot"></span> Comprendre, simplement</span>
+          <h2 id="overview-title">Tout voir.<br><em>Mieux décider.</em></h2>
+          <p>Un aperçu net de ce qui entre, de ce qui sort et de ce qui compte pour vous. L’essentiel, au même endroit.</p>
+          <a class="text-link" href="#decouvrir">Explorer l’expérience <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="dashboard-art reveal" aria-label="Illustration de tableau de bord conceptuel">
+          <div class="dashboard-window">
+            <div class="dash-top"><span class="dash-logo"><i></i> fortis</span><span class="dash-avatar">S</span></div>
+            <div class="dash-welcome"><span><small>JEUDI 18 SEPTEMBRE</small><b>Bonjour, Sara <i>✳</i></b></span><span class="dash-period">Ce mois ⌄</span></div>
+            <div class="dash-panels">
+              <div class="dash-panel dash-balance"><span>APERÇU DE VOTRE MOIS</span><b>12 480,50 <small>MAD</small></b><div class="dash-balance-foot"><span><i>↗</i> +8,4 %</span><small>par rapport au mois dernier</small></div></div>
+              <div class="dash-panel dash-spending"><div class="chart-title"><span>Dépenses</span><b>3 260 <small>MAD</small></b></div><div class="bar-chart"><i style="height:32%"></i><i style="height:45%"></i><i style="height:39%"></i><i style="height:65%"></i><i style="height:53%"></i><i style="height:82%"></i><i style="height:59%"></i><i style="height:70%"></i><i style="height:48%"></i><i style="height:92%"></i><i style="height:61%"></i><i style="height:75%"></i></div><div class="chart-labels"><span>01</span><span>08</span><span>15</span><span>22</span><span>30</span></div></div>
+            </div>
+            <div class="dash-lower"><span><i class="legend-dot"></i> Quotidien <b>1 420 MAD</b></span><span><i class="legend-dot legend-orange"></i> Projets <b>980 MAD</b></span><span><i class="legend-dot legend-yellow"></i> Sorties <b>860 MAD</b></span></div>
+          </div>
+          <div class="dash-floating-note"><span class="note-icon">↗</span><span><b>Vue mensuelle</b><small>Une lecture plus facile</small></span></div>
+          <div class="dashboard-caption">APERÇU CONCEPTUEL · DONNÉES FICTIVES</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="story-section story-card-section section-pad" id="carte" aria-labelledby="card-title">
+      <div class="story-meta reveal"><span>04 — LA CARTE FORTIS</span><span>UN OBJET QUI VOUS SUIT</span></div>
+      <div class="card-story-grid">
+        <div class="card-story-art reveal">
+          <div class="card-art-glow"></div>
+          <div class="fortis-card large-card" aria-hidden="true">
+            <div class="card-shine"></div>
+            <div class="card-head"><span class="card-brand">fortis<span>.</span></span><span class="contactless">)))</span></div>
+            <div class="card-chip"><span></span><span></span><span></span><span></span></div>
+            <div class="card-bottom"><span>LE QUOTIDIEN, EN MOUVEMENT</span><span>◉</span></div>
+            <div class="card-cutout"></div>
+          </div>
+          <div class="card-orbit-mark">F<span>.</span></div>
+          <div class="card-caption">CARTE FORTIS · DESIGN CONCEPTUEL</div>
+        </div>
+        <div class="story-copy card-story-copy reveal">
+          <span class="story-kicker"><span class="kicker-dot"></span> La carte, à votre image</span>
+          <h2 id="card-title">Simple dans le geste.<br><em>Forte en caractère.</em></h2>
+          <p>Une silhouette épurée, des détails chaleureux, une identité qui ne ressemble qu’à vous. La carte Fortis est imaginée pour faire partie de votre quotidien.</p>
+          <div class="card-value-list"><span><i>01</i> Un design distinctif</span><span><i>02</i> Des gestes plus fluides</span><span><i>03</i> Une expérience cohérente</span></div>
+          <a class="text-link" href="#offres">Voir les cartes par offre <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature-photo-section section-pad" id="assistant" aria-labelledby="assistant-title">
+      <div class="story-meta reveal"><span>05 — ASSISTANT FORTIS</span><span>UNE AIDE, TOUJOURS LÀ</span></div>
+      <div class="feature-photo-layout">
+        <div class="story-copy feature-photo-copy reveal">
+          <span class="story-kicker"><span class="kicker-dot"></span> Comprendre en un instant</span>
+          <h2 id="assistant-title">Posez la question.<br><em>Obtenez la réponse.</em></h2>
+          <p>Combien ai-je dépensé en sorties ce mois-ci ? Puis-je me permettre ce virement ? L’assistant Fortis répond en clair, directement dans l’app.</p>
+          <a class="button button-ghost button-sm-inline" href="#decouvrir">Voir l’assistant en action <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="photo-panel reveal" aria-label="Photo illustrant l’assistant Fortis">
+          <div class="photo-panel-figure figure-assistant" aria-hidden="true"></div>
+          <div class="photo-panel-shade" aria-hidden="true"></div>
+          <div class="floating-chip chip-assistant">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <div><b>Assistant Fortis</b><p>« Il vous reste 640 MAD ce mois-ci. »</p></div>
+          </div>
+          <div class="photo-panel-caption">Photo générée par IA · illustration</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dark-section security-section section-pad" id="securite" aria-labelledby="security-title">
+      <div class="dark-section-orb" aria-hidden="true"></div>
+      <div class="section-overline section-overline-dark reveal"><span class="overline-number">06</span><span>Sécurité</span><span class="overline-rule"></span><span>VOTRE ARGENT, PROTÉGÉ</span></div>
+      <div class="security-layout">
+        <h2 class="dark-heading reveal" id="security-title">Toujours en<br><em>votre contrôle.</em></h2>
+        <p class="dark-intro reveal">Chaque geste est surveillé, chaque carte peut être bloquée en un instant, et vos données ne sont jamais exposées.</p>
+      </div>
+      <div class="security-grid">
+        <article class="security-item reveal"><span class="principle-icon icon-spark">✓</span><b>Chiffrement de bout en bout</b><p>Vos données restent confidentielles, à chaque instant.</p></article>
+        <article class="security-item reveal"><span class="principle-icon icon-flow">⌁</span><b>Blocage instantané</b><p>Une carte perdue se bloque en un geste, depuis l’app.</p></article>
+        <article class="security-item reveal"><span class="principle-icon icon-hand">◉</span><b>Surveillance continue</b><p>Chaque transaction est analysée pour repérer l’inhabituel.</p></article>
+      </div>
+      <a class="button button-orange security-cta reveal" href="#decouvrir">En savoir plus sur la sécurité <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <section class="feature-photo-section section-pad" id="investir" aria-labelledby="investir-title">
+      <div class="story-meta reveal"><span>07 — INVESTIR</span><span>FAIRE GRANDIR VOTRE ARGENT</span></div>
+      <div class="feature-photo-layout">
+        <div class="photo-panel reveal" aria-label="Photo illustrant l’investissement Fortis">
+          <div class="photo-panel-figure figure-investir" aria-hidden="true"></div>
+          <div class="photo-panel-shade" aria-hidden="true"></div>
+          <div class="floating-chip chip-invest">
+            <span>Portefeuille</span>
+            <b>+8,4% <small>ce mois*</small></b>
+          </div>
+          <div class="photo-panel-caption">Photo générée par IA · illustration</div>
+        </div>
+        <div class="story-copy feature-photo-copy reveal">
+          <span class="story-kicker"><span class="kicker-dot"></span> Faire fructifier, simplement</span>
+          <h2 id="investir-title">Dès 10 DH.<br><em>Sans jargon.</em></h2>
+          <p>Accédez à la bourse, passez vos ordres et suivez vos placements sans quitter l’app — pensé pour celles et ceux qui découvrent l’investissement.</p>
+          <a class="button button-orange button-sm-inline" href="#decouvrir">Découvrir l’investissement Fortis <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <p class="pricing-disclaimer">* Performance fictive, à titre d’illustration. Chaque investissement comporte des risques, y compris de perte en capital.</p>
+    </section>
+
+    <section class="tabs-section section-pad" aria-labelledby="tabs-title">
+      <div class="section-overline reveal"><span class="overline-number">✳</span><span>Un rythme, plusieurs vies</span><span class="overline-rule"></span><span>FORTIS VOUS SUIT PARTOUT</span></div>
+      <h2 id="tabs-title" class="intro-heading reveal">Où que vous soyez,<br><em>Fortis avance avec vous.</em></h2>
+      <div class="tabs-shell reveal">
+        <div class="tabs-nav" role="tablist" aria-label="Cas d’usage Fortis">
+          <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-voyage" data-tab="voyage">Voyage</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-installation" data-tab="installation">Installation</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-quotidien" data-tab="quotidien">Quotidien</button>
+        </div>
+        <div class="tabs-stage">
+          <div class="tab-panel photo-panel is-active" id="panel-voyage" data-panel="voyage" role="tabpanel">
+            <div class="photo-panel-figure figure-tab-voyage" aria-hidden="true"></div>
+            <div class="photo-panel-shade" aria-hidden="true"></div>
+            <div class="tab-panel-copy"><b>En voyage</b><p>Payez sans frais cachés, où que vous atterrissiez.</p></div>
+            <div class="photo-panel-caption">Photo générée par IA · illustration</div>
+          </div>
+          <div class="tab-panel photo-panel" id="panel-installation" data-panel="installation" role="tabpanel">
+            <div class="photo-panel-figure figure-tab-installation" aria-hidden="true"></div>
+            <div class="photo-panel-shade" aria-hidden="true"></div>
+            <div class="tab-panel-copy"><b>En vous installant</b><p>Ouvrez un compte à distance, avant même d’arriver.</p></div>
+            <div class="photo-panel-caption">Photo générée par IA · illustration</div>
+          </div>
+          <div class="tab-panel photo-panel" id="panel-quotidien" data-panel="quotidien" role="tabpanel">
+            <div class="photo-panel-figure figure-tab-quotidien" aria-hidden="true"></div>
+            <div class="photo-panel-shade" aria-hidden="true"></div>
+            <div class="tab-panel-copy"><b>Au quotidien</b><p>Suivez chaque dirham, sans y consacrer une minute de plus.</p></div>
+            <div class="photo-panel-caption">Photo générée par IA · illustration</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dark-section section-pad" id="vision">
+      <div class="dark-section-orb" aria-hidden="true"></div>
+      <div class="section-overline section-overline-dark reveal"><span class="overline-number">08</span><span>La vision Fortis</span><span class="overline-rule"></span><span>CONÇUE POUR VOTRE QUOTIDIEN</span></div>
+      <div class="dark-heading-grid">
+        <h2 class="dark-heading reveal">Plus de place<br>pour <em>l’essentiel.</em></h2>
+        <p class="dark-intro reveal">La technologie doit rendre les choses plus simples. Pas plus compliquées. Fortis imagine des outils discrets, une expérience lisible, et le contrôle là où il devrait toujours être : entre vos mains.</p>
+      </div>
+      <div class="principles-grid">
+        <article class="principle-card"><div class="principle-icon icon-spark">✳</div><span class="principle-index">01 / CLARTÉ</span><h3>Tout devient<br>plus lisible.</h3><p>Une interface pensée pour vous aider à comprendre, en un regard.</p><span class="principle-arrow">↗</span></article>
+        <article class="principle-card"><div class="principle-icon icon-flow">↗</div><span class="principle-index">02 / FLUIDITÉ</span><h3>Chaque geste<br>trouve sa place.</h3><p>Une expérience construite autour des actions que vous faites vraiment.</p><span class="principle-arrow">↗</span></article>
+        <article class="principle-card"><div class="principle-icon icon-hand">⌘</div><span class="principle-index">03 / MAÎTRISE</span><h3>Vous gardez<br>la main.</h3><p>Des choix simples, des repères clairs, et une relation plus sereine à vos finances.</p><span class="principle-arrow">↗</span></article>
+      </div>
+      <div class="dark-footer-note reveal"><span class="dark-note-line"></span><span>Une vision qui avance avec vous.</span><span>FORTIS · MAROC</span></div>
+    </section>
+
+    <section class="story-section pricing-section section-pad" id="offres" aria-labelledby="pricing-title">
+      <div class="story-meta reveal"><span>09 — VOS OFFRES</span><span>CHOISISSEZ VOTRE RYTHME</span></div>
+      <div class="pricing-intro">
+        <h2 id="pricing-title" class="reveal">Une offre pensée<br>pour <em>chaque étape.</em></h2>
+        <p class="reveal">Du compte le plus simple à l’expérience la plus complète, chaque offre Fortis grandit avec vous — sans jamais perdre en clarté.</p>
+      </div>
+      <div class="pricing-grid">
+        <article class="pricing-card">
+          <div class="pricing-card-visual">
+            <div class="fortis-card tier-card tier-essentiel" aria-hidden="true">
+              <div class="card-head"><span class="card-brand">fortis<span>.</span></span><span class="contactless">)))</span></div>
+              <div class="card-chip"><span></span><span></span><span></span><span></span></div>
+              <div class="card-bottom"><span>ESSENTIEL</span><span>◉</span></div>
+            </div>
+          </div>
+          <div class="pricing-card-body">
+            <span class="pricing-tier-name">Essentiel</span>
+            <p class="pricing-tagline">Pour démarrer, sans détour.</p>
+            <div class="pricing-price">0 <small>DH*/mois</small></div>
+            <ul class="pricing-checklist">
+              <li><i>✓</i> Carte Fortis Essentiel incluse</li>
+              <li><i>✓</i> Paiement mobile Apple Pay &amp; Google Pay</li>
+              <li><i>✓</i> Cartes virtuelles à usage unique</li>
+              <li><i>✓</i> Virements gratuits entre membres Fortis</li>
+            </ul>
+            <details class="pricing-more">
+              <summary>Voir plus</summary>
+              <ul>
+                <li><span>Retraits &amp; dépôts</span><b>Standards</b></li>
+                <li><span>Paiements TPE</span><b>Standards</b></li>
+                <li><span>Support</span><b>Par chat</b></li>
+              </ul>
+            </details>
+            <a class="button button-ghost button-sm" href="#decouvrir">Choisir Essentiel</a>
+          </div>
+        </article>
+
+        <article class="pricing-card pricing-card-highlight">
+          <span class="pricing-badge">Le plus choisi</span>
+          <div class="pricing-card-visual">
+            <div class="fortis-card tier-card tier-avantage" aria-hidden="true">
+              <div class="card-shine"></div>
+              <div class="card-head"><span class="card-brand">fortis<span>.</span></span><span class="contactless">)))</span></div>
+              <div class="card-chip"><span></span><span></span><span></span><span></span></div>
+              <div class="card-bottom"><span>AVANTAGE</span><span>◉</span></div>
+            </div>
+          </div>
+          <div class="pricing-card-body">
+            <span class="pricing-tier-name">Avantage</span>
+            <p class="pricing-tagline">Plus de fluidité, au quotidien.</p>
+            <div class="pricing-price">19 <small>DH/mois</small></div>
+            <ul class="pricing-checklist">
+              <li><i>✓</i> Tous les avantages Essentiel</li>
+              <li><i>✓</i> Carte Fortis Gold incluse</li>
+              <li><i>✓</i> Plafonds plus élevés</li>
+              <li><i>✓</i> 3 opérations premium offertes / mois</li>
+            </ul>
+            <details class="pricing-more">
+              <summary>Voir plus</summary>
+              <ul>
+                <li><span>Virements confrères</span><b>1 offert</b></li>
+                <li><span>Dépôt de chèques</span><b>1 offert</b></li>
+                <li><span>Cash Express Automatique</span><b>1 offert</b></li>
+              </ul>
+            </details>
+            <a class="button button-orange button-sm" href="#decouvrir">Choisir Avantage</a>
+          </div>
+        </article>
+
+        <article class="pricing-card">
+          <div class="pricing-card-visual">
+            <div class="fortis-card tier-card tier-prime" aria-hidden="true">
+              <div class="card-shine"></div>
+              <div class="card-head"><span class="card-brand">fortis<span>.</span></span><span class="contactless">)))</span></div>
+              <div class="card-chip"><span></span><span></span><span></span><span></span></div>
+              <div class="card-bottom"><span>PRIME</span><span>◉</span></div>
+            </div>
+          </div>
+          <div class="pricing-card-body">
+            <span class="pricing-tier-name">Prime</span>
+            <p class="pricing-tagline">Le quotidien, sans compromis.</p>
+            <div class="pricing-price">49 <small>DH/mois</small></div>
+            <ul class="pricing-checklist">
+              <li><i>✓</i> Tous les avantages Avantage</li>
+              <li><i>✓</i> Carte Fortis World incluse</li>
+              <li><i>✓</i> Opérations illimitées incluses</li>
+              <li><i>✓</i> Plafonds très élevés</li>
+            </ul>
+            <details class="pricing-more">
+              <summary>Voir plus</summary>
+              <ul>
+                <li><span>Virements confrères</span><b>Illimités</b></li>
+                <li><span>Dépôts de chèques</span><b>Illimités</b></li>
+                <li><span>Cash Express Automatique</span><b>Illimité</b></li>
+              </ul>
+            </details>
+            <a class="button button-ghost button-sm" href="#decouvrir">Choisir Prime</a>
+          </div>
+        </article>
+
+        <article class="pricing-card">
+          <div class="pricing-card-visual">
+            <div class="fortis-card tier-card tier-infini" aria-hidden="true">
+              <div class="card-head"><span class="card-brand">fortis<span>.</span></span><span class="contactless">)))</span></div>
+              <div class="card-chip"><span></span><span></span><span></span><span></span></div>
+              <div class="card-bottom"><span>INFINI</span><span>◉</span></div>
+            </div>
+          </div>
+          <div class="pricing-card-body">
+            <span class="pricing-tier-name">Infini</span>
+            <p class="pricing-tagline">L’expérience, dans le détail.</p>
+            <div class="pricing-price">129 <small>DH/mois</small></div>
+            <ul class="pricing-checklist">
+              <li><i>✓</i> Tous les avantages Prime</li>
+              <li><i>✓</i> Carte Fortis Infinite incluse</li>
+              <li><i>✓</i> Accompagnement dédié</li>
+              <li><i>✓</i> Avantages lifestyle exclusifs</li>
+            </ul>
+            <details class="pricing-more">
+              <summary>Voir plus</summary>
+              <ul>
+                <li><span>Support</span><b>Prioritaire 24/7</b></li>
+                <li><span>Offres partenaires</span><b>Exclusives</b></li>
+                <li><span>Assurance voyage</span><b>Incluse</b></li>
+              </ul>
+            </details>
+            <a class="button button-ghost button-sm" href="#decouvrir">Choisir Infini</a>
+          </div>
+        </article>
+      </div>
+      <p class="pricing-disclaimer reveal">* 0 DH s’applique aux services inclus dans l’offre Essentiel. Offres et tarifs indicatifs · vision conceptuelle Fortis.</p>
+    </section>
+
+    <section class="closing-section section-pad" id="decouvrir">
+      <div class="closing-pattern" aria-hidden="true"><span>F</span><span>F</span><span>F</span><span>F</span><span>F</span></div>
+      <div class="closing-content reveal">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Chaque chose en son temps</div>
+        <h2>Le futur de vos finances<br><em>se dessine maintenant.</em></h2>
+        <p>Fortis est une vision en construction. Suivez son évolution et imaginez la suite avec nous.</p>
+        <a class="button button-dark" href="#top">Revenir au début <span aria-hidden="true">↑</span></a>
+      </div>
+      <div class="closing-side-label">À SUIVRE <span>✳</span></div>
+    </section>
+  </main>
+
+  <footer class="site-footer site-footer-big">
+    <div class="footer-top section-pad">
+      <div class="footer-brand-col">
+        <a class="brand footer-brand" href="#top" aria-label="Fortis, haut de page">
+          <span class="brand-mark brand-mark-dark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>fortis<span class="brand-period">.</span></span>
+        </a>
+        <p class="footer-motto">L’argent avance. Vous aussi.</p>
+      </div>
+      <div class="footer-links-col">
+        <span class="footer-col-title">Explorer</span>
+        <a href="#experience">L’expérience</a>
+        <a href="#epargne">Épargne</a>
+        <a href="#carte">La carte</a>
+        <a href="#investir">Investir</a>
+        <a href="#offres">Nos offres</a>
+      </div>
+      <div class="footer-links-col">
+        <span class="footer-col-title">Fortis</span>
+        <a href="#securite">Sécurité</a>
+        <a href="#vision">Notre vision</a>
+        <a href="#decouvrir">À suivre</a>
+      </div>
+      <div class="footer-links-col footer-contact-col">
+        <span class="footer-col-title">Restons en contact</span>
+        <a href="mailto:contact@fortis.ma">contact@fortis.ma</a>
+        <span class="footer-note">Fortis est une vision conceptuelle en construction. Aucune donnée réelle n’est collectée sur ce site.</span>
+      </div>
+    </div>
+    <div class="footer-bottom section-pad">
+      <span class="footer-right">CONCEPT FORTIS <i>✳</i> MAROC · 2026</span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# customer
+
+**Architecture placeholder — no service code.**
+
+Profiles and consent.
+
+Owns its domain database. Other services must use its authorized API or events, never access its tables directly.
+
+See [system architecture](../../docs/architecture/README.md).
