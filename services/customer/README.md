@@ -1,9 +1,10 @@
-# customer
+# Customer Service
 
-**Architecture placeholder — no service code.**
+See [ARCHITECTURE.md §6.3](../../ARCHITECTURE.md).
 
-Profiles and consent.
-
-Owns its domain database. Other services must use its authorized API or events, never access its tables directly.
-
-See [system architecture](../../docs/architecture/README.md).
+## Responsibilities
+- Customer profile
+- Preferences + language
+- Risk profile
+- BOA customer references
+- Consent management

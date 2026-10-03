@@ -1,0 +1,7 @@
+{
+  "tabs": { "home": "Accueil", "cards": "Cartes", "pay": "Payer", "profile": "Profil" },
+  "home": { "balance": "Solde disponible", "recentTransactions": "Transactions récentes" },
+  "cards": { "freeze": "Bloquer la carte", "unfreeze": "Débloquer la carte" },
+  "pay": { "transfer": "Virement", "bills": "Payer une facture", "topUp": "Recharge mobile" },
+  "profile": { "language": "Langue", "security": "Sécurité", "support": "Assistance" }
+}

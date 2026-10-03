@@ -1,9 +1,11 @@
-# account
+# Account Service
 
-**Architecture placeholder — no service code.**
+See [ARCHITECTURE.md §6.4](../../ARCHITECTURE.md).
 
-Account lifecycle and freeze state; balances are ledger projections.
-
-Owns its domain database. Other services must use its authorized API or events, never access its tables directly.
-
-See [system architecture](../../docs/architecture/README.md).
+## Responsibilities
+- Account overview
+- Balance + IBAN / RIB
+- Account details + status
+- Account statements
+- Account aggregation
+- BOA is the source of truth — never own the ledger

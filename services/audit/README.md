@@ -1,9 +1,10 @@
-# audit
+# Audit Service
 
-**Architecture placeholder — no service code.**
+See [ARCHITECTURE.md §6.11](../../ARCHITECTURE.md).
 
-Append-only audit ingestion and WORM export.
-
-Owns its domain database. Other services must use its authorized API or events, never access its tables directly.
-
-See [system architecture](../../docs/architecture/README.md).
+## Responsibilities
+- Immutable logs
+- Compliance records
+- Access tracking
+- Admin actions
+- Audit trail (incl. every AI tool call)

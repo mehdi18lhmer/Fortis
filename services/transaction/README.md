@@ -1,9 +1,11 @@
-# transaction
+# Transaction Service
 
-**Architecture placeholder — no service code.**
+See [ARCHITECTURE.md §6.7](../../ARCHITECTURE.md).
 
-Idempotent transaction orchestration and outbox.
-
-Owns its domain database. Other services must use its authorized API or events, never access its tables directly.
-
-See [system architecture](../../docs/architecture/README.md).
+## Responsibilities
+- Transaction history
+- Normalization
+- AI enrichment
+- Categorization
+- Search + filters
+- Statements

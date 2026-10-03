@@ -1,9 +1,10 @@
-# notification
+# Notification Service
 
-**Architecture placeholder — no service code.**
+See [ARCHITECTURE.md §6.8](../../ARCHITECTURE.md).
 
-Push, SMS and email delivery.
-
-Owns its domain database. Other services must use its authorized API or events, never access its tables directly.
-
-See [system architecture](../../docs/architecture/README.md).
+## Responsibilities
+- Push (FCM / APNs)
+- Email
+- SMS
+- In-app messages
+- Templates

@@ -1,5 +1,6 @@
-# contracts
+# Contracts
 
-**Reserved shared-package boundary — no code.**
+See [ARCHITECTURE.md shared](../../ARCHITECTURE.md).
 
-Future API requests/responses, event schemas, versioning rules and shared boundary types. No shared domain database or business state.
+## Responsibilities
+- Shared domain types and zod schemas used by every app and service

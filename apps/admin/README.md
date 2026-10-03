@@ -1,7 +1,7 @@
-# Administration portal
+# Fortis — Admin Portal
 
-**Architecture placeholder — no application code.**
+[ARCHITECTURE.md §4.3](../../ARCHITECTURE.md) — Next.js, port 3001.
 
-Staff access, roles and platform configuration.
-
-Staff authentication and explicit permissions. Administrative actions must be audited.
+```
+pnpm --filter @fortis/admin dev
+```

@@ -1,0 +1,21 @@
+{
+  "name": "@fortis/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@fortis/account": "workspace:*",
+    "@fortis/ai-transaction-classification": "workspace:*",
+    "@fortis/banking-provider": "workspace:*",
+    "@fortis/observability": "workspace:*",
+    "@fortis/transaction": "workspace:*",
+    "fastify": "^5.12.5"
+  },
+  "devDependencies": { "tsx": "^4.20.0" }
+}

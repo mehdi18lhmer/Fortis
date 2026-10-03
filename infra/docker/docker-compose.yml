@@ -1,0 +1,47 @@
+# Local data layer — ARCHITECTURE.md §10. Start with: pnpm infra:up
+name: fortis
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: fortis
+      POSTGRES_PASSWORD: fortis
+      POSTGRES_DB: fortis
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../packages/db/migrations:/docker-entrypoint-initdb.d:ro
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  kafka:
+    # Kafka-compatible broker for local dev
+    image: redpandadata/redpanda:latest
+    command: ["redpanda", "start", "--mode", "dev-container", "--kafka-addr", "0.0.0.0:9092", "--advertise-kafka-addr", "localhost:9092"]
+    ports: ["9092:9092"]
+
+  minio:
+    # S3-compatible object storage (KYC docs, statements, receipts)
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: fortis
+      MINIO_ROOT_PASSWORD: fortis-secret
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: [../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:latest
+    ports: ["3030:3000"]
+
+volumes:
+  pgdata:
+  miniodata:

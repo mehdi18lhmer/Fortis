@@ -1,15 +1,14 @@
-# Local tools and machine files
-.gstack/
-.DS_Store
+node_modules/
+dist/
+.next/
+.expo/
+.turbo/
+coverage/
 *.log
-
-# Local secrets and future generated dependencies/build caches
 .env
 .env.*
 !.env.example
-node_modules/
-.next/
-.expo/
-*.tsbuildinfo
-
-# The existing website in apps/website/dist/ is intentionally tracked.
+.DS_Store
+.gstack/
+infra/terraform/**/.terraform/
+infra/terraform/**/*.tfstate*

@@ -1,11 +1,10 @@
-# Fortis
+<!-- BEGIN:turborepo-agent-rules -->
 
-## Current scope
-Architecture and folder organization only. Do not implement applications, services, dependencies, infrastructure configuration or design changes until the user explicitly asks for implementation.
+# This is NOT the Turborepo you know
 
-The reference is `Document of archecture.png`. Read `docs/architecture/README.md` for the folder mapping and boundaries.
+Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
 
-Existing website files live in `apps/website/dist/`. Original supplied website images live in `apps/website/reference-images/`. Preserve their contents. `.openai/hosting.json` points to `apps/website/dist`.
+Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
 
-## Browsing
-Use `/browse` from gstack for web browsing. Never use `mcp__claude-in-chrome__*` tools.
+This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
+<!-- END:turborepo-agent-rules -->

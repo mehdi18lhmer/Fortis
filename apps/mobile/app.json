@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Fortis",
+    "slug": "fortis",
+    "scheme": "fortis",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "bundleIdentifier": "ma.fortis.app", "supportsTablet": false },
+    "android": { "package": "ma.fortis.app" },
+    "plugins": ["expo-router", "expo-localization"],
+    "extra": { "supportsRTL": true }
+  }
+}

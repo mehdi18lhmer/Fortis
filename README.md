@@ -1,40 +1,46 @@
-# Fortis — website and app architecture
+# Fortis
 
-This folder now contains the **architecture structure only**, following `Document of archecture.png`. The architecture folders contain documentation. `apps/website` contains the existing static website; no new application code has been written.
+**AI-native neobank powered by Bank of Africa.** BOA owns the bank; Fortis owns the experience.
 
-## Existing website
+👉 Read **[ARCHITECTURE.md](ARCHITECTURE.md)** first. It is the source of truth.
 
-The complete existing website is organized under `apps/website`:
+## Repository layout
 
-- `apps/website/dist/index.html` — landing page
-- `apps/website/dist/assets/` — styles, scripts and photos
-- `apps/website/reference-images/` — original supplied website images
-- `apps/website/README.md` — website documentation and preview instructions
-- `.openai/hosting.json` — hosting configuration, now pointing to `apps/website/dist`
-
-Only file locations have changed. Website content, design and functionality are preserved. The platform architecture PNG remains at the repository root.
-
-## Planned organization
-
-```text
+```
 apps/
-  website/          Existing static website, assets and reference images
-  customer-web/     Customer web banking
-  mobile/           Customer mobile banking
-  admin/            Administration portal
-  fraud-analyst/    Fraud review portal
-  support/          Customer support portal
-  operations/       Operations portal
-services/           Banking, gateway, fraud and event-processing boundaries
-packages/           Shared contracts, UI, tokens and technical utilities
-infra/              Edge, data, events, storage, monitoring and deployment plans
-docs/architecture/  System mapping, open decisions and future implementation order
-tests/              Reserved verification structure
-scripts/            Reserved future tooling
+  api/                 Fortis API — the edge entry point (§5)
+  mobile/              React Native + Expo, 4 tabs (§4.1)
+  web/                 Customer web banking, Next.js (§4.2)
+  admin/               Admin Portal + Admin AI Agent UI, Next.js (§4.3)
+  developer-portal/    Partner docs, Next.js (§4.4)
+services/              Core platform services (§6)
+  identity  kyc  customer  account  payments  card
+  transaction  notification  risk-fraud  support  audit
+ai/                    AI platform layer (§8)
+  assistant  orchestrator  tool-gateway  policy-engine  admin-agent
+  financial-intelligence  transaction-classification  rag  ops-copilot
+packages/
+  banking-provider/    BankingProvider + Mock / Sandbox / Production BOA (§9)
+  contracts/           Shared domain types
+  events/              Kafka topics + EventBus (§7)
+  db/                  Postgres schemas + migrations (§10)
+  i18n/                Arabic (RTL), French, English
+  observability/       Logger (redacts secrets), OpenTelemetry
+infra/                 Docker, Kubernetes, Terraform, monitoring (§10–11)
+tests/e2e/             End-to-end flows
+docs/                  Diagram + ADRs
 ```
 
-Start with [the architecture map](docs/architecture/README.md). It lists all backend domains and their responsibilities, following the supplied diagram.
+## Getting started
 
-**No new dependencies, application code, database setup, container configuration or cloud resources are included.**
+```bash
+pnpm install
+cp .env.example .env
+pnpm infra:up          # Postgres, Redis, Kafka, MinIO, Prometheus, Grafana (needs Docker)
+pnpm --filter @fortis/api dev      # http://localhost:4000/health
+pnpm --filter @fortis/admin dev    # http://localhost:3001
+pnpm --filter @fortis/mobile dev   # Expo
+pnpm test
+```
 
-The [diagram coverage map](docs/architecture/COVERAGE.md) shows how each major PNG block is represented. [Flows and ownership](docs/architecture/FLOWS.md) explains interactions, and [the review record](docs/architecture/REVIEW.md) records what has been checked.
+Development uses the **Mock BOA provider** (`BANKING_PROVIDER=mock`), so no bank access is needed.

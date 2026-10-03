@@ -1,7 +1,8 @@
-# Customer mobile banking
+# Fortis Mobile
 
-**Architecture placeholder — no application code.**
+[ARCHITECTURE.md §4.1](../../ARCHITECTURE.md) — React Native + Expo + TypeScript. 4 tabs: Home, Cards, Pay, Profile.
 
-The customer banking experience on iOS and Android.
-
-React Native is named in the diagram. Calls the API gateway; device trust and secure sessions belong in the later implementation.
+```
+pnpm --filter @fortis/mobile dev
+```
+Run `npx expo install --check` after upgrading Expo to keep native versions aligned.
