@@ -1,0 +1,169 @@
+.section {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Café payment photo behind the cards (static). */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Lighter than before so her face shows; still dark enough for white text, fading to black at the edges. */
+  background:
+    radial-gradient(90% 70% at 50% 45%, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.3) 9%, rgba(0, 0, 0, 0.25) 60%, rgba(0, 0, 0, 0.55) 85%, #000 100%);
+}
+
+.inner {
+  position: relative;
+}
+
+.stage {
+  position: relative;
+  height: 300px;
+  max-width: 640px;
+  margin: 56px auto 0;
+  perspective: 1100px;
+}
+
+.card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  max-width: 72vw;
+  aspect-ratio: 1.586;
+  border-radius: 16px;
+  padding: 20px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+/* Before JS runs, only show the physical cards. */
+.card[data-mode="virtual"] {
+  opacity: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.emv {
+  width: 38px;
+  height: 28px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #e9d9a6, #b89a52);
+}
+
+.pan {
+  font-family: var(--f-display);
+  letter-spacing: 0.12em;
+  font-size: 15px;
+  opacity: 0.9;
+}
+
+.type {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.metal {
+  background: linear-gradient(125deg, #3a3b42, #9a9ba3 38%, #2b2c31 60%, #7c7d85);
+}
+
+.blue {
+  background: linear-gradient(135deg, #3341d6, #1d2690);
+}
+
+.sand {
+  background: linear-gradient(135deg, #f0a93b, #c2671f);
+  color: #2a1608;
+}
+
+.v1 {
+  background: linear-gradient(135deg, #ff7a59, #c2367a);
+}
+
+.v2 {
+  background: linear-gradient(135deg, #2fbf8a, #0f6b52);
+}
+
+.v3 {
+  background: linear-gradient(135deg, #6f79ff, #26145c);
+}
+
+.toggle {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 36px;
+}
+
+.tab {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: var(--pill);
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+
+/* Keeps the headline and copy readable over the lighter photo. */
+.inner h2,
+.inner p {
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.55),
+    0 2px 18px rgba(0, 0, 0, 0.5);
+}
+
+.inner p {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+/* Smooth glide only when switching Physical/Virtual by click; scroll-driven moves are instant. */
+.animating .card {
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.4s;
+}
+
+.brandMark {
+  width: 15px;
+  height: 18px;
+}

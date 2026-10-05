@@ -1,0 +1,220 @@
+/* Fortis landing — design tokens and shared primitives.
+   Revolut-style long scroll: alternating light/dark bands, centered statements,
+   one product visual per band. The arch (riad doorway) is the recurring motif. */
+
+:root {
+  --paper: #ffffff;
+  --paper-2: #f3f3f6;
+  --ink: #16171c;
+  --ink-2: #6b6c75;
+  --line: rgba(22, 23, 28, 0.1);
+  --night: #000000;
+  --night-2: #16171c;
+  --night-3: #1e1f25;
+  --on-night: #ffffff;
+  --on-night-2: #a3a4ad;
+  --majorelle: #3341d6;
+  --majorelle-soft: #6f79ff;
+  --saffron: #f0a93b;
+  --mint: #2fbf8a;
+  --accent-stroke: var(--majorelle);
+  --f-display: var(--font-display), "Helvetica Neue", Arial, sans-serif;
+  --f-body: var(--font-body), "Helvetica Neue", Arial, sans-serif;
+  --wrap: 1180px;
+  --pill: 9999px;
+  --header-h: 92px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1015;
+    --paper-2: #1a1b22;
+    --ink: #f2f2f5;
+    --ink-2: #9c9da8;
+    --line: rgba(255, 255, 255, 0.1);
+    --accent-stroke: var(--majorelle-soft);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #0f1015;
+  --paper-2: #1a1b22;
+  --ink: #f2f2f5;
+  --ink-2: #9c9da8;
+  --line: rgba(255, 255, 255, 0.1);
+  --accent-stroke: var(--majorelle-soft);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* No CSS smooth scrolling: it fights ScrollTrigger's re-measuring and makes the page jump. */
+  scroll-padding-top: env(safe-area-inset-top, 0px);
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--f-display);
+  font-weight: 600;
+  margin: 0;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--majorelle-soft);
+  outline-offset: 3px;
+}
+
+.wrap {
+  max-width: var(--wrap);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: -60px;
+  z-index: 100;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 16px;
+  border-radius: var(--pill);
+  text-decoration: none;
+  transition: top 0.2s;
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: var(--pill);
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: 16px;
+  text-decoration: none;
+  border: 0;
+  cursor: pointer;
+  transition:
+    transform 0.15s,
+    background 0.15s,
+    color 0.15s;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn-dark {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btn-ink {
+  background: #16171c;
+  color: #fff;
+}
+
+.btn-white {
+  background: #fff;
+  color: #000;
+}
+
+/* Bands + statements */
+.band {
+  position: relative;
+  /* Each band is its own stacking layer, so a later band always paints over an earlier one. */
+  isolation: isolate;
+  padding-block: clamp(72px, 10vw, 128px);
+}
+
+.band-light {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.band-dark {
+  background: var(--night);
+  color: var(--on-night);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: var(--pill);
+  background: #fff;
+  color: #000;
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: 14px;
+  margin-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

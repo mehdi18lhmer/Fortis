@@ -1,0 +1,169 @@
+.savings {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 55% at 50% 100%, #f0a93b66, transparent 70%),
+    linear-gradient(180deg, #000 40%, #2a1608);
+}
+
+.inner {
+  position: relative;
+  z-index: 1;
+}
+
+/* Bottom fades to black so it meets the Cards section without a hard line. */
+.savings::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  background: linear-gradient(180deg, transparent, #000);
+  pointer-events: none;
+}
+
+/* Static sunset glow (no scroll animation, keeps scrolling smooth) */
+.glow {
+  position: absolute;
+  left: 50%;
+  bottom: -30%;
+  width: 140%;
+  aspect-ratio: 2 / 1;
+  margin-left: -70%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #f0a93b88, #c2671f33 55%, transparent);
+  pointer-events: none;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 48px;
+}
+
+.tab {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: var(--pill);
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.tab:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.tab[aria-selected="true"] {
+  background: #fff;
+  color: #000;
+}
+
+.goal {
+  max-width: 420px;
+  margin: 36px auto 0;
+  background: rgba(30, 22, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  padding: 26px;
+}
+
+.photos {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: -12px -12px 22px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.photo {
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);
+  transition:
+    opacity 0.6s ease,
+    transform 1.2s ease;
+}
+
+.active {
+  opacity: 1;
+  transform: none;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.goal h3 {
+  font-size: 20px;
+}
+
+.meta {
+  color: var(--on-night-2);
+  font-size: 14px;
+}
+
+.rate {
+  background: var(--saffron);
+  color: #2a1608;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: var(--pill);
+  white-space: nowrap;
+}
+
+.amt {
+  font-family: var(--f-display);
+  font-weight: 600;
+  font-size: 44px;
+  letter-spacing: -0.03em;
+  margin-top: 20px;
+}
+
+.amt small {
+  font-size: 18px;
+  color: var(--on-night-2);
+  font-weight: 500;
+}
+
+.bar {
+  height: 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  margin-top: 14px;
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--saffron), #ffd38a);
+  border-radius: 8px;
+}
+
+.earn {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--on-night-2);
+}
+
+.earn b {
+  color: var(--mint);
+  font-weight: 600;
+}

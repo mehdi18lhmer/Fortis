@@ -153,7 +153,7 @@ The Admin Portal has a direct path to the **Admin Operations AI Agent** (dashed 
 | Client | Stack | Purpose |
 |---|---|---|
 | **Mobile App** (iOS / Android) | React Native + Expo + TypeScript | Customer banking: onboarding, auth, balance, transactions, cards, payments, profile, AI assistant, notifications, support |
-| **Web App** (customer) | Next.js + TypeScript | Web banking: statements, profile management, self-service |
+| **Web App** (customer) | Next.js + TypeScript | Public marketing site at `/` (landing page, plans), then web banking: statements, profile management, self-service |
 | **Admin Portal** (operations) | Next.js + TypeScript | KYC, support, risk, ops; hosts the Admin AI Agent interface |
 | **Developer Portal** (partners) | Next.js | API access, API docs, integration docs, partner onboarding, sandbox guides |
 | **AI Assistant** (in app) | Natural language, voice and text | Balance queries, spending explanations, transaction search, subscription insights, payment preparation, multilingual help, contextual support |

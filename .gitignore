@@ -12,3 +12,5 @@ coverage/
 .gstack/
 infra/terraform/**/.terraform/
 infra/terraform/**/*.tfstate*
+*.tsbuildinfo
+next-env.d.ts

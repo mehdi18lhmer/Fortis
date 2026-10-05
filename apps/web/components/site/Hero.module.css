@@ -1,0 +1,218 @@
+.hero {
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+  height: 100vh;
+  height: 100svh;
+  min-height: 600px;
+  background: var(--paper);
+}
+
+.clip {
+  position: absolute;
+  inset: 0;
+  will-change: clip-path;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 60%;
+  will-change: transform;
+  /* Sky matching the photo's left edge... */
+  background: linear-gradient(180deg, #014067 0%, #036595 25%, #3886b6 50%, #68a5ce 75%, #8ab3ce 100%);
+}
+
+/* ...blended into the sky matching its right edge, so both sides meet the photo without a seam. */
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #95b2ca 0%, #9fbdd7 25%, #99bad8 50%, #a2c3dd 75%, #c3d1db 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000 70%);
+  mask-image: linear-gradient(90deg, transparent 35%, #000 70%);
+}
+
+/* The whole photo, full height, with the woman 10% right of centre and a 5% zoom.
+   Uses the individual translate/scale properties so they don't fight the scroll animation's transform. */
+.photoBox {
+  position: absolute;
+  top: 0;
+  left: 60%;
+  height: 100%;
+  aspect-ratio: 3 / 4;
+  translate: -52% 0;
+  scale: 1.05;
+  transform-origin: 50% 45%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 20%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 20%, #000 80%, transparent 100%);
+}
+
+.photo {
+  object-fit: cover;
+}
+
+/* Phones and tall screens: the whole photo sits at the bottom, full width, under the headline. */
+@media (max-width: 900px), (max-aspect-ratio: 13/10) {
+  .scene {
+    background: linear-gradient(90deg, #014067 0%, #3a7aa8 50%, #95b2ca 100%);
+  }
+
+  .scene::before {
+    display: none;
+  }
+
+  .photoBox {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    width: 100%;
+    height: auto;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+  }
+}
+
+/* Keeps the headline readable over the photo; fades out with the copy. */
+.shadeCopy {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(10, 30, 80, 0.45) 0%, rgba(10, 30, 80, 0.15) 45%, rgba(10, 30, 80, 0) 70%),
+    linear-gradient(180deg, rgba(10, 30, 80, 0.3) 0%, rgba(10, 30, 80, 0) 25%);
+}
+
+/* Darkens the bottom of the arch so the balance reads; fades in with it. */
+.shadeBalance {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(8, 10, 30, 0) 40%, rgba(8, 10, 30, 0.75) 100%);
+}
+
+@media (max-width: 720px) {
+  .shadeCopy {
+    background: linear-gradient(180deg, rgba(10, 30, 80, 0.45) 0%, rgba(10, 30, 80, 0.1) 50%, rgba(10, 30, 80, 0.35) 100%);
+  }
+}
+
+.copy {
+  position: relative;
+  z-index: 2;
+  padding-top: calc(env(safe-area-inset-top, 0px) + clamp(96px, 11vh, 120px));
+}
+
+.title {
+  font-size: clamp(52px, 9vw, 104px);
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+  max-width: 11ch;
+}
+
+.lead {
+  font-size: clamp(16px, 1.6vw, 19px);
+  margin-top: 18px;
+  max-width: 44ch;
+  opacity: 0.95;
+}
+
+.cta {
+  margin-top: 30px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.frame {
+  position: absolute;
+  z-index: 1;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 190px 190px 24px 24px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.balance {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  text-align: center;
+  padding-bottom: 40px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.balance small {
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.amount {
+  font-family: var(--f-display);
+  font-weight: 600;
+  font-size: clamp(40px, 6vw, 54px);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.dec {
+  font-size: 0.45em;
+  opacity: 0.85;
+}
+
+
+/* Companion arch that slides in beside the balance arch at the end of the scroll */
+.side {
+  position: absolute;
+  z-index: 3;
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 100% 100%;
+}
+
+.sidePhoto {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 190px 190px 24px 24px;
+  /* Same thin white outline as the balance arch */
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+/* Same bottom shading as the balance arch so the numbers read */
+.sidePhoto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(8, 10, 30, 0) 40%, rgba(8, 10, 30, 0.75) 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+/* Same layout as the balance: label, big amount, chip */
+.sideInfo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 40px;
+  color: #fff;
+  text-align: center;
+}
+
+.sideInfo small {
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.sideAmount {
+  font-size: clamp(32px, 4.6vw, 54px);
+}
