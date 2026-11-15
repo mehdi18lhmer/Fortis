@@ -1,7 +1,0 @@
-{
-  "tabs": { "home": "Home", "cards": "Cards", "pay": "Pay", "profile": "Profile" },
-  "home": { "balance": "Available balance", "recentTransactions": "Recent transactions" },
-  "cards": { "freeze": "Freeze card", "unfreeze": "Unfreeze card" },
-  "pay": { "transfer": "Transfer", "bills": "Pay bills", "topUp": "Mobile top-up" },
-  "profile": { "language": "Language", "security": "Security", "support": "Support" }
-}

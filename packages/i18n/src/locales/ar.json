@@ -1,7 +1,0 @@
-{
-  "tabs": { "home": "الرئيسية", "cards": "البطاقات", "pay": "الدفع", "profile": "الملف الشخصي" },
-  "home": { "balance": "الرصيد المتاح", "recentTransactions": "آخر المعاملات" },
-  "cards": { "freeze": "تجميد البطاقة", "unfreeze": "إلغاء تجميد البطاقة" },
-  "pay": { "transfer": "تحويل", "bills": "أداء الفواتير", "topUp": "تعبئة الهاتف" },
-  "profile": { "language": "اللغة", "security": "الأمان", "support": "الدعم" }
-}

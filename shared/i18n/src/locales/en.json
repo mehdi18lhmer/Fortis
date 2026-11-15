@@ -1,0 +1,301 @@
+{
+  "tabs": {
+    "home": "Home",
+    "subs": "Subs",
+    "insights": "Insights",
+    "profile": "Profile",
+    "addReceipt": "Add receipt",
+    "cards": "Cards",
+    "pay": "Pay"
+  },
+  "common": {
+    "next": "Next",
+    "back": "Back",
+    "skip": "Skip",
+    "continue": "Continue",
+    "done": "Done",
+    "close": "Close",
+    "cancel": "Cancel",
+    "copy": "Copy",
+    "copied": "Copied",
+    "connect": "Connect",
+    "connected": "Connected",
+    "upload": "Upload",
+    "soon": "Soon",
+    "on": "On",
+    "off": "Off",
+    "edit": "Edit",
+    "seeAll": "See all",
+    "notNow": "Not now",
+    "review": "Review",
+    "choose": "Choose"
+  },
+  "time": {
+    "today": "today",
+    "todayCap": "Today",
+    "tomorrow": "tomorrow",
+    "yesterday": "Yesterday",
+    "inDays_one": "in {{count}} day",
+    "inDays_other": "in {{count}} days"
+  },
+  "cycle": {
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "perMonth": "/month",
+    "perYear": "/year"
+  },
+  "category": {
+    "design": "Design",
+    "streaming": "Streaming",
+    "music": "Music",
+    "video": "Video",
+    "productivity": "Productivity",
+    "other": "Other"
+  },
+  "surface": {
+    "phone": "Phone",
+    "desktop": "Desktop",
+    "web": "Web",
+    "tv": "TV"
+  },
+  "coverage": {
+    "only": "{{tracked}} only",
+    "onlyNot": "{{tracked}} only · {{untracked}} not tracked",
+    "notConnected": "{{surface}} not connected"
+  },
+  "review": {
+    "suggested": "Review suggested",
+    "confirmPlan": "Confirm plan"
+  },
+  "renewal": {
+    "phrase": "{{name}} renews {{when}}"
+  },
+  "onboarding": {
+    "discover": {
+      "title": "Take Control of Your Subscriptions",
+      "body": "Fortis finds every subscription from the receipts you share. No bank login needed.",
+      "photo": "Smiling young man holding a phone and a coffee"
+    },
+    "renewals": {
+      "title": "Never Miss a Renewal",
+      "body": "Get a reminder before each payment, so nothing renews by surprise.",
+      "photo": "Young woman smiling at her phone"
+    },
+    "recommend": {
+      "title": "Keep Only What You Use",
+      "body": "See how often you open each app and get honest suggestions. Nothing is cancelled without you."
+    },
+    "start": "Let’s Start",
+    "haveAccount": "I already have an account",
+    "float": {
+      "last30": "{{name}} · last 30 days"
+    }
+  },
+  "connect": {
+    "title": "Connect Sources",
+    "step": "{{n}}/{{total}}",
+    "heading": "Where should Fortis look?",
+    "body": "Pick at least one. You can pause or disconnect any of them later.",
+    "forward": {
+      "title": "Forward receipts",
+      "body": "Send billing emails to your Fortis address."
+    },
+    "gmail": {
+      "title": "Gmail",
+      "body": "Read-only, billing emails only."
+    },
+    "upload": {
+      "title": "Upload a receipt",
+      "body": "PDF invoice or screenshot."
+    },
+    "usage": {
+      "title": "App usage",
+      "body": "Android only. How often you open each app.",
+      "a11y": "App usage on this phone"
+    },
+    "desktop": {
+      "title": "Desktop companion",
+      "body": "Windows and macOS apps."
+    },
+    "skip": "Skip for now"
+  },
+  "home": {
+    "monthlySpend": "Est. monthly spend",
+    "hideAmounts": "Hide amounts",
+    "showAmounts": "Show amounts",
+    "hidden": "Amount hidden",
+    "alertsUnread_one": "Alerts, {{count}} new",
+    "alertsUnread_other": "Alerts, {{count}} new",
+    "addReceipt": "Add receipt",
+    "more": "More",
+    "manageSources": "Manage sources",
+    "reviewTitle": "Review {{name}}",
+    "reviewBody": "Opened {{active}} of {{window}} days · renews {{date}}",
+    "allGoodTitle": "Everything looks good",
+    "allGoodBody": "No subscription needs a review right now.",
+    "upcoming": "Upcoming renewals",
+    "paused": "Monitoring paused",
+    "emptyTitle": "No subscriptions found from your connected sources",
+    "emptyBody": "Add a receipt and Fortis will start tracking your renewals.",
+    "otherCurrencies_one": "+ {{count}} subscription in another currency, not added",
+    "otherCurrencies_other": "+ {{count}} subscriptions in other currencies, not added"
+  },
+  "subs": {
+    "title": "Subscriptions",
+    "totals": "{{month}} / month · {{year}} / year",
+    "search": "Search subscriptions",
+    "filterAll": "All · {{count}}",
+    "filterSoon": "Renewing soon",
+    "filterReview": "To review · {{count}}",
+    "filterReviewNone": "To review",
+    "cycleRenews": "{{cycle}} · renews {{date}}",
+    "noResults": "No subscriptions match “{{query}}”.",
+    "emptyFilter": "Nothing here right now.",
+    "sortTitle": "Sort by",
+    "sortRenewal": "Next renewal",
+    "sortPrice": "Price"
+  },
+  "detail": {
+    "title": "Subscription Details",
+    "share": "Share",
+    "missing": "This subscription no longer exists.",
+    "renews": "Renews {{date}}",
+    "perYear": "{{amount}} / year",
+    "viewReceipt": "View original receipt",
+    "hideReceipt": "Hide receipt",
+    "usage": "Usage · last {{count}} days",
+    "usageA11y": "Opened on {{count}} of the last {{window}} days",
+    "activeDays_one": "{{count}} active day",
+    "activeDays_other": "{{count}} active days",
+    "partial": "Partial coverage",
+    "noUsage": "No usage data yet. Turn on app usage in Connect sources to see how often you open it.",
+    "recommendation": "Recommendation",
+    "rec": {
+      "lowUse_one": "You pay {{amount}} a month and opened {{name}} on {{count}} day on your phone. Desktop and web aren’t tracked yet, so if you mostly use it on a computer, keeping it may make sense.",
+      "lowUse_other": "You pay {{amount}} a month and opened {{name}} on {{count}} days on your phone. Desktop and web aren’t tracked yet, so if you mostly use it on a computer, keeping it may make sense.",
+      "goodUse_one": "You opened {{name}} on {{count}} of the last 30 days. It looks well used — nothing to change.",
+      "goodUse_other": "You opened {{name}} on {{count}} of the last 30 days. It looks well used — nothing to change.",
+      "needsPlan": "Tell us which {{name}} plan you have. Fortis won’t suggest anything until it knows.",
+      "noData": "We don’t have usage data for {{name}} yet, so there’s no suggestion. Connect app usage to get one."
+    },
+    "keepPlan": "Keep plan",
+    "remindMe": "Remind me {{date}}",
+    "reminderSet": "Reminder set · {{date}}",
+    "reminderUndoHint": "Double tap to cancel the reminder",
+    "choosePlan": "Choose plan",
+    "shareMessage": "{{name}} — {{amount}}, {{cycle}}, renews {{date}}. Tracked with Fortis."
+  },
+  "receipt": {
+    "title": "Add Receipt",
+    "tabPaste": "Paste text",
+    "tabUpload": "Upload file",
+    "tabForward": "Forward email",
+    "textLabel": "Receipt text",
+    "placeholder": "Paste the text of a billing email or invoice",
+    "found": "What we found",
+    "ai": "AI",
+    "merchant": "Merchant",
+    "plan": "Plan",
+    "amount": "Amount",
+    "billing": "Billing",
+    "nextRenewal": "Next renewal",
+    "missing": "Not found",
+    "nothingFound": "Paste a receipt to see what Fortis finds.",
+    "disclaimer": "Check these details. Fortis only saves what you confirm.",
+    "updatesExisting": "This updates {{name}}. Fortis only saves what you confirm.",
+    "confirm": "Confirm & save",
+    "toggleHint": "Double tap to switch between monthly and yearly",
+    "uploadTitle": "Choose a PDF or screenshot",
+    "uploadTypes": "PDF, PNG or JPG",
+    "uploadPick": "Choose a file",
+    "uploadNote": "Fortis reads uploaded files once the receipt service is connected. For now, paste the receipt text to add it.",
+    "pasteInstead": "Paste text instead",
+    "forwardTitle": "Your Fortis address",
+    "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm."
+  },
+  "insights": {
+    "title": "Insights",
+    "whereMoney": "Where your money goes",
+    "perYear": "{{amount}} / year",
+    "perMo": "MAD / mo",
+    "splitA11y": "Monthly spend split: {{parts}}",
+    "statReview": "to review",
+    "statNext": "next renewal",
+    "statActive": "active",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "ai": "Fortis AI",
+    "aiTitle": "{{name}} might not be worth {{amount}} a month",
+    "aiBody_one": "Opened on {{count}} of {{window}} days on this phone. Desktop isn’t tracked, so check before {{date}}.",
+    "aiBody_other": "Opened on {{count}} of {{window}} days on this phone. Desktop isn’t tracked, so check before {{date}}.",
+    "usageTitle": "How much you use them",
+    "last30": "Last 30 days",
+    "noData": "No data",
+    "monthlySpend": "Monthly spend",
+    "changeUp": "+{{amount}} since {{month}}",
+    "changeDown": "−{{amount}} since {{month}}",
+    "trendA11y": "Monthly spend: {{values}}",
+    "planQuestion": "Which {{name}} plan do you have?",
+    "planNeeded": "Needed before giving advice.",
+    "emptyTitle": "No insights yet",
+    "emptyBody": "Insights appear once Fortis knows about at least one subscription."
+  },
+  "alerts": {
+    "title": "Alerts",
+    "markAll": "Mark all read",
+    "unread": "Unread",
+    "filterAll": "All",
+    "filterRenewals": "Renewals",
+    "filterFound": "Found",
+    "filterNeedsInfo": "Needs info",
+    "new": "New",
+    "earlier": "Earlier",
+    "empty": "You’re all caught up.",
+    "renewalBody": "{{amount}} on {{date}}.",
+    "foundTitle": "New subscription found",
+    "foundBody": "{{name}}, {{amount}} {{cycle}}, from a billing email. Confirm it’s right.",
+    "needsInfoBody": "We need this before suggesting anything.",
+    "savedTitle": "{{name}} receipt saved",
+    "savedBody": "{{amount}} {{cycle}}, renews {{date}}.",
+    "reminders": "Renewal reminders",
+    "remindersHint": "Double tap to change how early reminders arrive",
+    "daysBefore_one": "{{count}} day before",
+    "daysBefore_other": "{{count}} days before"
+  },
+  "plan": {
+    "body": "Pick the plan on your receipt so Fortis can give honest advice.",
+    "none": "Fortis doesn’t know other plans for this subscription yet. Confirm you’re on {{plan}}.",
+    "confirm": "Confirm plan",
+    "demoPrices": "Example prices for this demo, not checked with {{name}}."
+  },
+  "profile": {
+    "title": "Profile",
+    "subsCount_one": "{{count}} subscription",
+    "subsCount_other": "{{count}} subscriptions",
+    "perMonth": "{{amount}} / month",
+    "dataSources": "Data sources",
+    "forwarding": "Receipt forwarding",
+    "privacy": "Privacy",
+    "pause": "Pause all monitoring",
+    "download": "Download my data",
+    "delete": "Delete my data",
+    "exportTitle": "My Fortis data",
+    "exportFailed": "Couldn’t export your data. Try again.",
+    "deleteTitle": "Delete all your data?",
+    "deleteBody": "Fortis will delete every subscription, receipt and alert. Records the law requires us to keep are kept only as long as needed.",
+    "deleteConfirm": "Delete",
+    "language": "Language",
+    "security": "Security",
+    "support": "Support",
+    "version": "Version {{version}}"
+  },
+  "cards": {
+    "freeze": "Freeze card",
+    "unfreeze": "Unfreeze card"
+  },
+  "pay": {
+    "transfer": "Transfer",
+    "bills": "Pay bills",
+    "topUp": "Mobile top-up"
+  }
+}

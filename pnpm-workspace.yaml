@@ -1,6 +1,9 @@
 packages:
-  - "apps/*"
-  - "services/*"
   - "ai/*"
-  - "packages/*"
+  - "backend/*"
+  - "backend/services/*"
+  - "frontend/*"
+  - "mobile"
+  - "database"
+  - "shared/*"
   - "tests/*"
