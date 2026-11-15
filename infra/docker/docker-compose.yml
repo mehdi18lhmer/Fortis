@@ -11,7 +11,7 @@ services:
     ports: ["5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ../../packages/db/migrations:/docker-entrypoint-initdb.d:ro
+      - ../../database/migrations:/docker-entrypoint-initdb.d:ro
 
   redis:
     image: redis:7-alpine

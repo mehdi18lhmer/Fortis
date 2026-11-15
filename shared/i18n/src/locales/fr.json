@@ -1,0 +1,301 @@
+{
+  "tabs": {
+    "home": "Accueil",
+    "subs": "Abos",
+    "insights": "Analyses",
+    "profile": "Profil",
+    "addReceipt": "Ajouter un reçu",
+    "cards": "Cartes",
+    "pay": "Payer"
+  },
+  "common": {
+    "next": "Suivant",
+    "back": "Retour",
+    "skip": "Passer",
+    "continue": "Continuer",
+    "done": "Terminé",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "copy": "Copier",
+    "copied": "Copié",
+    "connect": "Connecter",
+    "connected": "Connecté",
+    "upload": "Importer",
+    "soon": "Bientôt",
+    "on": "Activé",
+    "off": "Désactivé",
+    "edit": "Modifier",
+    "seeAll": "Tout voir",
+    "notNow": "Plus tard",
+    "review": "Examiner",
+    "choose": "Choisir"
+  },
+  "time": {
+    "today": "aujourd’hui",
+    "todayCap": "Aujourd’hui",
+    "tomorrow": "demain",
+    "yesterday": "Hier",
+    "inDays_one": "dans {{count}} jour",
+    "inDays_other": "dans {{count}} jours"
+  },
+  "cycle": {
+    "monthly": "Mensuel",
+    "yearly": "Annuel",
+    "perMonth": "/mois",
+    "perYear": "/an"
+  },
+  "category": {
+    "design": "Design",
+    "streaming": "Streaming",
+    "music": "Musique",
+    "video": "Vidéo",
+    "productivity": "Productivité",
+    "other": "Autre"
+  },
+  "surface": {
+    "phone": "Téléphone",
+    "desktop": "Ordinateur",
+    "web": "Web",
+    "tv": "TV"
+  },
+  "coverage": {
+    "only": "{{tracked}} uniquement",
+    "onlyNot": "{{tracked}} uniquement · {{untracked}} non suivi",
+    "notConnected": "{{surface}} non connecté"
+  },
+  "review": {
+    "suggested": "À examiner",
+    "confirmPlan": "Confirmer l’offre"
+  },
+  "renewal": {
+    "phrase": "{{name}} se renouvelle {{when}}"
+  },
+  "onboarding": {
+    "discover": {
+      "title": "Reprenez le contrôle de vos abonnements",
+      "body": "Fortis retrouve chaque abonnement à partir des reçus que vous partagez. Aucun accès bancaire nécessaire.",
+      "photo": "Jeune homme souriant, un téléphone et un café à la main"
+    },
+    "renewals": {
+      "title": "Ne ratez plus aucun renouvellement",
+      "body": "Recevez un rappel avant chaque paiement, pour qu’aucun renouvellement ne vous surprenne.",
+      "photo": "Jeune femme souriant à son téléphone"
+    },
+    "recommend": {
+      "title": "Gardez seulement ce que vous utilisez",
+      "body": "Voyez à quelle fréquence vous ouvrez chaque appli et recevez des conseils honnêtes. Rien n’est résilié sans vous."
+    },
+    "start": "C’est parti",
+    "haveAccount": "J’ai déjà un compte",
+    "float": {
+      "last30": "{{name}} · 30 derniers jours"
+    }
+  },
+  "connect": {
+    "title": "Sources",
+    "step": "{{n}}/{{total}}",
+    "heading": "Où Fortis doit-il chercher ?",
+    "body": "Choisissez-en au moins une. Vous pourrez mettre en pause ou déconnecter chaque source plus tard.",
+    "forward": {
+      "title": "Transférer des reçus",
+      "body": "Envoyez vos e-mails de facturation à votre adresse Fortis."
+    },
+    "gmail": {
+      "title": "Gmail",
+      "body": "Lecture seule, e-mails de facturation uniquement."
+    },
+    "upload": {
+      "title": "Importer un reçu",
+      "body": "Facture PDF ou capture d’écran."
+    },
+    "usage": {
+      "title": "Utilisation des applis",
+      "body": "Android uniquement. À quelle fréquence vous ouvrez chaque appli.",
+      "a11y": "Utilisation des applis sur ce téléphone"
+    },
+    "desktop": {
+      "title": "Application ordinateur",
+      "body": "Applications Windows et macOS."
+    },
+    "skip": "Passer pour l’instant"
+  },
+  "home": {
+    "monthlySpend": "Dépenses mensuelles est.",
+    "hideAmounts": "Masquer les montants",
+    "showAmounts": "Afficher les montants",
+    "hidden": "Montant masqué",
+    "alertsUnread_one": "Alertes, {{count}} nouvelle",
+    "alertsUnread_other": "Alertes, {{count}} nouvelles",
+    "addReceipt": "Ajouter un reçu",
+    "more": "Plus",
+    "manageSources": "Gérer les sources",
+    "reviewTitle": "Examiner {{name}}",
+    "reviewBody": "Ouvert {{active}} jours sur {{window}} · renouvellement le {{date}}",
+    "allGoodTitle": "Tout est en ordre",
+    "allGoodBody": "Aucun abonnement à examiner pour le moment.",
+    "upcoming": "Prochains renouvellements",
+    "paused": "Suivi en pause",
+    "emptyTitle": "Aucun abonnement trouvé dans vos sources connectées",
+    "emptyBody": "Ajoutez un reçu et Fortis commencera à suivre vos renouvellements.",
+    "otherCurrencies_one": "+ {{count}} abonnement dans une autre devise, non compté",
+    "otherCurrencies_other": "+ {{count}} abonnements dans d’autres devises, non comptés"
+  },
+  "subs": {
+    "title": "Abonnements",
+    "totals": "{{month}} / mois · {{year}} / an",
+    "search": "Rechercher un abonnement",
+    "filterAll": "Tous · {{count}}",
+    "filterSoon": "Bientôt renouvelés",
+    "filterReview": "À examiner · {{count}}",
+    "filterReviewNone": "À examiner",
+    "cycleRenews": "{{cycle}} · renouvellement le {{date}}",
+    "noResults": "Aucun abonnement ne correspond à « {{query}} ».",
+    "emptyFilter": "Rien ici pour le moment.",
+    "sortTitle": "Trier par",
+    "sortRenewal": "Prochain renouvellement",
+    "sortPrice": "Prix"
+  },
+  "detail": {
+    "title": "Détails de l’abonnement",
+    "share": "Partager",
+    "missing": "Cet abonnement n’existe plus.",
+    "renews": "Renouvellement le {{date}}",
+    "perYear": "{{amount}} / an",
+    "viewReceipt": "Voir le reçu d’origine",
+    "hideReceipt": "Masquer le reçu",
+    "usage": "Utilisation · {{count}} derniers jours",
+    "usageA11y": "Ouvert {{count}} jours sur les {{window}} derniers",
+    "activeDays_one": "{{count}} jour actif",
+    "activeDays_other": "{{count}} jours actifs",
+    "partial": "Suivi partiel",
+    "noUsage": "Pas encore de données d’utilisation. Activez l’utilisation des applis dans Sources pour voir à quelle fréquence vous l’ouvrez.",
+    "recommendation": "Recommandation",
+    "rec": {
+      "lowUse_one": "Vous payez {{amount}} par mois et avez ouvert {{name}} {{count}} jour sur votre téléphone. L’ordinateur et le web ne sont pas encore suivis : si vous l’utilisez surtout sur ordinateur, le garder peut avoir du sens.",
+      "lowUse_other": "Vous payez {{amount}} par mois et avez ouvert {{name}} {{count}} jours sur votre téléphone. L’ordinateur et le web ne sont pas encore suivis : si vous l’utilisez surtout sur ordinateur, le garder peut avoir du sens.",
+      "goodUse_one": "Vous avez ouvert {{name}} {{count}} jour sur les 30 derniers. Il semble bien utilisé — rien à changer.",
+      "goodUse_other": "Vous avez ouvert {{name}} {{count}} jours sur les 30 derniers. Il semble bien utilisé — rien à changer.",
+      "needsPlan": "Indiquez-nous votre offre {{name}}. Fortis ne suggère rien tant qu’il ne la connaît pas.",
+      "noData": "Nous n’avons pas encore de données d’utilisation pour {{name}}, donc pas de suggestion. Connectez l’utilisation des applis pour en obtenir une."
+    },
+    "keepPlan": "Garder l’offre",
+    "remindMe": "Me rappeler le {{date}}",
+    "reminderSet": "Rappel prévu · {{date}}",
+    "reminderUndoHint": "Touchez deux fois pour annuler le rappel",
+    "choosePlan": "Choisir l’offre",
+    "shareMessage": "{{name}} — {{amount}}, {{cycle}}, renouvellement le {{date}}. Suivi avec Fortis."
+  },
+  "receipt": {
+    "title": "Ajouter un reçu",
+    "tabPaste": "Coller le texte",
+    "tabUpload": "Importer un fichier",
+    "tabForward": "Transférer un e-mail",
+    "textLabel": "Texte du reçu",
+    "placeholder": "Collez le texte d’un e-mail de facturation ou d’une facture",
+    "found": "Ce que nous avons trouvé",
+    "ai": "IA",
+    "merchant": "Marchand",
+    "plan": "Offre",
+    "amount": "Montant",
+    "billing": "Facturation",
+    "nextRenewal": "Prochain renouvellement",
+    "missing": "Introuvable",
+    "nothingFound": "Collez un reçu pour voir ce que Fortis trouve.",
+    "disclaimer": "Vérifiez ces informations. Fortis n’enregistre que ce que vous confirmez.",
+    "updatesExisting": "Cela met à jour {{name}}. Fortis n’enregistre que ce que vous confirmez.",
+    "confirm": "Confirmer et enregistrer",
+    "toggleHint": "Touchez deux fois pour passer de mensuel à annuel",
+    "uploadTitle": "Choisir un PDF ou une capture",
+    "uploadTypes": "PDF, PNG ou JPG",
+    "uploadPick": "Choisir un fichier",
+    "uploadNote": "Fortis lira les fichiers importés dès que le service de reçus sera connecté. En attendant, collez le texte du reçu pour l’ajouter.",
+    "pasteInstead": "Coller le texte à la place",
+    "forwardTitle": "Votre adresse Fortis",
+    "forwardBody": "Transférez n’importe quel e-mail de facturation à cette adresse. Les nouveaux abonnements apparaissent dans Alertes pour que vous les confirmiez."
+  },
+  "insights": {
+    "title": "Analyses",
+    "whereMoney": "Où va votre argent",
+    "perYear": "{{amount}} / an",
+    "perMo": "MAD / mois",
+    "splitA11y": "Répartition des dépenses mensuelles : {{parts}}",
+    "statReview": "à examiner",
+    "statNext": "prochain renouvellement",
+    "statActive": "actifs",
+    "days_one": "{{count}} jour",
+    "days_other": "{{count}} jours",
+    "ai": "Fortis IA",
+    "aiTitle": "{{name}} ne vaut peut-être pas {{amount}} par mois",
+    "aiBody_one": "Ouvert {{count}} jour sur {{window}} sur ce téléphone. L’ordinateur n’est pas suivi : vérifiez avant le {{date}}.",
+    "aiBody_other": "Ouvert {{count}} jours sur {{window}} sur ce téléphone. L’ordinateur n’est pas suivi : vérifiez avant le {{date}}.",
+    "usageTitle": "Votre utilisation",
+    "last30": "30 derniers jours",
+    "noData": "Aucune donnée",
+    "monthlySpend": "Dépenses mensuelles",
+    "changeUp": "+{{amount}} depuis {{month}}",
+    "changeDown": "−{{amount}} depuis {{month}}",
+    "trendA11y": "Dépenses mensuelles : {{values}}",
+    "planQuestion": "Quelle offre {{name}} avez-vous ?",
+    "planNeeded": "Nécessaire avant tout conseil.",
+    "emptyTitle": "Pas encore d’analyses",
+    "emptyBody": "Les analyses apparaissent dès que Fortis connaît au moins un abonnement."
+  },
+  "alerts": {
+    "title": "Alertes",
+    "markAll": "Tout marquer comme lu",
+    "unread": "Non lu",
+    "filterAll": "Toutes",
+    "filterRenewals": "Renouvellements",
+    "filterFound": "Trouvés",
+    "filterNeedsInfo": "Infos requises",
+    "new": "Nouvelles",
+    "earlier": "Plus tôt",
+    "empty": "Vous êtes à jour.",
+    "renewalBody": "{{amount}} le {{date}}.",
+    "foundTitle": "Nouvel abonnement trouvé",
+    "foundBody": "{{name}}, {{amount}} {{cycle}}, depuis un e-mail de facturation. Confirmez que c’est correct.",
+    "needsInfoBody": "Nous en avons besoin avant de suggérer quoi que ce soit.",
+    "savedTitle": "Reçu {{name}} enregistré",
+    "savedBody": "{{amount}} {{cycle}}, renouvellement le {{date}}.",
+    "reminders": "Rappels de renouvellement",
+    "remindersHint": "Touchez deux fois pour changer le délai des rappels",
+    "daysBefore_one": "{{count}} jour avant",
+    "daysBefore_other": "{{count}} jours avant"
+  },
+  "plan": {
+    "body": "Choisissez l’offre indiquée sur votre reçu pour que Fortis puisse vous conseiller honnêtement.",
+    "none": "Fortis ne connaît pas encore d’autres offres pour cet abonnement. Confirmez que vous avez {{plan}}.",
+    "confirm": "Confirmer l’offre",
+    "demoPrices": "Prix d’exemple pour cette démo, non vérifiés auprès de {{name}}."
+  },
+  "profile": {
+    "title": "Profil",
+    "subsCount_one": "{{count}} abonnement",
+    "subsCount_other": "{{count}} abonnements",
+    "perMonth": "{{amount}} / mois",
+    "dataSources": "Sources de données",
+    "forwarding": "Transfert de reçus",
+    "privacy": "Confidentialité",
+    "pause": "Mettre tout le suivi en pause",
+    "download": "Télécharger mes données",
+    "delete": "Supprimer mes données",
+    "exportTitle": "Mes données Fortis",
+    "exportFailed": "Impossible d’exporter vos données. Réessayez.",
+    "deleteTitle": "Supprimer toutes vos données ?",
+    "deleteBody": "Fortis supprimera tous les abonnements, reçus et alertes. Les données que la loi nous oblige à garder ne sont conservées que le temps nécessaire.",
+    "deleteConfirm": "Supprimer",
+    "language": "Langue",
+    "security": "Sécurité",
+    "support": "Assistance",
+    "version": "Version {{version}}"
+  },
+  "cards": {
+    "freeze": "Bloquer la carte",
+    "unfreeze": "Débloquer la carte"
+  },
+  "pay": {
+    "transfer": "Virement",
+    "bills": "Payer une facture",
+    "topUp": "Recharge mobile"
+  }
+}

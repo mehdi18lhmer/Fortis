@@ -1,0 +1,301 @@
+{
+  "tabs": {
+    "home": "الرئيسية",
+    "subs": "الاشتراكات",
+    "insights": "التحليلات",
+    "profile": "الملف الشخصي",
+    "addReceipt": "إضافة إيصال",
+    "cards": "البطاقات",
+    "pay": "الدفع"
+  },
+  "common": {
+    "next": "التالي",
+    "back": "رجوع",
+    "skip": "تخطي",
+    "continue": "متابعة",
+    "done": "تم",
+    "close": "إغلاق",
+    "cancel": "إلغاء",
+    "copy": "نسخ",
+    "copied": "تم النسخ",
+    "connect": "ربط",
+    "connected": "مربوط",
+    "upload": "رفع",
+    "soon": "قريبًا",
+    "on": "مفعّل",
+    "off": "متوقف",
+    "edit": "تعديل",
+    "seeAll": "عرض الكل",
+    "notNow": "ليس الآن",
+    "review": "مراجعة",
+    "choose": "اختيار"
+  },
+  "time": {
+    "today": "اليوم",
+    "todayCap": "اليوم",
+    "tomorrow": "غدًا",
+    "yesterday": "أمس",
+    "inDays_one": "خلال يوم واحد",
+    "inDays_other": "خلال {{count}} أيام"
+  },
+  "cycle": {
+    "monthly": "شهري",
+    "yearly": "سنوي",
+    "perMonth": "/شهر",
+    "perYear": "/سنة"
+  },
+  "category": {
+    "design": "تصميم",
+    "streaming": "بث",
+    "music": "موسيقى",
+    "video": "فيديو",
+    "productivity": "إنتاجية",
+    "other": "أخرى"
+  },
+  "surface": {
+    "phone": "الهاتف",
+    "desktop": "الحاسوب",
+    "web": "الويب",
+    "tv": "التلفاز"
+  },
+  "coverage": {
+    "only": "{{tracked}} فقط",
+    "onlyNot": "{{tracked}} فقط · {{untracked}} غير متتبَّع",
+    "notConnected": "{{surface}} غير مربوط"
+  },
+  "review": {
+    "suggested": "يُنصح بالمراجعة",
+    "confirmPlan": "أكّد الباقة"
+  },
+  "renewal": {
+    "phrase": "يتجدد {{name}} {{when}}"
+  },
+  "onboarding": {
+    "discover": {
+      "title": "تحكّم في اشتراكاتك",
+      "body": "يعثر Fortis على كل اشتراك من الإيصالات التي تشاركها. لا حاجة لتسجيل الدخول إلى البنك.",
+      "photo": "شاب مبتسم يحمل هاتفًا وقهوة"
+    },
+    "renewals": {
+      "title": "لا تفوّت أي تجديد",
+      "body": "تلقَّ تذكيرًا قبل كل دفعة، حتى لا يتجدد أي اشتراك دون علمك.",
+      "photo": "شابة تبتسم لهاتفها"
+    },
+    "recommend": {
+      "title": "احتفظ فقط بما تستخدمه",
+      "body": "اعرف كم مرة تفتح كل تطبيق واحصل على اقتراحات صادقة. لا يُلغى أي شيء دون موافقتك."
+    },
+    "start": "لنبدأ",
+    "haveAccount": "لدي حساب بالفعل",
+    "float": {
+      "last30": "{{name}} · آخر 30 يومًا"
+    }
+  },
+  "connect": {
+    "title": "ربط المصادر",
+    "step": "{{n}}/{{total}}",
+    "heading": "أين يبحث Fortis؟",
+    "body": "اختر مصدرًا واحدًا على الأقل. يمكنك إيقاف أي مصدر مؤقتًا أو فصله لاحقًا.",
+    "forward": {
+      "title": "إعادة توجيه الإيصالات",
+      "body": "أرسل رسائل الفوترة إلى عنوانك في Fortis."
+    },
+    "gmail": {
+      "title": "Gmail",
+      "body": "قراءة فقط، رسائل الفوترة فقط."
+    },
+    "upload": {
+      "title": "رفع إيصال",
+      "body": "فاتورة PDF أو لقطة شاشة."
+    },
+    "usage": {
+      "title": "استخدام التطبيقات",
+      "body": "على أندرويد فقط. كم مرة تفتح كل تطبيق.",
+      "a11y": "استخدام التطبيقات على هذا الهاتف"
+    },
+    "desktop": {
+      "title": "تطبيق الحاسوب",
+      "body": "تطبيقات ويندوز وماك."
+    },
+    "skip": "تخطٍّ الآن"
+  },
+  "home": {
+    "monthlySpend": "الإنفاق الشهري التقديري",
+    "hideAmounts": "إخفاء المبالغ",
+    "showAmounts": "إظهار المبالغ",
+    "hidden": "المبلغ مخفي",
+    "alertsUnread_one": "التنبيهات، تنبيه جديد",
+    "alertsUnread_other": "التنبيهات، {{count}} جديدة",
+    "addReceipt": "إضافة إيصال",
+    "more": "المزيد",
+    "manageSources": "إدارة المصادر",
+    "reviewTitle": "راجع {{name}}",
+    "reviewBody": "فُتح {{active}} من {{window}} يومًا · يتجدد في {{date}}",
+    "allGoodTitle": "كل شيء على ما يرام",
+    "allGoodBody": "لا يوجد اشتراك يحتاج إلى مراجعة حاليًا.",
+    "upcoming": "التجديدات القادمة",
+    "paused": "المتابعة متوقفة مؤقتًا",
+    "emptyTitle": "لم يتم العثور على اشتراكات في مصادرك المتصلة",
+    "emptyBody": "أضف إيصالًا وسيبدأ Fortis بتتبع تجديداتك.",
+    "otherCurrencies_one": "+ {{count}} اشتراك بعملة أخرى، غير محسوب",
+    "otherCurrencies_other": "+ {{count}} اشتراكات بعملات أخرى، غير محسوبة"
+  },
+  "subs": {
+    "title": "الاشتراكات",
+    "totals": "{{month}} / شهر · {{year}} / سنة",
+    "search": "ابحث في الاشتراكات",
+    "filterAll": "الكل · {{count}}",
+    "filterSoon": "تتجدد قريبًا",
+    "filterReview": "للمراجعة · {{count}}",
+    "filterReviewNone": "للمراجعة",
+    "cycleRenews": "{{cycle}} · يتجدد في {{date}}",
+    "noResults": "لا توجد اشتراكات تطابق «{{query}}».",
+    "emptyFilter": "لا شيء هنا حاليًا.",
+    "sortTitle": "ترتيب حسب",
+    "sortRenewal": "التجديد القادم",
+    "sortPrice": "السعر"
+  },
+  "detail": {
+    "title": "تفاصيل الاشتراك",
+    "share": "مشاركة",
+    "missing": "هذا الاشتراك لم يعد موجودًا.",
+    "renews": "يتجدد في {{date}}",
+    "perYear": "{{amount}} / سنة",
+    "viewReceipt": "عرض الإيصال الأصلي",
+    "hideReceipt": "إخفاء الإيصال",
+    "usage": "الاستخدام · آخر {{count}} يومًا",
+    "usageA11y": "فُتح في {{count}} من آخر {{window}} يومًا",
+    "activeDays_one": "يوم نشط واحد",
+    "activeDays_other": "{{count}} أيام نشطة",
+    "partial": "تتبع جزئي",
+    "noUsage": "لا توجد بيانات استخدام بعد. فعّل استخدام التطبيقات في ربط المصادر لمعرفة كم مرة تفتحه.",
+    "recommendation": "التوصية",
+    "rec": {
+      "lowUse_one": "تدفع {{amount}} شهريًا وفتحت {{name}} يومًا واحدًا على هاتفك. الحاسوب والويب غير متتبَّعين بعد، فإن كنت تستخدمه غالبًا على الحاسوب، فقد يكون من المنطقي الاحتفاظ به.",
+      "lowUse_other": "تدفع {{amount}} شهريًا وفتحت {{name}} في {{count}} أيام على هاتفك. الحاسوب والويب غير متتبَّعين بعد، فإن كنت تستخدمه غالبًا على الحاسوب، فقد يكون من المنطقي الاحتفاظ به.",
+      "goodUse_one": "فتحت {{name}} يومًا واحدًا من آخر 30 يومًا. يبدو مستخدمًا جيدًا — لا شيء لتغييره.",
+      "goodUse_other": "فتحت {{name}} في {{count}} من آخر 30 يومًا. يبدو مستخدمًا جيدًا — لا شيء لتغييره.",
+      "needsPlan": "أخبرنا بباقة {{name}} التي لديك. لن يقترح Fortis أي شيء قبل أن يعرفها.",
+      "noData": "لا تتوفر لدينا بيانات استخدام لـ {{name}} بعد، لذا لا توجد توصية. اربط استخدام التطبيقات للحصول على واحدة."
+    },
+    "keepPlan": "الاحتفاظ بالباقة",
+    "remindMe": "ذكّرني في {{date}}",
+    "reminderSet": "تم ضبط التذكير · {{date}}",
+    "reminderUndoHint": "انقر مرتين لإلغاء التذكير",
+    "choosePlan": "اختيار الباقة",
+    "shareMessage": "{{name}} — {{amount}}، {{cycle}}، يتجدد في {{date}}. يتابعه Fortis."
+  },
+  "receipt": {
+    "title": "إضافة إيصال",
+    "tabPaste": "لصق النص",
+    "tabUpload": "رفع ملف",
+    "tabForward": "إعادة توجيه بريد",
+    "textLabel": "نص الإيصال",
+    "placeholder": "الصق نص رسالة فوترة أو فاتورة",
+    "found": "ما وجدناه",
+    "ai": "ذكاء اصطناعي",
+    "merchant": "التاجر",
+    "plan": "الباقة",
+    "amount": "المبلغ",
+    "billing": "الفوترة",
+    "nextRenewal": "التجديد القادم",
+    "missing": "غير موجود",
+    "nothingFound": "الصق إيصالًا لترى ما يجده Fortis.",
+    "disclaimer": "تحقق من هذه التفاصيل. لا يحفظ Fortis إلا ما تؤكده.",
+    "updatesExisting": "سيؤدي هذا إلى تحديث {{name}}. لا يحفظ Fortis إلا ما تؤكده.",
+    "confirm": "تأكيد وحفظ",
+    "toggleHint": "انقر مرتين للتبديل بين شهري وسنوي",
+    "uploadTitle": "اختر ملف PDF أو لقطة شاشة",
+    "uploadTypes": "PDF أو PNG أو JPG",
+    "uploadPick": "اختيار ملف",
+    "uploadNote": "سيقرأ Fortis الملفات المرفوعة بمجرد ربط خدمة الإيصالات. حاليًا، الصق نص الإيصال لإضافته.",
+    "pasteInstead": "لصق النص بدلًا من ذلك",
+    "forwardTitle": "عنوانك في Fortis",
+    "forwardBody": "أعد توجيه أي رسالة فوترة إلى هذا العنوان. تظهر الاشتراكات الجديدة في التنبيهات لتؤكدها."
+  },
+  "insights": {
+    "title": "التحليلات",
+    "whereMoney": "أين تذهب أموالك",
+    "perYear": "{{amount}} / سنة",
+    "perMo": "درهم / شهر",
+    "splitA11y": "توزيع الإنفاق الشهري: {{parts}}",
+    "statReview": "للمراجعة",
+    "statNext": "التجديد القادم",
+    "statActive": "نشطة",
+    "days_one": "يوم واحد",
+    "days_other": "{{count}} أيام",
+    "ai": "Fortis AI",
+    "aiTitle": "قد لا يستحق {{name}} مبلغ {{amount}} شهريًا",
+    "aiBody_one": "فُتح يومًا واحدًا من {{window}} يومًا على هذا الهاتف. الحاسوب غير متتبَّع، لذا تحقق قبل {{date}}.",
+    "aiBody_other": "فُتح {{count}} من {{window}} يومًا على هذا الهاتف. الحاسوب غير متتبَّع، لذا تحقق قبل {{date}}.",
+    "usageTitle": "مدى استخدامك لها",
+    "last30": "آخر 30 يومًا",
+    "noData": "لا بيانات",
+    "monthlySpend": "الإنفاق الشهري",
+    "changeUp": "+{{amount}} منذ {{month}}",
+    "changeDown": "−{{amount}} منذ {{month}}",
+    "trendA11y": "الإنفاق الشهري: {{values}}",
+    "planQuestion": "ما هي باقة {{name}} لديك؟",
+    "planNeeded": "مطلوب قبل تقديم أي نصيحة.",
+    "emptyTitle": "لا توجد تحليلات بعد",
+    "emptyBody": "تظهر التحليلات عندما يعرف Fortis اشتراكًا واحدًا على الأقل."
+  },
+  "alerts": {
+    "title": "التنبيهات",
+    "markAll": "تعليم الكل كمقروء",
+    "unread": "غير مقروء",
+    "filterAll": "الكل",
+    "filterRenewals": "التجديدات",
+    "filterFound": "تم العثور عليها",
+    "filterNeedsInfo": "تحتاج معلومات",
+    "new": "جديدة",
+    "earlier": "سابقة",
+    "empty": "لا جديد لديك.",
+    "renewalBody": "{{amount}} في {{date}}.",
+    "foundTitle": "تم العثور على اشتراك جديد",
+    "foundBody": "{{name}}، {{amount}} {{cycle}}، من رسالة فوترة. أكّد أنه صحيح.",
+    "needsInfoBody": "نحتاج إلى هذا قبل اقتراح أي شيء.",
+    "savedTitle": "تم حفظ إيصال {{name}}",
+    "savedBody": "{{amount}} {{cycle}}، يتجدد في {{date}}.",
+    "reminders": "تذكيرات التجديد",
+    "remindersHint": "انقر مرتين لتغيير موعد وصول التذكيرات",
+    "daysBefore_one": "قبل يوم واحد",
+    "daysBefore_other": "قبل {{count}} أيام"
+  },
+  "plan": {
+    "body": "اختر الباقة المذكورة في إيصالك ليقدّم لك Fortis نصيحة صادقة.",
+    "none": "لا يعرف Fortis باقات أخرى لهذا الاشتراك بعد. أكّد أنك على {{plan}}.",
+    "confirm": "تأكيد الباقة",
+    "demoPrices": "أسعار تجريبية لهذا العرض، لم يتم التحقق منها لدى {{name}}."
+  },
+  "profile": {
+    "title": "الملف الشخصي",
+    "subsCount_one": "اشتراك واحد",
+    "subsCount_other": "{{count}} اشتراكات",
+    "perMonth": "{{amount}} / شهر",
+    "dataSources": "مصادر البيانات",
+    "forwarding": "إعادة توجيه الإيصالات",
+    "privacy": "الخصوصية",
+    "pause": "إيقاف كل المتابعة مؤقتًا",
+    "download": "تنزيل بياناتي",
+    "delete": "حذف بياناتي",
+    "exportTitle": "بياناتي في Fortis",
+    "exportFailed": "تعذر تصدير بياناتك. حاول مرة أخرى.",
+    "deleteTitle": "حذف كل بياناتك؟",
+    "deleteBody": "سيحذف Fortis كل الاشتراكات والإيصالات والتنبيهات. البيانات التي يُلزمنا القانون بالاحتفاظ بها تُحفظ فقط للمدة اللازمة.",
+    "deleteConfirm": "حذف",
+    "language": "اللغة",
+    "security": "الأمان",
+    "support": "الدعم",
+    "version": "الإصدار {{version}}"
+  },
+  "cards": {
+    "freeze": "تجميد البطاقة",
+    "unfreeze": "إلغاء تجميد البطاقة"
+  },
+  "pay": {
+    "transfer": "تحويل",
+    "bills": "أداء الفواتير",
+    "topUp": "تعبئة الهاتف"
+  }
+}

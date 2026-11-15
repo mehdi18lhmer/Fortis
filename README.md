@@ -1,31 +1,40 @@
 # Fortis
 
-**AI-native neobank powered by Bank of Africa.** BOA owns the bank; Fortis owns the experience.
+**Subscription intelligence — not a bank.** Fortis finds your subscriptions from the receipts and sources you choose, tracks renewals and costs, and explains what to keep, review, or replace.
 
 👉 Read **[ARCHITECTURE.md](ARCHITECTURE.md)** first. It is the source of truth.
+
+> The folders below were scaffolded for the earlier neobank plan (archived in `docs/archive/`); their `§` numbers refer to that version. See [ADR 0002](docs/adr/0002-subscription-intelligence-pivot.md) for what changes.
 
 ## Repository layout
 
 ```
-apps/
-  api/                 Fortis API — the edge entry point (§5)
-  mobile/              React Native + Expo, 4 tabs (§4.1)
-  web/                 Customer web banking, Next.js (§4.2)
-  admin/               Admin Portal + Admin AI Agent UI, Next.js (§4.3)
-  developer-portal/    Partner docs, Next.js (§4.4)
-services/              Core platform services (§6)
-  identity  kyc  customer  account  payments  card
-  transaction  notification  risk-fraud  support  audit
 ai/                    AI platform layer (§8)
   assistant  orchestrator  tool-gateway  policy-engine  admin-agent
   financial-intelligence  transaction-classification  rag  ops-copilot
-packages/
+
+backend/               Everything server-side
+  api/                 Fortis API — the edge entry point (§5)
+  services/            Core platform services (§6)
+    identity  kyc  customer  account  payments  card
+    transaction  notification  risk-fraud  support  audit
   banking-provider/    BankingProvider + Mock / Sandbox / Production BOA (§9)
-  contracts/           Shared domain types
   events/              Kafka topics + EventBus (§7)
-  db/                  Postgres schemas + migrations (§10)
-  i18n/                Arabic (RTL), French, English
   observability/       Logger (redacts secrets), OpenTelemetry
+
+frontend/              Web clients (Next.js)
+  web/                 Public site + customer web banking (§4)
+  admin/               Admin Portal + Admin AI Agent UI (§4.1)
+  developer-portal/    Partner docs (§4)
+
+mobile/                React Native + Expo app: Home · Subs · Insights · Profile (§2.2)
+
+database/              Postgres schemas + migrations (§10)
+
+shared/                Used by every section
+  contracts/           Shared domain types
+  i18n/                Arabic (RTL), French, English
+
 infra/                 Docker, Kubernetes, Terraform, monitoring (§10–11)
 tests/e2e/             End-to-end flows
 docs/                  Diagram + ADRs
