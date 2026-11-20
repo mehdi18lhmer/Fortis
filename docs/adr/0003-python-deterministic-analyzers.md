@@ -63,6 +63,27 @@ Approved for implementation on `feature/fortis-ai`; still part of this **propose
 | Ratios | Exact `Fraction`s; conversion to floats is left to the feature pipeline |
 | Sources | `ANDROID_USAGE_STATS`, `DESKTOP_COMPANION`, `TEST_FIXTURE`: hypothetical labels; no collector is implemented |
 
+## Temporary defaults used by Milestone 3 — Monitoring Engine (replaceable, per §20)
+
+Approved for implementation on `feature/fortis-ai`; still part of this **proposed** ADR.
+
+| Topic | Default |
+|---|---|
+| Scope | Pure planner of reminder candidates due on `as_of`, for **upcoming renewals** and **trial ends** only. No sending, scheduling, persistence, delivery or clock reads. Price-change detection, stale-connection warnings and quiet hours are out of scope |
+| Inputs | `SubscriptionSchedule` (state, dates with a `DateBasis`, billing-date zone, evidence refs), `AlertPreferences` (zone, lead days, `allow_estimated_dates`), structured `ReminderRecord` history (`QUEUED` / `DELIVERED`), explicit `as_of`, opaque `user_ref` |
+| Trust | Schedules must be backend-validated. Dates are claims, never proof of a charge, renewal, cancellation or trial conversion. A date is `None` exactly when its basis is `UNKNOWN`; `STATED_ON_EVIDENCE` needs evidence refs |
+| States | Renewal reminders: `CONFIRMED_BILLING`, `LIKELY`, `CANCELLATION_REQUESTED` (flagged `CANCELLATION_UNCONFIRMED`). Trial reminders: `TRIAL` (flagged `TRIAL_CONVERSION_UNKNOWN`; a renewal date is not used). None: `CANCELLED_CONFIRMED`, `EXPIRED`, `PAUSED`, `PAYMENT_FAILED`, `POSSIBLE`, `UNKNOWN` |
+| Estimated dates | `allow_estimated_dates` defaults to **False**: status `ESTIMATED_DATE_SUPPRESSED`, no candidate. When True, candidates keep basis `ESTIMATED` and flag `ESTIMATED_DATE`; never described as stated or confirmed. Dates are never derived from billing cycles in this milestone |
+| Lead days | Explicit per kind; 0–60 days, no duplicates, no built-in defaults (the mobile app's 3 and 7 days are not assumed). Lead 0 = on the target date |
+| Due rule | Fire date = target − lead. On `as_of ≤ target`, at most **one** candidate per subscription: the most recent due lead; `is_catch_up` when its fire date is before `as_of`. Older due leads are skipped (`OLDER_LEADS_SKIPPED`); later leads are kept via `next_check_on` |
+| Past and unknown | Target before `as_of`: `TARGET_DATE_PASSED`, no candidate, never "renewed". Unknown date: `NO_DATE`, no candidate |
+| Deduplication | Identity = (user_ref, subscription, kind, target date, lead days). `dedup_key` is a deterministic, opaque string from those fields; history is matched on structured fields, never by parsing keys |
+| History and changes | Only `QUEUED` reminders can be superseded (target changed or passed, date unknown, estimated suppressed, state ineligible, lead removed, replaced by a more recent lead, kind no longer applicable). `DELIVERED` reminders are never superseded on any path (cannot be recalled) and are reported in `delivered_for_previous_targets`. **V1 assumes one relevant upcoming occurrence** per subscription and kind. A different target in history counts as a **correction** only if it is **after** `as_of`. On `as_of` it is ambiguous (cycle rolled today, or a correction): not reported as a correction, and a queued reminder for it is withdrawn with reason `OCCURRENCE_NO_LONGER_CURRENT`. Before `as_of` it is a past occurrence (stale queued reminders: `TARGET_DATE_PASSED`). A changed date gets its own reminders. Reminders for two future occurrences at once are unsupported |
+| User scope and delivery | History must be scoped to the authenticated user by the backend (`ReminderRecord` has no user field). Deduplication keys make reruns idempotent but do **not** guarantee exactly-once delivery under concurrent workers. The backend must enforce uniqueness (e.g. a unique constraint on user + `dedup_key`), record reminders transactionally before sending (outbox), and expect at-least-once retries from delivery providers |
+| Time zones | `as_of` and reminder dates are local dates in the preference zone. Billing-date zone missing → `BILLING_DATE_ZONE_UNKNOWN`; different → `BILLING_DATE_ZONE_DIFFERS`. No conversion, no shifting. Validation is format-only (not IANA membership). `notify_on` → instant and quiet hours are the backend's job |
+| Validation | IDs, dates (strict `YYYY-MM-DD`, no datetimes), states, bases, lead days and booleans are validated. Identical duplicate schedules and history records are tolerated; conflicting ones are rejected with an order-independent error. History for a subscription not in the input is rejected. `as_of` ≥ `date.min` + 60 days |
+| Output | Frozen, hashable, versioned `monitoring-v1` with `preference_version` and evidence refs; sorted by subscription; independent of input order; no user-facing text |
+
 ## Consequences
 
 - **Positive:** one definition of each feature/analyzer number shared by the rules baseline and the MLP pipeline; fast unit testing; no dependency on the unbuilt Java backend.
@@ -91,3 +112,16 @@ Approved for implementation on `feature/fortis-ai`; still part of this **propose
 11. Usage: who maps app package names and aliases to a canonical `service_id` (e.g. one service with different Android and desktop identifiers), and where is that mapping versioned?
 12. Usage: who issues event IDs, and how are they namespaced so they're unique across devices and sources?
 13. Usage: should the window carry a real time-zone conversion (requires a time-zone database such as `tzdata`, a new dependency on some platforms) so other-zone devices can be aligned, instead of being reported only as `DEVICE_LOCAL_DATES` bounds?
+14. Monitoring: default lead days for new users. The mobile app currently uses 3 (`reminderDays`) and 7 (`isRenewingSoon`); the architecture example is 7.
+15. Monitoring: may estimated dates ever produce reminders (`allow_estimated_dates`), and with what wording? Who may enable it?
+16. Monitoring: should next dates be derived from the billing cycle, and with which month-end rule (e.g. Jan 31 + 1 month)?
+17. Monitoring: confirm the state rules, especially reminders for `CANCELLATION_REQUESTED` and none for `PAYMENT_FAILED` and `POSSIBLE`.
+18. Monitoring: on a date change, should users get a "date changed" notice, and should small shifts re-alert at all?
+19. Monitoring: is one catch-up reminder for late runs right, or should overdue reminders be skipped?
+20. Monitoring: which time zone are stated billing dates in (merchant's or user's), and who records it?
+21. Monitoring: who converts `notify_on` to an instant, applies quiet hours, and owns the `tzdata` question for delivery?
+22. Monitoring: what is `user_ref` (an internal ID, never personal data), and does the backend store `dedup_key` or the structured identity as its unique constraint?
+23. Monitoring: a subscription still in `TRIAL` after its trial end gets `TARGET_DATE_PASSED` and no renewal reminder until the backend updates its state. Is that acceptable?
+24. Monitoring: should history carry occurrence IDs, so that a cycle rolling on the renewal day can be told apart from a correction away from today? V1 treats that case as ambiguous and only withdraws the queued same-day reminder.
+25. Monitoring: which concurrency control will the backend use (unique constraint, outbox, locking) so that one reminder is delivered at most once per user and key?
+26. Contracts: `shared/contracts` needs an optional next-renewal date, a date basis, a trial-end date and a trial-ending alert kind; `BillingCycle` should match the Python one.

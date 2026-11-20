@@ -12,9 +12,11 @@ This folder sits next to the legacy TypeScript packages in `ai/` (neobank era) a
 | `fortis_ai/analyzers/financial.py` | 1 | Financial Analyzer: `monthly_equivalent()` and `totals_by_currency()` |
 | `fortis_ai/schemas/usage.py` | 2 | Usage inputs: `DailyUsageSummary`, `SourceCoverage`, `ObservationWindow`, `CoveragePolicy`, coverage states |
 | `fortis_ai/analyzers/usage.py` | 2 | Usage Analyzer: `analyze_usage()` and its result types |
-| `tests/test_financial.py`, `tests/test_usage.py` | 1, 2 | Unit tests (synthetic fixtures) |
+| `fortis_ai/schemas/monitoring.py` | 3 | Monitoring inputs: `SubscriptionSchedule`, `AlertPreferences`, `ReminderRecord`, states and date bases |
+| `fortis_ai/analyzers/monitoring.py` | 3 | Monitoring Engine: `evaluate_monitoring()`, `dedup_key()` and their result types |
+| `tests/test_financial.py`, `tests/test_usage.py`, `tests/test_monitoring.py` | 1, 2, 3 | Unit tests (synthetic fixtures) |
 
-Everything is pure Python with no dependencies at runtime. No FastAPI, TensorFlow, LLM clients, or monitoring collectors yet.
+Everything is pure Python with no dependencies at runtime. No FastAPI, TensorFlow, LLM clients, monitoring collectors, or notification delivery yet.
 
 ## Financial Analyzer: rules the code enforces
 
@@ -93,6 +95,74 @@ canva.coverage_state                 # CoverageState.PARTIAL (no policy given)
 canva.cross_device.exact_seconds     # 840 (single device)
 ```
 
+## Monitoring Engine (Milestone 3)
+
+A pure planner that decides which **renewal** and **trial-end** reminders are due on a given date. It doesn't send, schedule, persist or deliver anything, and it never reads the clock. Price-change detection, stale-connection warnings and quiet hours are not part of it.
+
+### Inputs
+
+- `SubscriptionSchedule`: backend-validated facts for one subscription.
+  - `state`: one of the 10 states in §6.
+  - `next_renewal_on` and `trial_ends_on`, each with a `DateBasis`: `STATED_ON_EVIDENCE`, `USER_PROVIDED`, `ESTIMATED` or `UNKNOWN`.
+  - `billing_date_time_zone` and `evidence_refs`.
+  - A date must be `None` exactly when its basis is `UNKNOWN`. `STATED_ON_EVIDENCE` requires at least one evidence reference.
+- `AlertPreferences`: `preference_version`, `time_zone`, `renewal_lead_days`, `trial_lead_days` (each 0–60 days, no duplicates, no built-in defaults), and `allow_estimated_dates`, which is **off by default**.
+- `ReminderRecord`: a reminder the backend already handled, given as structured fields (subscription, kind, target date, lead days) with status `QUEUED` or `DELIVERED`. Deduplication-key strings are never parsed.
+- `evaluate_monitoring(schedules, preferences, as_of, user_ref, history)`:
+  - `as_of` is the user's local date in `preferences.time_zone`, worked out by the caller.
+  - `user_ref` is an opaque internal ID that scopes deduplication keys. It must not be an email address or other personal data.
+
+### Rules
+
+- **No claims about outcomes.** A reminder says a renewal is *expected* or a trial *ends* on a date, together with that date's basis. No charge, renewal, cancellation or trial conversion is inferred.
+- **States:**
+  - `CONFIRMED_BILLING` and `LIKELY` get renewal reminders, if their date basis allows it.
+  - `CANCELLATION_REQUESTED` gets renewal reminders flagged `CANCELLATION_UNCONFIRMED`.
+  - `TRIAL` gets trial-end reminders only, flagged `TRIAL_CONVERSION_UNKNOWN`.
+  - `CANCELLED_CONFIRMED`, `EXPIRED`, `PAUSED`, `PAYMENT_FAILED`, `POSSIBLE` and `UNKNOWN` get none.
+- **Dates:**
+  - Unknown dates never produce reminders.
+  - Estimated dates produce reminders only with `allow_estimated_dates=True`, and stay labelled `ESTIMATED`. Otherwise the status is `ESTIMATED_DATE_SUPPRESSED`.
+  - A target date in the past gives `TARGET_DATE_PASSED`, not "renewed".
+- **Due reminders:**
+  - A reminder fires on the target date minus its lead days, and is due once that date has arrived and the target hasn't passed.
+  - Each subscription gets **at most one** candidate per run: the most recent due lead, marked as a catch-up if it's late. Older due leads are skipped.
+  - Later leads are kept: `next_check_on` gives the next fire date.
+- **Deduplication:**
+  - A reminder's identity is user + subscription + kind + target date + lead days.
+  - `dedup_key()` turns that into an opaque, deterministic string.
+  - History matching uses the structured fields. Passing earlier reminders back as history gives no repeats.
+- **Changed dates.** V1 assumes one relevant upcoming occurrence per subscription and kind. With no occurrence IDs, another target date in history is classified by where it falls:
+  - **After `as_of`:** a date correction. It's flagged `TARGET_DATE_CHANGED`, queued reminders for it are superseded, and delivered ones are listed in `delivered_for_previous_targets`.
+  - **On `as_of`:** ambiguous. It may be a billing cycle that rolled today or a correction, so it's *not* reported as a correction. A queued reminder for it is withdrawn with reason `OCCURRENCE_NO_LONGER_CURRENT`.
+  - **Before `as_of`:** a past occurrence, such as a previous billing cycle. A stale queued reminder for it is superseded with reason `TARGET_DATE_PASSED`.
+
+  The new date gets its own reminders. **Delivered reminders are never superseded on any path, because they can't be recalled.**
+- **User scoping and concurrency:** the backend must pass only the authenticated user's history, together with that user's `user_ref`; `ReminderRecord` has no user field. Deduplication keys make reruns idempotent but **don't guarantee exactly-once delivery**. Concurrent workers produce the same candidate, so the backend must:
+  - enforce uniqueness, for example a unique constraint on user + `dedup_key`;
+  - record a reminder before sending it, through an outbox;
+  - expect delivery-provider retries to be at-least-once.
+- **Time zones:**
+  - All arithmetic is on local calendar dates; nothing is converted.
+  - A missing billing-date zone is flagged `BILLING_DATE_ZONE_UNKNOWN`; one that differs from the user's is flagged `BILLING_DATE_ZONE_DIFFERS`.
+  - **Time-zone validation is format-only**, as in the Usage Analyzer: names aren't checked against the IANA database.
+- **Output:** frozen, hashable, versioned (`monitoring-v1`, plus the preference version), carries evidence references, and doesn't depend on input order. Candidates contain no user-facing text; the app localizes it.
+
+```python
+from datetime import date
+from fortis_ai.analyzers.monitoring import evaluate_monitoring
+from fortis_ai.schemas.monitoring import AlertPreferences, SubscriptionSchedule
+
+prefs = AlertPreferences("prefs-v1", "Africa/Casablanca", renewal_lead_days=(7, 3, 1), trial_lead_days=(3, 1))
+canva = SubscriptionSchedule("canva", "CONFIRMED_BILLING", "2026-12-21", "STATED_ON_EVIDENCE",
+                             billing_date_time_zone="Africa/Casablanca", evidence_refs=["ev-001"])
+
+report = evaluate_monitoring([canva], prefs, as_of=date(2026, 12, 19), user_ref="user-001")
+c = report.candidates[0]
+c.lead_days, c.is_catch_up          # (3, True): one catch-up, the 7-day lead is skipped
+report.status("canva").next_check_on  # date(2026, 12, 20): the 1-day lead is kept
+```
+
 ## Financial Analyzer usage
 
 ```python
@@ -124,4 +194,4 @@ The repository `.gitignore` ignores the virtual environment and Python caches (`
 
 ## Integration (planned, not implemented)
 
-Stage 2 of ADR 0003: expose the analyzers through private FastAPI endpoints that only the backend calls. The backend stays responsible for authentication, device ownership and consent before any usage row reaches the analyzer. The current backend is the TypeScript/Fastify API in `backend/api`. JSON amounts will be decimal strings; `shared/contracts` still uses integer minor units, so the boundary needs a conversion until the contracts are reconciled.
+Stage 2 of ADR 0003: expose the analyzers through private FastAPI endpoints that only the backend calls. The backend stays responsible for authentication, device ownership and consent before any usage row reaches the analyzer. For monitoring, the backend also stores reminder history and deduplication keys per user, runs the engine on `next_check_on`, converts `notify_on` to an exact time, applies quiet hours, and delivers notifications. The current backend is the TypeScript/Fastify API in `backend/api`. JSON amounts will be decimal strings; `shared/contracts` still uses integer minor units, so the boundary needs a conversion until the contracts are reconciled.
