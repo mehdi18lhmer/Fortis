@@ -40,6 +40,29 @@
 | Zero / free / discount | Zero prices are rejected. Free plans, trials and discounts need a separate application-layer representation (subscription state, discount record with evidence) |
 | Display decimals | Always 2, even for currencies with 0 or 3 minor-unit digits |
 
+## Temporary defaults used by Milestone 2 — Usage Analyzer (replaceable, per §20)
+
+Approved for implementation on `feature/fortis-ai`; still part of this **proposed** ADR.
+
+| Topic | Default |
+|---|---|
+| Input unit | One `DailyUsageSummary` per source + device + service + local day; integer seconds, 0–86,400 (24 h cap, so 25-hour DST days aren't fully representable) |
+| Missing vs zero | No row = missing (unknown). Verified zero = explicit 0-second `FULL_DAY` row. A 0 on a `PARTIAL_DAY` isn't a verified zero. No implicit zeros from missing rows. With no observations, totals and active days are `None` |
+| Day classes | Each device-day in the window is exactly one of: active, verified zero, partial zero, missing (monitored, no row), not monitored (before start, after `synced_through`, on or after `revoked_on`) |
+| Monitoring period | Rows before `monitoring_started_on`, on or after `revoked_on`, or after `synced_through` are rejected |
+| Duplicates | Identical retries counted once. Same event ID with different content, or two event IDs for one source/device/service/day, raise `ConflictingEventError` (no revisions in `usage-v1`) |
+| Time zones | Days are local to the device's declared IANA zone (on both the summary and `SourceCoverage`; they must match). The window declares its own zone. Zones are compared by exact name, never converted; aliases count as different. **Validation is format-only**: names are not verified against the IANA database (no host time-zone database needed), so well-formed nonexistent names such as `Foo/Bar` pass. Device zone changes are not supported |
+| Cross-device total | Defined as wall-clock seconds during which at least one monitored device had the service active, over the **included observations** only (rows whose device-local date is in the window); never the user's real total. Exact only if no day has activity on 2+ devices and all contributing devices use the window's zone. Otherwise bounds: per-day max (lower) and per-day sum capped at 86,400 s (upper); across zones, largest device total and sum of totals. `observation_scope` = `WINDOW_TIME_ZONE` or `DEVICE_LOCAL_DATES`; with the latter, bounds refer to the included rows, not necessarily to activity inside the window in the window's zone |
+| Identifiers | `service_id` must mean the same service on every device and source (exact, case-sensitive match; canonicalizing package names and aliases is the backend's job). Event IDs must be unique across devices and sources. A device is (source, device_id) |
+| Device coverage state | `REVOKED` (revoked by window end) → `NONE_CONNECTED` (started after window) → `UNKNOWN` (no sync point) → `STALE` (synced before window end) → `ADEQUATE_FOR_WINDOW` (explicit policy met, same zone) → `PARTIAL` |
+| Service coverage state | **Not the worst device state.** From devices in the window's zone: none listed → `NONE_CONNECTED`; none in zone → `UNKNOWN`; no current device → `REVOKED`/`NONE_CONNECTED`; no current device synced through window end → `UNKNOWN`/`STALE`; else `ADEQUATE_FOR_WINDOW` if an explicit policy is met by full-day evidence from all in-zone devices (past ones included), otherwise `PARTIAL`. Past revocations are reported as `HISTORICAL_SOURCE_REVOKED` and gaps as `coverage_gaps` |
+| Adequacy | No universal threshold and no default policy. `CoveragePolicy(policy_version, min_full_day_ratio: Fraction)` must be passed explicitly; without it, the best state is `PARTIAL` (`NO_ADEQUACY_POLICY`) |
+| Authorization | `SourceCoverage` is observational metadata, not proof of consent or ownership. Authentication, device ownership and consent are enforced by the backend; the analyzer only checks consistency |
+| Claims | No payment, subscription-state or non-use claims. Every service carries `COVERAGE_LIMITED_TO_CONNECTED_DEVICES` |
+| Window | Inclusive local dates, 1–366 days. Rows outside it are validated and deduplicated, then ignored and counted |
+| Ratios | Exact `Fraction`s; conversion to floats is left to the feature pipeline |
+| Sources | `ANDROID_USAGE_STATS`, `DESKTOP_COMPANION`, `TEST_FIXTURE`: hypothetical labels; no collector is implemented |
+
 ## Consequences
 
 - **Positive:** one definition of each feature/analyzer number shared by the rules baseline and the MLP pipeline; fast unit testing; no dependency on the unbuilt Java backend.
@@ -61,3 +84,10 @@
 4. Should the currency be restricted to an explicit, versioned allowlist (today `shared/contracts` has `MAD`, `EUR`, `USD`), or validated against the full ISO 4217 list (which needs a data source or dependency)?
 5. Should display use each currency's ISO minor-unit digits instead of always 2?
 6. Are the amount limits (≤ 999,999,999,999.9999, ≤ 4 decimal places) acceptable for all target markets?
+7. Usage: how should corrected daily summaries be sent (revision number, or replace-by-key), now that a second event for the same day is rejected?
+8. Usage: how should devices that change time zone (travel) be handled?
+9. Usage: who defines and versions the `CoveragePolicy` used for `ADEQUATE_FOR_WINDOW`, and on what evidence?
+10. Usage: should data from a revoked source still be analyzed, or must it be excluded or deleted under the retention policy (§13)? The analyzer currently uses whatever the backend passes in.
+11. Usage: who maps app package names and aliases to a canonical `service_id` (e.g. one service with different Android and desktop identifiers), and where is that mapping versioned?
+12. Usage: who issues event IDs, and how are they namespaced so they're unique across devices and sources?
+13. Usage: should the window carry a real time-zone conversion (requires a time-zone database such as `tzdata`, a new dependency on some platforms) so other-zone devices can be aligned, instead of being reported only as `DEVICE_LOCAL_DATES` bounds?
