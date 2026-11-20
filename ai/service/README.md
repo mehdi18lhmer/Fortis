@@ -14,7 +14,9 @@ This folder sits next to the legacy TypeScript packages in `ai/` (neobank era) a
 | `fortis_ai/analyzers/usage.py` | 2 | Usage Analyzer: `analyze_usage()` and its result types |
 | `fortis_ai/schemas/monitoring.py` | 3 | Monitoring inputs: `SubscriptionSchedule`, `AlertPreferences`, `ReminderRecord`, states and date bases |
 | `fortis_ai/analyzers/monitoring.py` | 3 | Monitoring Engine: `evaluate_monitoring()`, `dedup_key()` and their result types |
-| `tests/test_financial.py`, `tests/test_usage.py`, `tests/test_monitoring.py` | 1, 2, 3 | Unit tests (synthetic fixtures) |
+| `fortis_ai/schemas/orchestration.py` | 4 | Analysis request: `AnalysisRequest`, `PriceInput`, `UsageInput`, `MonitoringInput` |
+| `fortis_ai/orchestration/analysis.py` | 4 | In-process analysis coordinator: `run_analysis()` and its result types |
+| `tests/test_financial.py`, `tests/test_usage.py`, `tests/test_monitoring.py`, `tests/test_orchestration.py` | 1–4 | Unit tests (synthetic fixtures) |
 
 Everything is pure Python with no dependencies at runtime. No FastAPI, TensorFlow, LLM clients, monitoring collectors, or notification delivery yet.
 
@@ -161,6 +163,76 @@ report = evaluate_monitoring([canva], prefs, as_of=date(2026, 12, 19), user_ref=
 c = report.candidates[0]
 c.lead_days, c.is_catch_up          # (3, True): one catch-up, the 7-day lead is skipped
 report.status("canva").next_check_on  # date(2026, 12, 20): the 1-day lead is kept
+```
+
+## Analysis coordinator — "Orchestrator V1" (Milestone 4)
+
+**This is not the system orchestrator.** The Spring Boot backend remains the authoritative orchestrator (ARCHITECTURE.md §3.3, §5). It owns events, persistence, authentication, consent, ownership checks, retries, the outbox and notification delivery. `run_analysis()` is an **in-process analysis coordinator**: one synchronous call for one user that runs the three deterministic components and combines their results. It does not persist, send, schedule or deliver anything, reads no clock, and calls no LLM or network service.
+
+### Request (`fortis_ai/schemas/orchestration.py`)
+
+`AnalysisRequest(request_id, user_ref, as_of, time_zone, prices=None, usage=None, monitoring=None)`. A component set to `None` is not requested.
+
+- `prices`: one `PriceInput(subscription_id, amount, currency, billing_cycle)` per subscription. The price fields are passed to the Financial Analyzer unchanged; it remains their only validator.
+- `usage`: `UsageInput(summaries, coverage, window, policy=None, service_ids=())`.
+- `monitoring`: `MonitoringInput(schedules, preferences, history=())`. `history` must already be scoped to the authenticated user by the backend.
+
+**Security boundary:** the coordinator performs **no authentication, authorization, consent or ownership checks**, and doesn't claim to. `user_ref` is an opaque value trusted as given, not a verified identity. The backend must authenticate the caller and scope every input to that user before calling `run_analysis()`. That includes every `ReminderRecord` in the Monitoring history, because the records carry no user field. `user_ref` and `history` are passed to the Monitoring Engine unchanged.
+
+The request envelope is validated **before any component runs** (`InvalidAnalysisRequestError`):
+
+- IDs, a strict `as_of` date, and a well-formed `time_zone`. Time-zone validation is **format-only**, not checked against the IANA database.
+- At least one component requested, element types, and unique price `subscription_id`s.
+- **V1 cross-component policy:**
+  - the Usage window's zone and the Monitoring preference zone must equal the request's `time_zone`;
+  - the Usage window must end on or before `as_of`.
+
+  Usage and Monitoring do **not** need to share a date window.
+
+All collections are frozen into tuples. `subscription_id` (Financial, Monitoring) and `service_id` (Usage) are kept **independent**: no mapping between them is assumed or invented.
+
+### Execution and results
+
+- Requested components run in a fixed order (Financial, Usage, Monitoring), each through its existing public function. They are independent: a known domain error in one never stops the others.
+- **Financial** runs per price:
+  - invalid prices become per-item errors;
+  - totals cover only the successful items;
+  - currencies stay separate.
+
+  Incomplete totals are identified by **structured fields**, so consumers never need to parse a note:
+  - `FinancialOutput.totals_exclude_failed_items` is `True` exactly when `failed_items > 0`;
+  - the component's status is `PARTIAL`;
+  - each failed item carries its own `error`;
+  - the note `FINANCIAL_TOTALS_EXCLUDE_FAILED_ITEMS` is an additional, informational code.
+
+  These are separate from `totals.excluded_unknown`, which counts valid prices with an unknown amount or cycle.
+- **Usage** and **Monitoring** are all-or-nothing, as designed. One invalid record fails that component; no record is ever dropped to make the rest succeed.
+- **Monitoring** receives `user_ref`, `as_of` and `history` exactly as given. Its candidates and superseded reminders are returned as data only.
+- **Errors:**
+  - Known domain errors become a `ComponentError` with a stable `code` and a fixed, safe `description`. The raw exception message, which can contain input values, is never returned.
+  - The codes are `INVALID_PRICE_INPUT`, `INVALID_USAGE_INPUT`, `CONFLICTING_USAGE_EVENTS` and `INVALID_MONITORING_INPUT`.
+  - **Unexpected exceptions (bugs) propagate** and are never turned into results.
+- **No retries:** every component is deterministic, so a retry would return the same result.
+- **Overall status:**
+  - `COMPLETED`: every requested component succeeded;
+  - `PARTIAL`: some requested work succeeded and some failed, including a partially successful Financial analysis;
+  - `FAILED`: nothing requested succeeded.
+
+  Components that weren't requested don't affect it.
+- **Output:** frozen, versioned (`orchestrator-v1`, plus each component's version), echoes `request_id`, and doesn't depend on input order.
+
+```python
+from datetime import date
+from fortis_ai.orchestration.analysis import run_analysis
+from fortis_ai.schemas.orchestration import AnalysisRequest, PriceInput
+
+result = run_analysis(AnalysisRequest(
+    request_id="req-001", user_ref="user-001", as_of=date(2026, 12, 14), time_zone="Africa/Casablanca",
+    prices=(PriceInput("canva", "110.00", "MAD", "MONTHLY"), PriceInput("broken", "-5", "MAD", "MONTHLY")),
+))
+result.status                                  # RunStatus.PARTIAL
+result.financial.output.failed_items           # 1 (excluded from totals)
+result.financial.errors[0].code                # ErrorCode.INVALID_PRICE_INPUT
 ```
 
 ## Financial Analyzer usage

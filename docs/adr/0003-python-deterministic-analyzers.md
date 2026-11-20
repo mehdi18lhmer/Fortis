@@ -84,6 +84,27 @@ Approved for implementation on `feature/fortis-ai`; still part of this **propose
 | Validation | IDs, dates (strict `YYYY-MM-DD`, no datetimes), states, bases, lead days and booleans are validated. Identical duplicate schedules and history records are tolerated; conflicting ones are rejected with an order-independent error. History for a subscription not in the input is rejected. `as_of` ≥ `date.min` + 60 days |
 | Output | Frozen, hashable, versioned `monitoring-v1` with `preference_version` and evidence refs; sorted by subscription; independent of input order; no user-facing text |
 
+## Temporary defaults used by Milestone 4 — analysis coordinator, "Orchestrator V1" (replaceable, per §20)
+
+Approved for implementation on `feature/fortis-ai`; still part of this **proposed** ADR.
+
+| Topic | Default |
+|---|---|
+| Role | **The Spring Boot backend remains the authoritative system orchestrator** (ARCHITECTURE.md §3.3, §5): events, persistence, authorization, consent, retries, outbox, notification delivery. The Python `run_analysis()` is an **in-process analysis coordinator** for one user and one synchronous call, not a competing orchestrator |
+| Interface | `run_analysis(request: AnalysisRequest) -> AnalysisResult`. Request: `request_id`, `user_ref`, `as_of`, `time_zone`, optional `prices` / `usage` / `monitoring` inputs (`None` = not requested) |
+| Envelope validation | Before any component runs: IDs, strict `as_of`, format-only time-zone validation, at least one component, element types, unique price subscription IDs. V1 policy: Usage window zone and Monitoring preference zone must equal the request zone; the Usage window must end on or before `as_of`. Usage and Monitoring need not share a window |
+| Components | Called only through their public functions (no duplicated business logic), in a fixed order, independently: a known domain error in one never stops the others |
+| Identifiers | `subscription_id` (Financial, Monitoring) and `service_id` (Usage) stay independent; no mapping is invented until a canonical one is approved. A mismatch between priced and scheduled subscriptions is reported as a note, not an error |
+| Financial | Per price item. Invalid items are reported individually; totals cover successful items only, flagged (`totals_exclude_failed_items`, `FINANCIAL_TOTALS_EXCLUDE_FAILED_ITEMS`); currencies stay separate |
+| Usage, Monitoring | All-or-nothing as designed; records are never dropped to make the rest succeed. Monitoring gets `user_ref`, `as_of` and `history` exactly as given; its output is data only (no persistence, sending or scheduling) |
+| Security boundary | The coordinator performs **no authentication, authorization, consent or ownership checks** and does not claim to. `user_ref` is trusted as given, not a verified identity. The backend must authenticate the caller and scope every input to that user first, including every `ReminderRecord` (records carry no user field) |
+| Incomplete totals | Identified by structured fields, never only by a note: `totals_exclude_failed_items` (True exactly when `failed_items > 0`), component status `PARTIAL`, and per-item `error`. Distinct from `totals.excluded_unknown` (valid prices with unknown amount or cycle) |
+| Errors | Known domain errors → stable `ErrorCode` + fixed safe description; raw exception messages are not returned. Unexpected exceptions (bugs) propagate |
+| Retries | None: all components are pure and deterministic |
+| Status | `COMPLETED` (all requested succeeded), `PARTIAL` (some requested work succeeded and some failed, incl. partial Financial), `FAILED` (no requested work succeeded); `NOT_REQUESTED` never lowers it |
+| Determinism | No clock, randomness, generated IDs, filesystem, network or logging; inputs frozen into tuples; results equal across reruns and input orderings; versioned `orchestrator-v1` plus component versions |
+| Later stages | Feature snapshots and the MLP can become dependent stages (skipped when an upstream stage fails); Discovery stays upstream (its output must be validated and persisted by the backend first); Recommendation explanations and the chatbot remain separate backend calls. No plugin registry until there are dependent stages |
+
 ## Consequences
 
 - **Positive:** one definition of each feature/analyzer number shared by the rules baseline and the MLP pipeline; fast unit testing; no dependency on the unbuilt Java backend.
@@ -125,3 +146,9 @@ Approved for implementation on `feature/fortis-ai`; still part of this **propose
 24. Monitoring: should history carry occurrence IDs, so that a cycle rolling on the renewal day can be told apart from a correction away from today? V1 treats that case as ambiguous and only withdraws the queued same-day reminder.
 25. Monitoring: which concurrency control will the backend use (unique constraint, outbox, locking) so that one reminder is delivered at most once per user and key?
 26. Contracts: `shared/contracts` needs an optional next-renewal date, a date basis, a trial-end date and a trial-ending alert kind; `BillingCycle` should match the Python one.
+27. Coordinator: should the Python coordinator exist long-term, or should the backend call each component directly? It is justified mainly by future dependent stages (feature snapshots, MLP) and a single internal endpoint.
+28. Coordinator: a future `/internal/analyze` endpoint is not in ARCHITECTURE.md §11.2. Should it be added, and with what input size limits (rows, subscriptions, history records)?
+29. Coordinator: is a partially successful Financial analysis (totals over valid items, clearly flagged) acceptable, or must Financial be all-or-nothing?
+30. Coordinator: who owns the canonical `subscription_id` ↔ `service_id` mapping needed for a per-subscription view and ML feature snapshots?
+31. Coordinator: who generates `request_id`, and is it only for tracing or also an idempotency key at the transport layer?
+32. Coordinator: should the V1 cross-component policy (same zone everywhere; usage window ending by `as_of`) stay strict, or become warnings?
