@@ -50,7 +50,10 @@ from fortis_ai.schemas.monitoring import (
     SubscriptionSchedule,
     SubscriptionState,
 )
+from fortis_ai.schemas.errors import ErrorReason, RecordKind, RecordRef
 from fortis_ai.schemas.orchestration import (
+    REQUEST_LIMITS,
+    REQUEST_LIMITS_VERSION,
     AnalysisRequest,
     InvalidAnalysisRequestError,
     MonitoringInput,
@@ -169,9 +172,15 @@ class TestEnvelope:
         with pytest.raises(InvalidAnalysisRequestError):
             request(time_zone=bad, usage=None, monitoring=None)
 
-    def test_time_zone_is_format_only(self):
-        # Well-formed but not a real IANA zone: accepted (documented V1 limitation).
-        assert request(time_zone="Foo/Bar", usage=None, monitoring=None).time_zone == "Foo/Bar"
+    @pytest.mark.parametrize("zone", ["Foo/Bar", "AFRICA/CASABLANCA"])
+    def test_time_zone_must_exist_in_tzdata(self, zone):
+        # Formerly accepted (format-only validation); rejected since the review corrections.
+        with pytest.raises(InvalidAnalysisRequestError):
+            request(time_zone=zone, usage=None, monitoring=None)
+
+    def test_real_time_zones_are_accepted(self):
+        for zone in ("UTC", "Africa/Casablanca", "America/Argentina/Buenos_Aires"):
+            assert request(time_zone=zone, usage=None, monitoring=None, prices=prices()).time_zone == zone
 
     def test_nothing_requested(self):
         with pytest.raises(InvalidAnalysisRequestError, match="At least one"):
@@ -512,8 +521,14 @@ def test_descriptions_contain_no_input_values():
 def test_error_objects_carry_no_exception_or_traceback():
     result = run_analysis(request(usage=BAD_USAGE_CONFLICT()))
     error = result.usage.errors[0]
-    assert {f.name for f in dataclasses.fields(ComponentError)} == {"code", "description", "item_id"}
+    assert {f.name for f in dataclasses.fields(ComponentError)} == {
+        "code", "description", "item_id", "reason", "record_refs", "refs_truncated",
+    }
     assert error.item_id is None and not isinstance(error, BaseException)
+    for field in dataclasses.fields(ComponentError):
+        value = getattr(error, field.name)
+        assert not isinstance(value, (BaseException, types.TracebackType))
+    assert error.description == ERROR_DESCRIPTIONS[error.code]  # fixed text, not the raw message
 
 
 # === unexpected exceptions propagate ============================================================
@@ -740,3 +755,337 @@ def test_public_contract_exports():
         assert hasattr(analysis_module, name)
     for name in orchestration_schema_module.__all__:
         assert hasattr(orchestration_schema_module, name)
+
+
+# === review corrections: nothing-requested guard ==============================================
+
+
+def _bypassed(**fields) -> AnalysisRequest:
+    """A request built without running its validation (an unusual construction path)."""
+    req = object.__new__(AnalysisRequest)
+    values = {"request_id": "req-x", "user_ref": USER, "as_of": AS_OF, "time_zone": TZ,
+              "prices": None, "usage": None, "monitoring": None}
+    values.update(fields)
+    for name, value in values.items():
+        object.__setattr__(req, name, value)
+    return req
+
+
+def test_run_never_reports_completed_when_nothing_was_requested():
+    with pytest.raises(InvalidAnalysisRequestError, match="At least one"):
+        run_analysis(_bypassed())
+
+
+def test_components_removed_after_validation_are_still_caught():
+    req = request()
+    for name in ("prices", "usage", "monitoring"):
+        object.__setattr__(req, name, None)
+    with pytest.raises(InvalidAnalysisRequestError):
+        run_analysis(req)
+
+
+def test_overall_status_requires_a_requested_component():
+    not_requested = [analysis_module._not_requested(c) for c in ComponentName]
+    with pytest.raises(InvalidAnalysisRequestError):
+        analysis_module._overall(not_requested)
+    with pytest.raises(InvalidAnalysisRequestError):
+        analysis_module._overall([])
+
+
+# === review corrections: Financial semantics ==================================================
+
+
+def financial_only(*items: PriceInput):
+    return run_analysis(request(prices=tuple(items), usage=None, monitoring=None))
+
+
+def detail(result, note):
+    return next(d.subscription_ids for d in result.note_details if d.note is note)
+
+
+def test_none_prices_stay_not_requested():
+    result = run_analysis(request(prices=None))
+    assert result.financial.status is CS.NOT_REQUESTED and result.financial.output is None
+
+
+def test_empty_price_list_is_explicit_and_never_zero_spending():
+    result = financial_only()
+    out = result.financial.output
+    assert result.financial.status is CS.SUCCEEDED and result.status is RS.COMPLETED
+    assert (out.computed_items, out.unknown_items, out.failed_items) == (0, 0, 0)
+    assert out.totals_complete is False  # empty totals are not confirmed zero totals
+    assert result.notes == (N.FINANCIAL_NO_PRICES_SUPPLIED,) and detail(result, N.FINANCIAL_NO_PRICES_SUPPLIED) == ()
+
+
+@pytest.mark.parametrize(
+    "unknown",
+    [PriceInput("mystery", None, None, "UNKNOWN"), PriceInput("mystery", None, "MAD", "MONTHLY"),
+     PriceInput("mystery", "10", "MAD", "UNKNOWN")],
+)
+def test_unknown_amount_or_cycle_is_excluded_not_zero(unknown):
+    result = financial_only(unknown)
+    out = result.financial.output
+    assert result.financial.status is CS.SUCCEEDED and result.financial.errors == ()
+    assert out.unknown_items == 1 and out.computed_items == 0 and out.totals.by_currency == {}
+    assert out.totals_complete is False
+    assert result.notes == (N.FINANCIAL_TOTALS_EXCLUDE_UNKNOWN_PRICES,)
+    assert detail(result, N.FINANCIAL_TOTALS_EXCLUDE_UNKNOWN_PRICES) == ("mystery",)
+    assert out.items[0].price_state is analysis_module.PriceState.UNUSABLE_PRICE
+
+
+def test_mixed_prices_total_only_the_computed_ones():
+    result = financial_only(PriceInput("canva", "110", "MAD", "MONTHLY"), PriceInput("mystery", None, None, "UNKNOWN"))
+    out = result.financial.output
+    assert out.totals.by_currency["MAD"].monthly_total == Decimal("110")
+    assert out.totals.by_currency["MAD"].subscription_count == 1
+    assert (out.computed_items, out.unknown_items, out.totals_complete) == (1, 1, False)
+
+
+def test_all_computed_prices_give_confirmed_complete_totals():
+    result = financial_only(*prices())
+    out = result.financial.output
+    assert (out.computed_items, out.unknown_items, out.failed_items, out.totals_complete) == (3, 0, 0, True)
+    assert result.notes == () and result.note_details == ()
+    assert all(item.price_state is analysis_module.PriceState.COMPUTED for item in out.items)
+
+
+@pytest.mark.parametrize("amount", ["0", "0.00", "-1", "-0.01"])
+def test_zero_and_negative_prices_stay_rejected(amount):
+    result = financial_only(PriceInput("free", amount, "MAD", "MONTHLY"))
+    out = result.financial.output
+    assert result.financial.status is CS.FAILED and result.financial.errors[0].code is E.INVALID_PRICE_INPUT
+    assert (out.failed_items, out.totals_complete) == (1, False)
+    assert detail(result, N.FINANCIAL_TOTALS_EXCLUDE_FAILED_ITEMS) == ("free",)
+
+
+def test_item_counts_always_add_up():
+    pool = [PriceInput(f"s{i}", amount, "MAD", cycle) for i, (amount, cycle) in enumerate(
+        itertools.product(["10", None, "-1", "0"], ["MONTHLY", "UNKNOWN", "YEARLY"]))]
+    rng = random.Random(11)
+    for _ in range(25):
+        chosen = rng.sample(pool, rng.randint(1, len(pool)))
+        out = financial_only(*chosen).financial.output
+        assert out.computed_items + out.unknown_items + out.failed_items == len(out.items) == len(chosen)
+        assert out.unknown_items == out.totals.excluded_unknown
+        assert out.totals_complete is (out.computed_items == len(chosen))
+
+
+# === review corrections: cross-check notes from item outcomes =================================
+
+
+def test_scheduled_subscription_with_invalid_price_is_reported_as_unusable():
+    result = run_analysis(request(prices=(PriceInput("canva", "-5", "MAD", "MONTHLY"),) + prices()[1:]))
+    assert N.SUBSCRIPTION_SCHEDULED_WITH_UNUSABLE_PRICE in result.notes
+    assert N.SUBSCRIPTION_SCHEDULED_WITHOUT_PRICE not in result.notes  # a price input does exist
+    assert detail(result, N.SUBSCRIPTION_SCHEDULED_WITH_UNUSABLE_PRICE) == ("canva",)
+
+
+def test_scheduled_subscription_with_unknown_price_is_reported_as_unusable():
+    result = run_analysis(request(prices=prices()[:2] + (PriceInput("figma", None, None, "UNKNOWN"),)))
+    assert detail(result, N.SUBSCRIPTION_SCHEDULED_WITH_UNUSABLE_PRICE) == ("figma",)
+    assert detail(result, N.FINANCIAL_TOTALS_EXCLUDE_UNKNOWN_PRICES) == ("figma",)
+
+
+def test_scheduled_without_price_keeps_its_meaning():
+    result = run_analysis(request(prices=prices()[:1]))  # only canva priced
+    assert detail(result, N.SUBSCRIPTION_SCHEDULED_WITHOUT_PRICE) == ("adobe", "figma")
+    assert N.SUBSCRIPTION_SCHEDULED_WITH_UNUSABLE_PRICE not in result.notes
+
+
+def test_priced_without_schedule_counts_every_price_input():
+    extra = (PriceInput("spotify", "65", "MAD", "MONTHLY"), PriceInput("broken", "-5", "MAD", "MONTHLY"))
+    result = run_analysis(request(prices=prices(*extra)))
+    assert detail(result, N.SUBSCRIPTION_PRICED_WITHOUT_SCHEDULE) == ("broken", "spotify")
+
+
+def test_note_details_follow_note_order_and_do_not_depend_on_input_order():
+    items = list(prices(PriceInput("zeta", None, None, "UNKNOWN"), PriceInput("alpha", "-1", "MAD", "MONTHLY")))
+    baseline = run_analysis(request(prices=tuple(items)))
+    assert tuple(d.note for d in baseline.note_details) == baseline.notes
+    for seed in range(5):
+        random.Random(seed).shuffle(items)
+        again = run_analysis(request(prices=tuple(items)))
+        assert again.notes == baseline.notes and again.note_details == baseline.note_details
+    for d in baseline.note_details:
+        assert list(d.subscription_ids) == sorted(d.subscription_ids)
+
+
+def test_computed_scheduled_prices_produce_no_cross_check_note():
+    assert run_analysis(request()).note_details == ()
+
+
+# === review corrections: structured error details in the result ===============================
+
+
+def test_usage_errors_carry_attributed_refs_without_raw_messages():
+    conflict = run_analysis(request(usage=BAD_USAGE_CONFLICT())).usage.errors[0]
+    assert conflict.reason is ErrorReason.CONFLICTING_EVENT_CONTENT
+    assert conflict.record_refs == (RecordRef(RecordKind.USAGE_EVENT, "evt-dup-77"),)
+    missing = run_analysis(request(usage=BAD_USAGE_UNKNOWN_DEVICE())).usage.errors[0]
+    assert missing.code is E.INVALID_USAGE_INPUT and missing.reason is ErrorReason.MISSING_COVERAGE
+    assert missing.record_refs == (RecordRef(RecordKind.USAGE_EVENT, "u1"),)
+    assert missing.description == ERROR_DESCRIPTIONS[E.INVALID_USAGE_INPUT]
+
+
+def test_monitoring_errors_carry_attributed_refs():
+    error = run_analysis(request(monitoring=BAD_MONITORING())).monitoring.errors[0]
+    assert error.reason is ErrorReason.UNKNOWN_SUBSCRIPTION_IN_HISTORY
+    assert error.record_refs == (RecordRef(RecordKind.SUBSCRIPTION, "netflix"),)
+
+
+def test_errors_without_a_culprit_have_no_refs():
+    result = run_analysis(request(as_of=date(1, 1, 10), prices=None, usage=None))
+    error = result.monitoring.errors[0]
+    assert error.reason is ErrorReason.AS_OF_OUT_OF_RANGE and error.record_refs == () and not error.refs_truncated
+
+
+def test_truncation_flag_is_passed_through():
+    rows = [usage_row(f"u{n:02}", 1 + n % 28, 60, device="tablet-9") for n in range(25)]
+    error = run_analysis(request(usage=usage_input(rows=rows))).usage.errors[0]
+    assert len(error.record_refs) == 20 and error.refs_truncated is True
+
+
+def test_financial_item_errors_keep_item_id_and_no_refs():
+    error = financial_only(BAD_PRICE).financial.errors[0]
+    assert error.item_id == "broken" and error.reason is None and error.record_refs == ()
+
+
+# === review corrections: immutability and serialization =======================================
+
+
+def test_error_descriptions_are_read_only():
+    with pytest.raises(TypeError):
+        ERROR_DESCRIPTIONS[E.INVALID_PRICE_INPUT] = "changed"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        ERROR_DESCRIPTIONS.clear()  # type: ignore[attr-defined]
+    assert set(ERROR_DESCRIPTIONS) == set(E)
+
+
+def test_results_are_comparable_copyable_and_json_convertible():
+    import json
+    import pickle
+
+    result = run_analysis(request(prices=prices(BAD_PRICE)))
+    assert run_analysis(request(prices=prices(BAD_PRICE))) == result
+    assert copy.deepcopy(result) == result and pickle.loads(pickle.dumps(result)) == result
+    data = json.loads(json.dumps(dataclasses.asdict(result), default=str))
+    assert data["financial"]["output"]["totals"]["by_currency"]["MAD"]["currency"] == "MAD"
+    assert data["note_details"][0]["note"] == N.FINANCIAL_TOTALS_EXCLUDE_FAILED_ITEMS.value
+    with pytest.raises(TypeError):
+        result.financial.output.totals.by_currency["EUR"] = None
+
+
+# === review corrections: request limits =======================================================
+
+
+def test_request_limits_are_versioned_and_read_only():
+    assert REQUEST_LIMITS_VERSION == "request-limits-v1"
+    assert dict(REQUEST_LIMITS) == {
+        "prices": 1_000, "schedules": 1_000, "history": 10_000, "usage_summaries": 100_000, "coverage": 50,
+        "service_ids": 500, "monitored_service_ids": 500, "evidence_refs_per_schedule": 50,
+        "lead_days_per_kind": 10,
+    }
+    with pytest.raises(TypeError):
+        REQUEST_LIMITS["prices"] = 5  # type: ignore[index]
+
+
+def many_prices(n: int) -> tuple[PriceInput, ...]:
+    return tuple(PriceInput(f"s-{i:05}", "1", "MAD", "MONTHLY") for i in range(n))
+
+
+def limit_error(build) -> str:
+    with pytest.raises(InvalidAnalysisRequestError) as info:
+        build()
+    message = str(info.value)
+    assert "request-limits-v1" in message
+    return message
+
+
+def test_price_limit_boundary_and_safe_message():
+    assert len(request(prices=many_prices(1_000), usage=None, monitoring=None).prices) == 1_000
+    message = limit_error(lambda: request(prices=many_prices(1_001), usage=None, monitoring=None))
+    assert "prices" in message and "1000" in message and "s-0" not in message
+
+
+def test_usage_collection_limits():
+    row, coverage = usage_row("u1", 8, 60), usage_input().coverage[0]
+    assert len(UsageInput((row,) * 100_000, (coverage,), WINDOW).summaries) == 100_000
+    assert "usage summaries" in limit_error(lambda: UsageInput((row,) * 100_001, (coverage,), WINDOW))
+    assert len(UsageInput((), (coverage,) * 50, WINDOW).coverage) == 50
+    assert "usage coverage" in limit_error(lambda: UsageInput((), (coverage,) * 51, WINDOW))
+    assert len(UsageInput((), (), WINDOW, service_ids=("canva",) * 500).service_ids) == 500
+    assert "service_ids" in limit_error(lambda: UsageInput((), (), WINDOW, service_ids=("canva",) * 501))
+
+
+def test_monitored_service_ids_limit_per_coverage_record():
+    def coverage(n):
+        services = frozenset(f"svc-{i}" for i in range(n))
+        return SourceCoverage(UsageSource.TEST_FIXTURE, "phone-1", TZ, services, date(2026, 10, 1))
+
+    assert UsageInput((), (coverage(500),), WINDOW).coverage[0] == coverage(500)
+    message = limit_error(lambda: UsageInput((), (coverage(501),), WINDOW))
+    assert "monitored_service_ids" in message and "svc-" not in message
+
+
+def test_monitoring_collection_limits():
+    schedule, record = schedules()[0], history()[0]
+    assert len(MonitoringInput((schedule,) * 1_000, PREFS).schedules) == 1_000
+    assert "schedules" in limit_error(lambda: MonitoringInput((schedule,) * 1_001, PREFS))
+    assert len(MonitoringInput((schedule,), PREFS, (record,) * 10_000).history) == 10_000
+    assert "history" in limit_error(lambda: MonitoringInput((schedule,), PREFS, (record,) * 10_001))
+
+
+def test_evidence_refs_limit_per_schedule():
+    def schedule(n):
+        return SubscriptionSchedule("canva", SubscriptionState.CONFIRMED_BILLING, date(2026, 12, 21),
+                                    DateBasis.STATED_ON_EVIDENCE, evidence_refs=[f"ev-{i}" for i in range(n)])
+
+    assert MonitoringInput((schedule(50),), PREFS).schedules[0].evidence_refs[0] == "ev-0"
+    message = limit_error(lambda: MonitoringInput((schedule(51),), PREFS))
+    assert "evidence_refs" in message and "ev-" not in message
+
+
+@pytest.mark.parametrize("kind", ["renewal_lead_days", "trial_lead_days"])
+def test_lead_days_limit_per_kind(kind):
+    def prefs(n):
+        leads = {"renewal_lead_days": (), "trial_lead_days": ()}
+        leads[kind] = tuple(range(n))
+        return AlertPreferences("prefs-v1", TZ, **leads)
+
+    assert MonitoringInput(schedules(), prefs(10)).preferences == prefs(10)
+    assert kind in limit_error(lambda: MonitoringInput(schedules(), prefs(11)))
+
+
+def test_limits_are_checked_before_reading_a_whole_iterator():
+    consumed = itertools.count()
+
+    def endless():
+        for i in itertools.count():
+            next(consumed)
+            yield PriceInput(f"s-{i}", "1", "MAD", "MONTHLY")
+
+    limit_error(lambda: request(prices=endless(), usage=None, monitoring=None))
+    assert next(consumed) == 1_001  # read exactly limit + 1 items (1,001), then stopped
+
+
+def test_duplicate_price_check_is_linear():
+    # Deterministic, not timing-based: count equality comparisons between IDs. The old
+    # list.count() check compared every pair (about n^2 = 1,000,000 here).
+    comparisons = itertools.count()
+
+    class CountingId(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            next(comparisons)
+            return str.__eq__(self, other)
+
+    items = tuple(PriceInput(CountingId(f"s-{i:05}"), "1", "MAD", "MONTHLY") for i in range(1_000))
+    request(prices=items, usage=None, monitoring=None)
+    assert next(comparisons) < 10 * len(items)
+
+
+def test_duplicate_price_ids_are_still_rejected_at_scale():
+    items = many_prices(999) + (PriceInput("s-00500", "2", "MAD", "MONTHLY"),)
+    with pytest.raises(InvalidAnalysisRequestError, match="duplicate subscription_id 's-00500'"):
+        request(prices=items, usage=None, monitoring=None)

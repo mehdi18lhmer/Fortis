@@ -10,9 +10,10 @@ Rules (ARCHITECTURE.md §0 rule 5, §3, §6 subscription states, §8.3, §14; AD
   reminder dates are in ``AlertPreferences.time_zone``. Stated dates may come from
   a merchant in another zone; ``billing_date_time_zone`` records it when known.
   Nothing is converted between zones, and no date is shifted to compensate.
-- **Time-zone validation is format-only** (same rules as ``schemas.usage``): names
-  are not checked against the IANA database, so a well-formed nonexistent name
-  such as ``"Foo/Bar"`` is accepted. Zones are compared by exact name.
+- Time zones follow the ``schemas.usage`` rules: a well-formed name that is an
+  exact name in the pinned ``tzdata`` package. ``"Foo/Bar"`` and
+  ``"AFRICA/CASABLANCA"`` are rejected. Zones are compared by exact name and no
+  date is ever converted.
 - Every value is validated when the object is created; objects are frozen.
 
 Reminder history is a **structured** contract (``ReminderRecord``): the engine never
@@ -28,6 +29,7 @@ from enum import Enum
 from typing import TypeVar
 
 from fortis_ai.schemas import usage as _usage_validation
+from fortis_ai.schemas.errors import StructuredErrorDetails
 
 __all__ = [
     "AlertPreferences",
@@ -48,8 +50,12 @@ MAX_LEAD_DAYS = 60
 MIN_AS_OF = date.min + timedelta(days=MAX_LEAD_DAYS)
 
 
-class InvalidMonitoringError(ValueError):
-    """Raised for invalid or conflicting monitoring input."""
+class InvalidMonitoringError(StructuredErrorDetails, ValueError):
+    """Raised for invalid or conflicting monitoring input.
+
+    Engine-level errors carry a structured ``reason`` and ``record_refs`` when the
+    culprit is known (``fortis_ai.schemas.errors``). The message is never public.
+    """
 
 
 class SubscriptionState(str, Enum):

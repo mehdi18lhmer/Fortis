@@ -10,15 +10,27 @@ Validation done here (the "envelope") happens **before any component runs**:
 
 - ``request_id`` and ``user_ref`` are IDs (1–128 characters from ``[A-Za-z0-9._:-]``).
 - ``as_of`` is a strict calendar date (``date`` or ``"YYYY-MM-DD"``, never a datetime).
-- ``time_zone`` is well-formed. **Validation is format-only**: names are not checked
-  against the IANA database, and zones are compared by exact name.
+- ``time_zone`` is an exact IANA name from the pinned ``tzdata`` package
+  (``fortis_ai.schemas.time_zones``); ``"Foo/Bar"`` and ``"AFRICA/CASABLANCA"`` are
+  rejected. Zones are compared by exact name, and no date is ever converted.
 - Every element has the expected type; iterables are frozen into tuples so a
   generator can't be consumed twice and the request can't change afterwards.
 - V1 cross-component policy:
   - the Usage window's zone and the Monitoring preference zone must equal ``time_zone``;
   - the Usage window must end on or before ``as_of``.
   Usage and Monitoring are **not** required to share a date window.
-- ``PriceInput.subscription_id`` values must be unique.
+- ``PriceInput.subscription_id`` values must be unique (checked in linear time).
+- Collection sizes are bounded by the versioned limits ``REQUEST_LIMITS``
+  (``REQUEST_LIMITS_VERSION = "request-limits-v1"``). A collection is measured
+  **before** it is materialized or its elements are checked: ``len()`` when it has
+  one, otherwise at most ``limit + 1`` items are read. The error names the
+  collection and the limit, never its contents. These limits are a second line of
+  defense: the Spring Boot backend (and the future FastAPI layer, with a body-size
+  cap) must enforce them first.
+
+Error messages of ``InvalidAnalysisRequestError`` are for developers and logs, and
+they can contain input values (an ID, a date). They are **not public**: the backend
+and the future FastAPI boundary must map them to stable public error codes.
 
 Component inputs are not re-validated here. Typed inputs (``DailyUsageSummary``,
 ``SubscriptionSchedule`` …) validate themselves on construction, and price fields are
@@ -30,22 +42,67 @@ independent: no mapping between them is assumed until a canonical one is approve
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import itertools
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sized
 from dataclasses import dataclass
 from datetime import date
 from typing import TypeVar
 
 from fortis_ai.schemas import usage as _usage_validation
+from fortis_ai.schemas.readonly import ReadOnlyDict
 from fortis_ai.schemas.monitoring import AlertPreferences, ReminderRecord, SubscriptionSchedule
 from fortis_ai.schemas.usage import CoveragePolicy, DailyUsageSummary, ObservationWindow, SourceCoverage
 
 __all__ = [
     "AnalysisRequest",
     "InvalidAnalysisRequestError",
+    "MAX_COVERAGE",
+    "MAX_EVIDENCE_REFS_PER_SCHEDULE",
+    "MAX_HISTORY",
+    "MAX_LEAD_DAYS_PER_KIND",
+    "MAX_MONITORED_SERVICE_IDS",
+    "MAX_PRICES",
+    "MAX_SCHEDULES",
+    "MAX_SERVICE_IDS",
+    "MAX_USAGE_SUMMARIES",
     "MonitoringInput",
     "PriceInput",
+    "REQUEST_LIMITS",
+    "REQUEST_LIMITS_VERSION",
     "UsageInput",
 ]
+
+#: Version of the request-size limits below. Change it whenever a limit changes.
+REQUEST_LIMITS_VERSION = "request-limits-v1"
+MAX_PRICES = 1_000
+MAX_SCHEDULES = 1_000
+MAX_HISTORY = 10_000
+#: About 10 devices x 27 services x 366 days.
+MAX_USAGE_SUMMARIES = 100_000
+MAX_COVERAGE = 50
+#: ``UsageInput.service_ids``.
+MAX_SERVICE_IDS = 500
+#: ``SourceCoverage.monitored_service_ids``, per coverage record.
+MAX_MONITORED_SERVICE_IDS = 500
+MAX_EVIDENCE_REFS_PER_SCHEDULE = 50
+#: Per reminder kind (``renewal_lead_days`` and ``trial_lead_days`` separately).
+MAX_LEAD_DAYS_PER_KIND = 10
+
+#: Read-only view of every limit, by name.
+REQUEST_LIMITS: Mapping[str, int] = ReadOnlyDict(
+    {
+        "prices": MAX_PRICES,
+        "schedules": MAX_SCHEDULES,
+        "history": MAX_HISTORY,
+        "usage_summaries": MAX_USAGE_SUMMARIES,
+        "coverage": MAX_COVERAGE,
+        "service_ids": MAX_SERVICE_IDS,
+        "monitored_service_ids": MAX_MONITORED_SERVICE_IDS,
+        "evidence_refs_per_schedule": MAX_EVIDENCE_REFS_PER_SCHEDULE,
+        "lead_days_per_kind": MAX_LEAD_DAYS_PER_KIND,
+    }
+)
 
 
 class InvalidAnalysisRequestError(ValueError):
@@ -70,10 +127,24 @@ def _set(obj: object, field: str, value: object) -> None:
     object.__setattr__(obj, field, value)
 
 
-def _typed_tuple(name: str, value: object, cls: type[_T]) -> tuple[_T, ...]:
+def _too_many(name: str, limit: int) -> InvalidAnalysisRequestError:
+    return InvalidAnalysisRequestError(f"{name} has more than {limit} items ({REQUEST_LIMITS_VERSION}).")
+
+
+def _check_size(name: str, value: Sized, limit: int) -> None:
+    if len(value) > limit:
+        raise _too_many(name, limit)
+
+
+def _typed_tuple(name: str, value: object, cls: type[_T], limit: int) -> tuple[_T, ...]:
+    """Freeze ``value`` into a tuple, enforcing the size limit before reading it all."""
     if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
         raise InvalidAnalysisRequestError(f"{name} must be a collection of {cls.__name__}.")
-    items = tuple(value)
+    if isinstance(value, Sized):
+        _check_size(name, value, limit)
+    items = tuple(itertools.islice(value, limit + 1))
+    if len(items) > limit:
+        raise _too_many(name, limit)
     for item in items:
         if not isinstance(item, cls):
             raise InvalidAnalysisRequestError(f"{name} must contain only {cls.__name__}, got {type(item).__name__}.")
@@ -108,13 +179,15 @@ class UsageInput:
     service_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        _set(self, "summaries", _typed_tuple("usage summaries", self.summaries, DailyUsageSummary))
-        _set(self, "coverage", _typed_tuple("usage coverage", self.coverage, SourceCoverage))
+        _set(self, "summaries", _typed_tuple("usage summaries", self.summaries, DailyUsageSummary, MAX_USAGE_SUMMARIES))
+        _set(self, "coverage", _typed_tuple("usage coverage", self.coverage, SourceCoverage, MAX_COVERAGE))
+        for record in self.coverage:
+            _check_size("usage coverage monitored_service_ids", record.monitored_service_ids, MAX_MONITORED_SERVICE_IDS)
         if not isinstance(self.window, ObservationWindow):
             raise InvalidAnalysisRequestError("usage window must be an ObservationWindow.")
         if self.policy is not None and not isinstance(self.policy, CoveragePolicy):
             raise InvalidAnalysisRequestError("usage policy must be a CoveragePolicy or None.")
-        _set(self, "service_ids", _typed_tuple("usage service_ids", self.service_ids, str))
+        _set(self, "service_ids", _typed_tuple("usage service_ids", self.service_ids, str, MAX_SERVICE_IDS))
 
 
 @dataclass(frozen=True)
@@ -130,10 +203,16 @@ class MonitoringInput:
     history: tuple[ReminderRecord, ...] = ()
 
     def __post_init__(self) -> None:
-        _set(self, "schedules", _typed_tuple("monitoring schedules", self.schedules, SubscriptionSchedule))
+        _set(
+            self, "schedules", _typed_tuple("monitoring schedules", self.schedules, SubscriptionSchedule, MAX_SCHEDULES)
+        )
+        for schedule in self.schedules:
+            _check_size("monitoring schedule evidence_refs", schedule.evidence_refs, MAX_EVIDENCE_REFS_PER_SCHEDULE)
         if not isinstance(self.preferences, AlertPreferences):
             raise InvalidAnalysisRequestError("monitoring preferences must be AlertPreferences.")
-        _set(self, "history", _typed_tuple("monitoring history", self.history, ReminderRecord))
+        _check_size("monitoring renewal_lead_days", self.preferences.renewal_lead_days, MAX_LEAD_DAYS_PER_KIND)
+        _check_size("monitoring trial_lead_days", self.preferences.trial_lead_days, MAX_LEAD_DAYS_PER_KIND)
+        _set(self, "history", _typed_tuple("monitoring history", self.history, ReminderRecord, MAX_HISTORY))
 
 
 @dataclass(frozen=True)
@@ -163,9 +242,9 @@ class AnalysisRequest:
             raise InvalidAnalysisRequestError("At least one component (prices, usage, monitoring) must be requested.")
 
         if self.prices is not None:
-            prices = _typed_tuple("prices", self.prices, PriceInput)
-            ids = [p.subscription_id for p in prices]
-            duplicates = sorted({i for i in ids if ids.count(i) > 1})
+            prices = _typed_tuple("prices", self.prices, PriceInput, MAX_PRICES)
+            counts = Counter(p.subscription_id for p in prices)
+            duplicates = sorted(i for i, n in counts.items() if n > 1)
             if duplicates:
                 raise InvalidAnalysisRequestError(f"prices contain duplicate subscription_id {duplicates[0]!r}.")
             _set(self, "prices", prices)

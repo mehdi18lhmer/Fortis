@@ -9,7 +9,7 @@ not billed amounts, and they are not savings.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
@@ -23,6 +23,7 @@ from fortis_ai.schemas.money import (
     parse_currency,
     to_display,
 )
+from fortis_ai.schemas.readonly import ReadOnlyDict
 
 __all__ = [
     "ANALYZER_VERSION",
@@ -188,9 +189,18 @@ class CurrencyTotals:
     ``excluded_unknown`` counts items with no computable equivalent (unknown amount
     or cycle). They are left out of every total — not counted as zero — so callers
     can say "N subscriptions are not included".
+
+    ``by_currency`` is a **read-only dict** (``fortis_ai.schemas.readonly.ReadOnlyDict``),
+    so a shared result can't be changed after creation. It is still a ``dict``: reads,
+    ordered iteration, ``== {...}``, ``json.dumps``, ``dataclasses.asdict``,
+    ``copy.deepcopy`` and ``pickle`` work as before; every write raises ``TypeError``.
+    For JSON (e.g. the future FastAPI boundary), ``Decimal`` values still need an
+    explicit encoding, such as a string, to keep their precision.
+
+    Result objects are comparable (``==``) but **not guaranteed hashable**.
     """
 
-    by_currency: dict[str, CurrencyTotal]
+    by_currency: Mapping[str, CurrencyTotal]
     excluded_unknown: int
 
 
@@ -226,7 +236,7 @@ def totals_by_currency(items: Iterable[MonthlyEquivalent]) -> CurrencyTotals:
         annual[code] = EXACT_CONTEXT.add(annual.get(code, Decimal(0)), item.annual_equivalent)
         counts[code] = counts.get(code, 0) + 1
 
-    by_currency = {
+    by_currency: ReadOnlyDict[str, CurrencyTotal] = ReadOnlyDict({
         code: CurrencyTotal(
             currency=code,
             monthly_total=COMPUTE_CONTEXT.divide(annual[code], MONTHS_PER_YEAR),
@@ -234,5 +244,5 @@ def totals_by_currency(items: Iterable[MonthlyEquivalent]) -> CurrencyTotals:
             subscription_count=counts[code],
         )
         for code in sorted(annual)
-    }
+    })
     return CurrencyTotals(by_currency=by_currency, excluded_unknown=excluded)

@@ -838,9 +838,17 @@ def test_malformed_time_zones_rejected_everywhere(bad_tz):
         ObservationWindow(d(1), d(2), bad_tz)
 
 
-def test_differently_cased_zone_name_is_a_different_zone():
-    upper = "AFRICA/CASABLANCA"  # well-formed, but not the same name
-    canva = analyze_usage([row("e1", d(1), 60, tz=upper)], [cov(tz=upper)], WINDOW).service("canva")
+@pytest.mark.parametrize("zone", ["AFRICA/CASABLANCA", "Africa/casablanca", "Foo/Bar"])
+def test_zone_must_be_an_exact_tzdata_name(zone):
+    # Formerly accepted (format-only validation). ZoneInfo() alone would accept the
+    # wrongly cased names on a case-insensitive filesystem (default macOS).
+    with pytest.raises(InvalidUsageError, match="IANA database"):
+        row("e1", d(1), 60, tz=zone)
+
+
+def test_different_real_zone_name_is_a_different_zone():
+    other = "Africa/El_Aaiun"  # real zone, same offset as the window zone, different name
+    canva = analyze_usage([row("e1", d(1), 60, tz=other)], [cov(tz=other)], WINDOW).service("canva")
     assert canva.devices[0].time_zone_matches_window is False
     assert canva.cross_device.overlap_status is OverlapStatus.TIME_ZONES_DIFFER
 
@@ -903,3 +911,166 @@ def test_rows_outside_window_after_revocation_are_still_rejected():
     c = cov(start=date(2026, 10, 1), revoked=date(2026, 10, 20), synced=None)
     with pytest.raises(InvalidUsageError, match="revocation"):
         analyze_usage([row("late", date(2026, 10, 25), 10)], [c], WINDOW)
+
+
+# === review corrections: structured error details =========================================
+
+import pickle  # noqa: E402
+
+from fortis_ai.schemas import time_zones as tz_module  # noqa: E402
+from fortis_ai.schemas.errors import MAX_RECORD_REFS, ErrorReason as Why, RecordKind, RecordRef  # noqa: E402
+
+
+def events(*ids: str) -> tuple[RecordRef, ...]:
+    return tuple(RecordRef(RecordKind.USAGE_EVENT, i) for i in ids)
+
+
+def raised(summaries, coverage=None, error=InvalidUsageError):
+    with pytest.raises(error) as info:
+        analyze_usage(summaries, [cov()] if coverage is None else coverage, WINDOW)
+    return info.value
+
+
+def test_conflicting_event_content_names_every_conflicting_event():
+    err = raised(
+        [row("e2", d(1), 10), row("e2", d(1), 11), row("e1", d(2), 10), row("e1", d(2), 12), row("e3", d(3), 5)],
+        error=ConflictingEventError,
+    )
+    assert err.reason is Why.CONFLICTING_EVENT_CONTENT
+    assert err.record_refs == events("e1", "e2") and err.refs_truncated is False
+
+
+def test_duplicate_observation_names_the_clashing_events():
+    err = raised([row("e9", d(1), 10), row("e4", d(1), 20)], error=ConflictingEventError)
+    assert err.reason is Why.DUPLICATE_OBSERVATION and err.record_refs == events("e4", "e9")
+
+
+def test_conflicting_coverage_names_the_device_with_its_source():
+    err = raised([row("e1", d(1), 10)], coverage=[cov(), cov(start=date(2026, 10, 2))])
+    assert err.reason is Why.CONFLICTING_COVERAGE
+    assert err.record_refs == (RecordRef(RecordKind.DEVICE, "phone-1", UsageSource.TEST_FIXTURE.value),)
+
+
+@pytest.mark.parametrize(
+    ("bad_row", "coverage", "reason"),
+    [
+        (lambda: row("e1", d(1), 10, device="tablet-9"), cov(), Why.MISSING_COVERAGE),
+        (lambda: row("e1", d(1), 10, tz="Europe/Paris"), cov(), Why.TIME_ZONE_MISMATCH),
+        (lambda: row("e1", d(1), 10, service="spotify"), cov(), Why.UNMONITORED_SERVICE),
+        (lambda: row("e1", d(1), 10), cov(start=d(5)), Why.BEFORE_MONITORING_START),
+        (lambda: row("e1", d(12), 10), cov(revoked=d(10)), Why.AFTER_REVOCATION),
+        (lambda: row("e1", d(12), 10), cov(synced=d(10)), Why.AFTER_SYNC_POINT),
+    ],
+)
+def test_each_consistency_error_names_its_event(bad_row, coverage, reason):
+    # e0 is valid under every coverage variant (day 6), so it must not be referenced.
+    err = raised([bad_row(), row("e0", d(6), 10)], coverage=[coverage])
+    assert err.reason is reason and err.record_refs == events("e1")
+
+
+def test_consistency_refs_list_only_events_with_the_reported_reason():
+    rows = [
+        row("e3", d(1), 10, device="tablet-9"),
+        row("e2", d(2), 10, service="spotify"),
+        row("e1", d(3), 10, device="tablet-9"),
+    ]
+    err = raised(rows)
+    assert err.reason is Why.MISSING_COVERAGE and err.record_refs == events("e1", "e3")
+    assert "'e1'" in str(err)  # same internal message as before (smallest failing event ID)
+
+
+def test_refs_are_capped_sorted_and_flag_truncation():
+    rows = [row(f"e{n:02}", d(1 + n % 28), 10, device="tablet-9") for n in range(25)]
+    random.Random(7).shuffle(rows)
+    err = raised(rows)
+    assert len(err.record_refs) == MAX_RECORD_REFS == 20 and err.refs_truncated is True
+    assert err.record_refs == events(*(f"e{n:02}" for n in range(20)))
+
+
+def test_refs_do_not_depend_on_input_order():
+    rows = [row("e5", d(1), 10, device="t-1"), row("e3", d(2), 10, device="t-2"), row("e8", d(3), 10, device="t-1")]
+    baseline = raised(rows).record_refs
+    for seed in range(5):
+        shuffled = rows[:]
+        random.Random(seed).shuffle(shuffled)
+        assert raised(shuffled).record_refs == baseline == events("e3", "e5", "e8")
+
+
+def test_construction_errors_have_no_reason_or_refs():
+    with pytest.raises(InvalidUsageError) as info:
+        row("bad id", d(1), 10)
+    assert info.value.reason is None and info.value.record_refs == () and info.value.refs_truncated is False
+
+
+def test_refs_hold_only_opaque_ids_never_values():
+    err = raised([row("e1", d(12), 4321, tz="Europe/Paris")], coverage=[cov()])
+    for ref in err.record_refs:
+        assert {f.name for f in dataclasses.fields(ref)} == {"kind", "ref_id", "source"}
+        assert "2026" not in ref.ref_id and "Europe" not in ref.ref_id and "4321" not in ref.ref_id
+
+
+def test_exception_stays_compatible_with_existing_callers():
+    plain = InvalidUsageError("message")
+    assert str(plain) == "message" and plain.args == ("message",)
+    assert plain.reason is None and plain.record_refs == () and isinstance(plain, ValueError)
+    assert issubclass(ConflictingEventError, InvalidUsageError)
+    err = raised([row("e2", d(1), 10), row("e2", d(1), 11)], error=ConflictingEventError)
+    clone = pickle.loads(pickle.dumps(err))
+    assert type(clone) is ConflictingEventError and str(clone) == str(err)
+    assert clone.reason is err.reason and clone.record_refs == err.record_refs
+
+
+# === review corrections: time-zone database ===============================================
+
+
+@pytest.fixture
+def fresh_zone_cache():
+    tz_module.available_time_zones.cache_clear()
+    yield
+    tz_module.available_time_zones.cache_clear()
+
+
+def test_zone_list_comes_from_the_pinned_tzdata_package():
+    zones = tz_module.available_time_zones()
+    assert isinstance(zones, frozenset) and {"UTC", "Africa/Casablanca", "Europe/Paris"} <= zones
+    assert "Foo/Bar" not in zones and "AFRICA/CASABLANCA" not in zones
+    assert tz_module.time_zone_database_version() == "2026.6"  # keep in sync with pyproject.toml
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Africa/Casablanca", "US/Pacific", "Etc/GMT+1", "America/Port-au-Prince"])
+def test_exact_tzdata_names_are_accepted(zone):
+    assert row("e1", d(1), 10, tz=zone).time_zone == zone
+
+
+@pytest.mark.parametrize("zone", ["EST", "GMT", "Factory", "CET"])
+def test_database_names_that_break_the_format_rule_stay_rejected(zone):
+    assert zone in tz_module.available_time_zones()
+    with pytest.raises(InvalidUsageError, match="IANA time-zone name"):
+        row("e1", d(1), 10, tz=zone)
+
+
+def test_validation_does_not_use_zoneinfo_or_the_host_database(monkeypatch, fresh_zone_cache):
+    import zoneinfo
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("ZoneInfo must not be used for validation")
+
+    monkeypatch.setattr(zoneinfo, "ZoneInfo", forbidden)
+    monkeypatch.setattr(zoneinfo, "available_timezones", forbidden)
+    assert row("e1", d(1), 10, tz="Africa/Casablanca").day == d(1)  # dates are never converted
+
+
+def test_missing_tzdata_package_fails_clearly(monkeypatch, fresh_zone_cache):
+    def missing(package):
+        raise ModuleNotFoundError(package)
+
+    monkeypatch.setattr(tz_module.importlib.resources, "files", missing)
+    with pytest.raises(tz_module.TimeZoneDatabaseUnavailableError, match="tzdata"):
+        row("e1", d(1), 10)
+
+
+def test_empty_zone_list_fails_clearly(monkeypatch, fresh_zone_cache):
+    monkeypatch.setattr(tz_module, "_read_zone_list", lambda: "\n\n")
+    with pytest.raises(tz_module.TimeZoneDatabaseUnavailableError, match="empty"):
+        row("e1", d(1), 10)
+    assert not issubclass(tz_module.TimeZoneDatabaseUnavailableError, ValueError)  # an environment error

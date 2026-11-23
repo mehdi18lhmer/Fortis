@@ -64,6 +64,7 @@ from datetime import date, timedelta
 from enum import Enum
 from fractions import Fraction
 
+from fortis_ai.schemas.errors import ErrorReason, RecordKind, RecordRef
 from fortis_ai.schemas.usage import (
     MAX_OBSERVED_SECONDS_PER_DAY,
     ConflictingEventError,
@@ -273,7 +274,11 @@ def _index_coverage(coverage: Iterable[SourceCoverage]) -> dict[tuple[str, str],
         elif existing != item:
             conflicting.add(item.device_key)
     if conflicting:
-        raise InvalidUsageError(f"Conflicting coverage metadata for device {min(conflicting)}.")
+        raise InvalidUsageError(
+            f"Conflicting coverage metadata for device {min(conflicting)}.",
+            reason=ErrorReason.CONFLICTING_COVERAGE,
+            record_refs=(RecordRef(RecordKind.DEVICE, device_id, source) for source, device_id in conflicting),
+        )
     return index
 
 
@@ -294,7 +299,9 @@ def _deduplicate(summaries: Iterable[DailyUsageSummary]) -> tuple[list[DailyUsag
             conflicting.add(item.event_id)
     if conflicting:
         raise ConflictingEventError(
-            f"Event ID {min(conflicting)!r} was received with different content; refusing to choose one."
+            f"Event ID {min(conflicting)!r} was received with different content; refusing to choose one.",
+            reason=ErrorReason.CONFLICTING_EVENT_CONTENT,
+            record_refs=(RecordRef(RecordKind.USAGE_EVENT, event_id) for event_id in conflicting),
         )
 
     unique = sorted(by_event.values(), key=lambda s: s.event_id)
@@ -305,29 +312,61 @@ def _deduplicate(summaries: Iterable[DailyUsageSummary]) -> tuple[list[DailyUsag
     if clashes:
         raise ConflictingEventError(
             f"Events {clashes[0]} report the same source, device, service and day; "
-            "corrections/revisions are not supported in usage-v1."
+            "corrections/revisions are not supported in usage-v1.",
+            reason=ErrorReason.DUPLICATE_OBSERVATION,
+            record_refs=(RecordRef(RecordKind.USAGE_EVENT, event_id) for ids in clashes for event_id in ids),
         )
     return unique, duplicates
 
 
-def _check_consistency(item: DailyUsageSummary, index: dict[tuple[str, str], SourceCoverage]) -> None:
+def _consistency_problem(
+    item: DailyUsageSummary, index: dict[tuple[str, str], SourceCoverage]
+) -> tuple[ErrorReason, str] | None:
+    """The first rule ``item`` breaks, as (reason, internal message), or ``None``."""
     cov = index.get(item.device_key)
     where = f"event {item.event_id!r}"
     if cov is None:
-        raise InvalidUsageError(f"{where}: no SourceCoverage for device {item.device_key}.")
+        return ErrorReason.MISSING_COVERAGE, f"{where}: no SourceCoverage for device {item.device_key}."
     if item.time_zone != cov.time_zone:
-        raise InvalidUsageError(
+        return ErrorReason.TIME_ZONE_MISMATCH, (
             f"{where}: time zone {item.time_zone!r} differs from the device's declared {cov.time_zone!r}; "
             "zone changes are not supported in usage-v1."
         )
     if item.service_id not in cov.monitored_service_ids:
-        raise InvalidUsageError(f"{where}: service {item.service_id!r} is not in the device's monitored services.")
+        return ErrorReason.UNMONITORED_SERVICE, (
+            f"{where}: service {item.service_id!r} is not in the device's monitored services."
+        )
     if item.day < cov.monitoring_started_on:
-        raise InvalidUsageError(f"{where}: day {item.day} is before monitoring started ({cov.monitoring_started_on}).")
+        return ErrorReason.BEFORE_MONITORING_START, (
+            f"{where}: day {item.day} is before monitoring started ({cov.monitoring_started_on})."
+        )
     if cov.revoked_on is not None and item.day >= cov.revoked_on:
-        raise InvalidUsageError(f"{where}: day {item.day} is on or after revocation ({cov.revoked_on}).")
+        return ErrorReason.AFTER_REVOCATION, f"{where}: day {item.day} is on or after revocation ({cov.revoked_on})."
     if cov.synced_through is not None and item.day > cov.synced_through:
-        raise InvalidUsageError(f"{where}: day {item.day} is after the declared sync point ({cov.synced_through}).")
+        return ErrorReason.AFTER_SYNC_POINT, (
+            f"{where}: day {item.day} is after the declared sync point ({cov.synced_through})."
+        )
+    return None
+
+
+def _check_consistency(unique: list[DailyUsageSummary], index: dict[tuple[str, str], SourceCoverage]) -> None:
+    """Reject rows inconsistent with their coverage metadata.
+
+    ``unique`` is sorted by event ID, so the reported reason and message are those of
+    the smallest failing event ID. The references list every event failing for that
+    **same** reason (each event is attributed by the rule it breaks first).
+    """
+    failures = [(item, problem) for item in unique if (problem := _consistency_problem(item, index)) is not None]
+    if not failures:
+        return
+    reason, message = failures[0][1]
+    raise InvalidUsageError(
+        message,
+        reason=reason,
+        record_refs=(
+            RecordRef(RecordKind.USAGE_EVENT, item.event_id) for item, (other, _) in failures if other is reason
+        ),
+    )
 
 
 # --- per-device ------------------------------------------------------------------------
@@ -614,8 +653,7 @@ def analyze_usage(
 
     index = _index_coverage(coverage)
     unique, duplicates = _deduplicate(summaries)
-    for item in unique:  # sorted by event ID, so the first error is deterministic
-        _check_consistency(item, index)
+    _check_consistency(unique, index)  # sorted by event ID, so the error is deterministic
 
     in_window = [s for s in unique if window.contains(s.day)]
     outside = len(unique) - len(in_window)

@@ -165,8 +165,11 @@ class TestPreferenceAndHistoryValidation:
         with pytest.raises(InvalidMonitoringError):
             AlertPreferences("", TZ, (), ())
 
-    def test_format_only_zone_accepts_well_formed_unknown_name(self):
-        assert AlertPreferences("p", "Foo/Bar", (), ()).time_zone == "Foo/Bar"
+    @pytest.mark.parametrize("zone", ["Foo/Bar", "AFRICA/CASABLANCA", "Africa/casablanca"])
+    def test_zone_must_be_an_exact_tzdata_name(self, zone):
+        # Formerly accepted (format-only validation); rejected since the review corrections.
+        with pytest.raises(InvalidMonitoringError):
+            AlertPreferences("p", zone, (), ())
 
     @pytest.mark.parametrize(
         "kwargs",
@@ -560,7 +563,8 @@ def test_matching_billing_zone_has_no_zone_flag():
 
 
 def test_zone_names_compared_exactly():
-    candidate, _ = only(run([sched(zone="AFRICA/CASABLANCA")], dec(14)))
+    # A real zone with the same offset as Africa/Casablanca is still a different name.
+    candidate, _ = only(run([sched(zone="Africa/El_Aaiun")], dec(14)))
     assert F.BILLING_DATE_ZONE_DIFFERS in candidate.flags
 
 
@@ -830,3 +834,60 @@ def test_no_delivered_reminder_is_superseded_on_any_path():
                     assert not delivered & {x.record.identity for x in report.superseded}
                     checked += 1
     assert checked == len(S) * 4 * 15 * len(prefs_options)
+
+
+# === review corrections: structured error details =========================================
+
+from fortis_ai.schemas.errors import ErrorReason as Why, RecordKind, RecordRef  # noqa: E402
+
+
+def subs(*ids: str) -> tuple[RecordRef, ...]:
+    return tuple(RecordRef(RecordKind.SUBSCRIPTION, i) for i in ids)
+
+
+def monitoring_error(schedules, as_of=dec(14), history=()):
+    with pytest.raises(InvalidMonitoringError) as info:
+        run(schedules, as_of, history)
+    return info.value
+
+
+def test_conflicting_schedules_name_every_conflicting_subscription():
+    err = monitoring_error(
+        [sched("zeta"), sched("zeta", renewal=dec(22)), sched("alpha"), sched("alpha", renewal=dec(23)), sched("ok")]
+    )
+    assert err.reason is Why.CONFLICTING_SCHEDULES and err.record_refs == subs("alpha", "zeta")
+
+
+def test_history_for_unknown_subscriptions_names_them():
+    err = monitoring_error([sched()], history=[rec(7, sub="zeta"), rec(3, sub="alpha"), rec(1)])
+    assert err.reason is Why.UNKNOWN_SUBSCRIPTION_IN_HISTORY and err.record_refs == subs("alpha", "zeta")
+
+
+def test_conflicting_history_names_the_subscription_but_no_dates_or_leads():
+    err = monitoring_error([sched()], history=[rec(7, DS.DELIVERED), rec(7, DS.QUEUED)])
+    assert err.reason is Why.CONFLICTING_HISTORY and err.record_refs == subs("canva")
+    assert "2026, 12, 21" in str(err)  # the internal (never public) message holds the date …
+    for ref in err.record_refs:  # … the structured refs never do
+        assert "2026" not in ref.ref_id and ref.source is None
+
+
+def test_request_wide_error_has_a_reason_but_no_refs():
+    err = monitoring_error([sched()], as_of=MIN_AS_OF - timedelta(days=1))
+    assert err.reason is Why.AS_OF_OUT_OF_RANGE and err.record_refs == () and err.refs_truncated is False
+
+
+def test_monitoring_refs_are_capped_and_order_independent():
+    schedules = [s for n in range(30) for s in (sched(f"s{n:02}"), sched(f"s{n:02}", renewal=dec(22)))]
+    shuffled = schedules[:]
+    random.Random(3).shuffle(shuffled)
+    for batch in (schedules, shuffled):
+        err = monitoring_error(batch)
+        assert err.record_refs == subs(*(f"s{n:02}" for n in range(20))) and err.refs_truncated is True
+
+
+def test_monitoring_construction_errors_have_no_refs_and_stay_compatible():
+    with pytest.raises(InvalidMonitoringError) as info:
+        sched(sub="bad id")
+    assert info.value.reason is None and info.value.record_refs == ()
+    plain = InvalidMonitoringError("message")
+    assert str(plain) == "message" and plain.args == ("message",) and isinstance(plain, ValueError)

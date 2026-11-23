@@ -22,12 +22,15 @@ Time-zone contract
   them per device and flags the mismatch.
 - A device changing time zone is not supported in this version: a summary whose
   zone differs from its device's declared zone is rejected.
-- Only the name's *format* is validated, so results don't depend on the host's
-  time-zone database: ``"UTC"`` or ``Area/Location[/Sub]`` with ASCII letters,
-  digits, ``_``, ``+`` and ``-`` (e.g. ``"Etc/GMT+1"``). Well-formed but nonexistent
-  names (``"Foo/Bar"``) pass; abbreviations and offsets (``"GMT"``, ``"CET"``,
-  ``"+01:00"``) are rejected. Case is significant: ``"AFRICA/CASABLANCA"`` is a
-  different name from ``"Africa/Casablanca"``.
+- A name is valid when it has the expected *format* (``"UTC"`` or
+  ``Area/Location[/Sub]`` with ASCII letters, digits, ``_``, ``+`` and ``-``) **and**
+  it is an exact name in the pinned ``tzdata`` package (``fortis_ai.schemas.time_zones``),
+  never the host's database. Nonexistent names (``"Foo/Bar"``) and wrongly
+  capitalized ones (``"AFRICA/CASABLANCA"``) are rejected; abbreviations and
+  offsets (``"GMT"``, ``"CET"``, ``"+01:00"``) are rejected by the format rule even
+  though some exist in the database. Links such as ``"US/Pacific"`` and
+  ``"Etc/GMT+1"`` (which means UTC−1) are accepted as written. Validation never
+  converts a date.
 
 Identifier assumptions (must hold before data reaches this package)
 --------------------------------------------------------------------
@@ -62,6 +65,9 @@ from enum import Enum
 from fractions import Fraction
 from typing import TypeVar
 
+from fortis_ai.schemas.errors import StructuredErrorDetails
+from fortis_ai.schemas.time_zones import available_time_zones
+
 __all__ = [
     "ConflictingEventError",
     "CoveragePolicy",
@@ -89,8 +95,12 @@ _TIME_ZONE_PATTERN = re.compile(r"UTC|[A-Z][A-Za-z]*(?:_[A-Za-z]+)*(?:/[A-Za-z0-
 _MAX_TIME_ZONE_LENGTH = 64
 
 
-class InvalidUsageError(ValueError):
-    """Raised for invalid usage input: dates, durations, IDs, windows, or inconsistent rows."""
+class InvalidUsageError(StructuredErrorDetails, ValueError):
+    """Raised for invalid usage input: dates, durations, IDs, windows, or inconsistent rows.
+
+    Analyzer-level errors carry a structured ``reason`` and ``record_refs`` when the
+    culprit is known (``fortis_ai.schemas.errors``). The message is never public.
+    """
 
 
 class ConflictingEventError(InvalidUsageError):
@@ -165,6 +175,8 @@ def _require_time_zone(name: str, value: object) -> str:
         raise InvalidUsageError(
             f"{name} must be 'UTC' or an IANA time-zone name such as 'Africa/Casablanca', got {value!r}."
         )
+    if value not in available_time_zones():
+        raise InvalidUsageError(f"{name} {value!r} is not an exact time-zone name in the IANA database (tzdata).")
     return value
 
 

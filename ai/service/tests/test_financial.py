@@ -490,3 +490,66 @@ def test_currency_check_is_format_only_not_iso_membership(format_only):
 def test_zero_price_is_rejected_with_pointer_to_application_layer():
     with pytest.raises(InvalidMoneyError, match="trials"):
         monthly_equivalent("0.00", "MAD", "MONTHLY")
+
+
+# === review corrections: read-only totals =================================================
+
+
+def _sample_totals():
+    return totals_by_currency(
+        [monthly_equivalent("110", "MAD", "MONTHLY"), monthly_equivalent("12", "USD", "MONTHLY")]
+    )
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda m: m.__setitem__("EUR", None),
+        lambda m: m.__delitem__("MAD"),
+        lambda m: m.clear(),
+        lambda m: m.pop("MAD"),
+        lambda m: m.popitem(),
+        lambda m: m.setdefault("EUR", None),
+        lambda m: m.update({"EUR": None}),
+    ],
+)
+def test_by_currency_is_read_only(mutate):
+    totals = _sample_totals()
+    with pytest.raises(TypeError, match="read-only"):
+        mutate(totals.by_currency)
+    assert list(totals.by_currency) == ["MAD", "USD"]
+
+
+def test_by_currency_in_place_union_is_rejected():
+    totals = _sample_totals()
+    by_currency = totals.by_currency
+    with pytest.raises(TypeError, match="read-only"):
+        by_currency |= {"EUR": None}
+    assert list(totals.by_currency) == ["MAD", "USD"]
+
+
+def test_by_currency_keeps_ordinary_mapping_reads_and_equality():
+    totals = _sample_totals()
+    mad = totals.by_currency["MAD"]
+    assert "MAD" in totals.by_currency and "EUR" not in totals.by_currency
+    assert len(totals.by_currency) == 2 and list(totals.by_currency.items())[0] == ("MAD", mad)
+    assert totals.by_currency.get("EUR") is None
+    assert totals.by_currency == {"MAD": mad, "USD": totals.by_currency["USD"]}
+    assert isinstance(totals.by_currency, dict)
+    assert totals_by_currency([]).by_currency == {}
+    assert _sample_totals() == totals  # value equality of the frozen result
+
+
+def test_by_currency_supports_copy_pickle_and_json_conversion():
+    import copy
+    import dataclasses
+    import json
+    import pickle
+
+    totals = _sample_totals()
+    for clone in (copy.copy(totals), copy.deepcopy(totals), pickle.loads(pickle.dumps(totals))):
+        assert clone == totals
+        with pytest.raises(TypeError):
+            clone.by_currency["EUR"] = None  # copies stay read-only
+    as_json = json.loads(json.dumps(dataclasses.asdict(totals), default=str))
+    assert as_json["by_currency"]["MAD"]["annual_total"] == "1320"  # Decimal kept exact as a string

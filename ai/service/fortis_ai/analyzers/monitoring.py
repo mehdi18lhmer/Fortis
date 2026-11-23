@@ -63,12 +63,19 @@ User scoping and concurrency
 ----------------------------
 ``history`` must contain only reminders of the user identified by ``user_ref``, and
 the backend must scope it to the authenticated user; ``ReminderRecord`` carries no
-user field. A deduplication key makes a reminder identifiable and a rerun idempotent,
-but **it does not by itself guarantee exactly-once delivery**. Two concurrent workers
-evaluating the same history produce the same candidate. The backend has to:
-- enforce uniqueness, for example a unique constraint on (user, ``dedup_key``);
-- record the reminder transactionally before sending, using an outbox;
-- treat delivery-provider retries as at-least-once.
+user field, so this engine **can't verify who owns a record**. A deduplication key
+makes a reminder identifiable and a rerun idempotent, but **it does not by itself
+guarantee exactly-once delivery**. Two concurrent workers evaluating the same history
+produce the same candidate. The backend (Spring Boot) has to:
+- enforce a database unique constraint on the **structured identity**: user,
+  subscription, alert kind, target date and lead days. ``dedup_key`` embeds
+  ``ENGINE_VERSION`` and ``user_ref``, so a constraint on that string alone would let a
+  delivered reminder be sent again after a version bump or a ``user_ref`` change;
+- keep ``user_ref`` stable for the user;
+- write the notification row and its outbox event in **one transaction**;
+- treat delivery-provider retries as at-least-once. The unique constraint plus outbox
+  prevents duplicate *rows*; it can't make external delivery exactly-once (a crash
+  after the provider accepts a message but before it is marked sent can repeat it).
 """
 
 from __future__ import annotations
@@ -78,6 +85,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import Enum
 
+from fortis_ai.schemas.errors import ErrorReason, RecordKind, RecordRef
 from fortis_ai.schemas.monitoring import (
     MIN_AS_OF,
     AlertPreferences,
@@ -253,6 +261,10 @@ def dedup_key(user_ref: str, subscription_id: str, kind: ReminderKind, target_da
 # --- input checks -------------------------------------------------------------------------
 
 
+def _subscription_refs(subscription_ids: Iterable[str]) -> tuple[RecordRef, ...]:
+    return tuple(RecordRef(RecordKind.SUBSCRIPTION, subscription_id) for subscription_id in subscription_ids)
+
+
 def _index_schedules(schedules: Iterable[SubscriptionSchedule]) -> dict[str, SubscriptionSchedule]:
     index: dict[str, SubscriptionSchedule] = {}
     conflicting: set[str] = set()
@@ -265,7 +277,11 @@ def _index_schedules(schedules: Iterable[SubscriptionSchedule]) -> dict[str, Sub
         elif existing != item:
             conflicting.add(item.subscription_id)
     if conflicting:
-        raise InvalidMonitoringError(f"Conflicting schedules for subscription {min(conflicting)!r}.")
+        raise InvalidMonitoringError(
+            f"Conflicting schedules for subscription {min(conflicting)!r}.",
+            reason=ErrorReason.CONFLICTING_SCHEDULES,
+            record_refs=_subscription_refs(conflicting),
+        )
     return index
 
 
@@ -287,9 +303,18 @@ def _index_history(
         elif existing != item:
             conflicting.add((item.subscription_id, item.kind.value, item.target_date, item.lead_days))
     if unknown:
-        raise InvalidMonitoringError(f"Reminder history refers to unknown subscription {min(unknown)!r}.")
+        raise InvalidMonitoringError(
+            f"Reminder history refers to unknown subscription {min(unknown)!r}.",
+            reason=ErrorReason.UNKNOWN_SUBSCRIPTION_IN_HISTORY,
+            record_refs=_subscription_refs(unknown),
+        )
     if conflicting:
-        raise InvalidMonitoringError(f"Reminder history has conflicting statuses for {min(conflicting)}.")
+        # Attributed to the subscription only: reminder dates and leads are never exposed.
+        raise InvalidMonitoringError(
+            f"Reminder history has conflicting statuses for {min(conflicting)}.",
+            reason=ErrorReason.CONFLICTING_HISTORY,
+            record_refs=_subscription_refs(subscription_id for subscription_id, *_ in conflicting),
+        )
     return index
 
 
@@ -517,7 +542,8 @@ def evaluate_monitoring(
         raise TypeError("preferences must be AlertPreferences.")
     as_of = _day("as_of", as_of)
     if as_of < MIN_AS_OF:
-        raise InvalidMonitoringError(f"as_of must be on or after {MIN_AS_OF}.")
+        # A request-wide problem: no record is at fault, so there are no references.
+        raise InvalidMonitoringError(f"as_of must be on or after {MIN_AS_OF}.", reason=ErrorReason.AS_OF_OUT_OF_RANGE)
     user_ref = _id("user_ref", user_ref)
 
     index = _index_schedules(schedules)
