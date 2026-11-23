@@ -16,9 +16,12 @@ This folder sits next to the legacy TypeScript packages in `ai/` (neobank era) a
 | `fortis_ai/analyzers/monitoring.py` | 3 | Monitoring Engine: `evaluate_monitoring()`, `dedup_key()` and their result types |
 | `fortis_ai/schemas/orchestration.py` | 4 | Analysis request: `AnalysisRequest`, `PriceInput`, `UsageInput`, `MonitoringInput` |
 | `fortis_ai/orchestration/analysis.py` | 4 | In-process analysis coordinator: `run_analysis()` and its result types |
+| `fortis_ai/schemas/errors.py` | review | Structured, safe error details: `ErrorReason`, `RecordRef`, `MAX_RECORD_REFS` |
+| `fortis_ai/schemas/time_zones.py` | review | Canonical IANA zone names from the pinned `tzdata` package |
+| `fortis_ai/schemas/readonly.py` | review | `ReadOnlyDict`, the read-only mapping used inside frozen results |
 | `tests/test_financial.py`, `tests/test_usage.py`, `tests/test_monitoring.py`, `tests/test_orchestration.py` | 1–4 | Unit tests (synthetic fixtures) |
 
-Everything is pure Python with no dependencies at runtime. No FastAPI, TensorFlow, LLM clients, monitoring collectors, or notification delivery yet.
+Everything is pure Python. The only runtime dependency is the pinned `tzdata` package (the IANA time-zone database, maintained by the CPython core team), used to validate time-zone names. No FastAPI, TensorFlow, LLM clients, monitoring collectors, or notification delivery yet.
 
 ## Financial Analyzer: rules the code enforces
 
@@ -65,7 +68,7 @@ Summarizes **observed** app usage per service from daily summaries sent by hypot
   - `service_id` means the same service on every device and source. Rows are grouped by exact, case-sensitive string; package names and aliases aren't mapped.
   - Event IDs are unique across devices and sources.
   - A device is identified by its source and device ID together.
-- **Time zones:** dates are local to each device's declared IANA-style zone name. **Validation is format-only.** Names are not checked against the IANA time-zone database, so a well-formed but nonexistent name such as `Foo/Bar` is accepted, while abbreviations and offsets (`GMT`, `CET`, `+01:00`) are rejected. Zones are compared by exact, case-sensitive name and never converted. A device in another zone gets per-device results with `TIME_ZONE_MISMATCH`, can't make coverage adequate, and makes cross-device figures bounds only.
+- **Time zones:** dates are local to each device's declared IANA zone name. A name must be well-formed **and** an exact name in the pinned `tzdata` package (see [Time zones](#time-zones)). `Foo/Bar` and `AFRICA/CASABLANCA` are rejected, and so are abbreviations and offsets (`GMT`, `CET`, `+01:00`). Zones are compared by exact, case-sensitive name and never converted. A device in another zone gets per-device results with `TIME_ZONE_MISMATCH`, can't make coverage adequate, and makes cross-device figures bounds only.
 - **Coverage:**
   - Each device's own state is preserved.
   - The service state is not the worst device state: a device revoked in the past doesn't invalidate a current, fresh device.
@@ -140,14 +143,11 @@ A pure planner that decides which **renewal** and **trial-end** reminders are du
   - **Before `as_of`:** a past occurrence, such as a previous billing cycle. A stale queued reminder for it is superseded with reason `TARGET_DATE_PASSED`.
 
   The new date gets its own reminders. **Delivered reminders are never superseded on any path, because they can't be recalled.**
-- **User scoping and concurrency:** the backend must pass only the authenticated user's history, together with that user's `user_ref`; `ReminderRecord` has no user field. Deduplication keys make reruns idempotent but **don't guarantee exactly-once delivery**. Concurrent workers produce the same candidate, so the backend must:
-  - enforce uniqueness, for example a unique constraint on user + `dedup_key`;
-  - record a reminder before sending it, through an outbox;
-  - expect delivery-provider retries to be at-least-once.
+- **User scoping and concurrency:** the backend must pass only the authenticated user's history, together with that user's `user_ref`. `ReminderRecord` has no user field, so **Python can't verify who owns a history record**: another user's records would be treated as this user's. Deduplication keys make reruns idempotent but **don't guarantee exactly-once delivery**. See [Backend responsibilities](#backend-responsibilities-not-implemented-here) for what the backend must do.
 - **Time zones:**
   - All arithmetic is on local calendar dates; nothing is converted.
   - A missing billing-date zone is flagged `BILLING_DATE_ZONE_UNKNOWN`; one that differs from the user's is flagged `BILLING_DATE_ZONE_DIFFERS`.
-  - **Time-zone validation is format-only**, as in the Usage Analyzer: names aren't checked against the IANA database.
+  - Zone names are validated against the pinned `tzdata` package, as in the Usage Analyzer.
 - **Output:** frozen, hashable, versioned (`monitoring-v1`, plus the preference version), carries evidence references, and doesn't depend on input order. Candidates contain no user-facing text; the app localizes it.
 
 ```python
@@ -181,8 +181,23 @@ report.status("canva").next_check_on  # date(2026, 12, 20): the 1-day lead is ke
 
 The request envelope is validated **before any component runs** (`InvalidAnalysisRequestError`):
 
-- IDs, a strict `as_of` date, and a well-formed `time_zone`. Time-zone validation is **format-only**, not checked against the IANA database.
-- At least one component requested, element types, and unique price `subscription_id`s.
+- IDs, a strict `as_of` date, and a `time_zone` that is an exact name in the pinned `tzdata` package.
+- At least one component requested, element types, and unique price `subscription_id`s (checked in linear time).
+- **Request-size limits** (`REQUEST_LIMITS_VERSION = "request-limits-v1"`). Each collection is measured before it is fully read: `len()` when available, otherwise at most limit + 1 items. The error names the collection and the limit, never its contents.
+
+  | Collection | Limit |
+  |---|---|
+  | `prices` | 1,000 |
+  | Monitoring `schedules` | 1,000 |
+  | Monitoring `history` | 10,000 |
+  | Usage `summaries` | 100,000 |
+  | Usage `coverage` | 50 |
+  | Usage `service_ids` | 500 |
+  | `monitored_service_ids` per coverage record | 500 |
+  | `evidence_refs` per schedule | 50 |
+  | Reminder lead days per kind | 10 |
+
+  These limits are a second line of defense. The backend must enforce them first, and the future FastAPI layer must also cap the request body size.
 - **V1 cross-component policy:**
   - the Usage window's zone and the Monitoring preference zone must equal the request's `time_zone`;
   - the Usage window must end on or before `as_of`.
@@ -196,21 +211,37 @@ All collections are frozen into tuples. `subscription_id` (Financial, Monitoring
 - Requested components run in a fixed order (Financial, Usage, Monitoring), each through its existing public function. They are independent: a known domain error in one never stops the others.
 - **Financial** runs per price:
   - invalid prices become per-item errors;
-  - totals cover only the successful items;
+  - totals cover only the computed items;
   - currencies stay separate.
 
-  Incomplete totals are identified by **structured fields**, so consumers never need to parse a note:
-  - `FinancialOutput.totals_exclude_failed_items` is `True` exactly when `failed_items > 0`;
-  - the component's status is `PARTIAL`;
-  - each failed item carries its own `error`;
-  - the note `FINANCIAL_TOTALS_EXCLUDE_FAILED_ITEMS` is an additional, informational code.
+  Every supplied price is counted exactly once: `computed_items + unknown_items + failed_items == len(items)`. Consumers use these **structured fields**, never a note:
 
-  These are separate from `totals.excluded_unknown`, which counts valid prices with an unknown amount or cycle.
+  | Input | Component status | Counted in | In totals |
+  |---|---|---|---|
+  | `prices=None` | `NOT_REQUESTED` | — | — |
+  | `prices=()` | `SUCCEEDED` | nothing | nothing; `totals_complete=False`, note `FINANCIAL_NO_PRICES_SUPPLIED` |
+  | Valid known price | `SUCCEEDED` | `computed_items` | yes |
+  | Unknown amount or cycle | `SUCCEEDED` (not an error) | `unknown_items` | **no, never as zero**; note `FINANCIAL_TOTALS_EXCLUDE_UNKNOWN_PRICES` |
+  | Invalid price (zero, negative, malformed) | `PARTIAL` or `FAILED` | `failed_items` | no; note `FINANCIAL_TOTALS_EXCLUDE_FAILED_ITEMS` |
+
+  `totals_complete` is `True` only when at least one price was supplied and every one was computed. Only then are the totals confirmed totals of the supplied prices. Empty totals never mean the user spends nothing. Zero prices stay rejected in V1.
+- **Cross-check notes** come from each item's outcome (`FinancialItemResult.price_state`: `COMPUTED` or `UNUSABLE_PRICE`), not just from which IDs were supplied:
+  - `SUBSCRIPTION_SCHEDULED_WITHOUT_PRICE`: scheduled, with no `PriceInput` at all (`NO_PRICE_INPUT`);
+  - `SUBSCRIPTION_SCHEDULED_WITH_UNUSABLE_PRICE`: scheduled, with a `PriceInput` that is invalid or unknown;
+  - `SUBSCRIPTION_PRICED_WITHOUT_SCHEDULE`: a `PriceInput` (of any state) with no schedule.
+
+  `AnalysisResult.note_details` lists the affected subscription IDs per note, sorted, in the same order as `notes`.
 - **Usage** and **Monitoring** are all-or-nothing, as designed. One invalid record fails that component; no record is ever dropped to make the rest succeed.
 - **Monitoring** receives `user_ref`, `as_of` and `history` exactly as given. Its candidates and superseded reminders are returned as data only.
 - **Errors:**
   - Known domain errors become a `ComponentError` with a stable `code` and a fixed, safe `description`. The raw exception message, which can contain input values, is never returned.
   - The codes are `INVALID_PRICE_INPUT`, `INVALID_USAGE_INPUT`, `CONFLICTING_USAGE_EVENTS` and `INVALID_MONITORING_INPUT`.
+  - Usage and Monitoring errors also carry a structured `reason` (`ErrorReason`), `record_refs` and `refs_truncated`, set at the original raise site **only when the culprit is known**:
+    - event IDs, for conflicting events, duplicate observations and rows inconsistent with coverage;
+    - a device (source plus pseudonymous device ID), for conflicting coverage;
+    - subscription IDs, for conflicting schedules, history about unknown subscriptions, and conflicting history (never its dates or lead days).
+
+    References are deduplicated, sorted, and capped at 20, with `refs_truncated=True` when there were more. Request-wide errors (for example `AS_OF_OUT_OF_RANGE`) and errors raised while building an input object have no references; none are ever invented. Financial item errors keep `item_id`.
   - **Unexpected exceptions (bugs) propagate** and are never turned into results.
 - **No retries:** every component is deterministic, so a retry would return the same result.
 - **Overall status:**
@@ -218,8 +249,8 @@ All collections are frozen into tuples. `subscription_id` (Financial, Monitoring
   - `PARTIAL`: some requested work succeeded and some failed, including a partially successful Financial analysis;
   - `FAILED`: nothing requested succeeded.
 
-  Components that weren't requested don't affect it.
-- **Output:** frozen, versioned (`orchestrator-v1`, plus each component's version), echoes `request_id`, and doesn't depend on input order.
+  Components that weren't requested don't affect it. A run with **no** requested component can't report `COMPLETED`: `AnalysisRequest` rejects it, and `run_analysis()` raises `InvalidAnalysisRequestError` even if a request bypassed that check. `COMPLETED` means no requested component reported an error; it doesn't mean the totals are complete (see `totals_complete`).
+- **Output:** frozen, versioned (`orchestrator-v1`, plus each component's version), echoes `request_id`, and doesn't depend on input order. `CurrencyTotals.by_currency`, `ERROR_DESCRIPTIONS` and `REQUEST_LIMITS` are read-only dicts (`ReadOnlyDict`). Results are **comparable but not guaranteed hashable**. `dataclasses.asdict`, `copy.deepcopy` and `pickle` work. For JSON, `Decimal` and `date` values need explicit encoding (e.g. `json.dumps(dataclasses.asdict(result), default=str)`); the shared Java–Python wire format is still to be defined.
 
 ```python
 from datetime import date
@@ -233,7 +264,18 @@ result = run_analysis(AnalysisRequest(
 result.status                                  # RunStatus.PARTIAL
 result.financial.output.failed_items           # 1 (excluded from totals)
 result.financial.errors[0].code                # ErrorCode.INVALID_PRICE_INPUT
+result.financial.output.totals_complete        # False: the totals leave out "broken"
+result.note_details[0].subscription_ids        # ('broken',)
 ```
+
+## Time zones
+
+- Every zone name in every input is checked against the zone list of the **pinned `tzdata` package** (`tzdata==2026.6`, see `pyproject.toml`), never against the host's `/usr/share/zoneinfo`. The same names are accepted on macOS, Linux and in slim containers.
+- `zoneinfo.ZoneInfo(name)` is deliberately not used for validation: on a case-insensitive filesystem (default macOS) it resolves `AFRICA/CASABLANCA`, which Linux rejects.
+- A name must also be well-formed (`UTC` or `Area/Location[/Sub]`), so database entries such as `EST`, `GMT`, `CET` and `Factory` stay rejected. Links such as `US/Pacific` and `Etc/GMT+1` (which means UTC−1) are accepted as written. Different names are never treated as equivalent.
+- Validation only. No `ZoneInfo` object is created and no date is ever converted: all dates stay local calendar dates.
+- If `tzdata` is missing or its zone list is empty, validation raises `TimeZoneDatabaseUnavailableError` (a `RuntimeError`): the deployment is broken, not the input.
+- **Contract change (review corrections):** names that were well-formed but not in the database (`Foo/Bar`) used to be accepted and are now rejected. Bumping the `tzdata` pin can add or remove names. The backend's Java time-zone database must stay compatible, and the backend should validate with `ZoneId` too.
 
 ## Financial Analyzer usage
 
@@ -258,11 +300,30 @@ Requires Python 3.11+. From `ai/service/`:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e '.[test]'
+.venv/bin/pip install -e '.[test]'   # installs pytest and the pinned tzdata
 .venv/bin/python -m pytest
 ```
 
+CI runs the same commands on Ubuntu for Python 3.11 and 3.14 (the `python` job in `.github/workflows/ci.yml`).
+
 The repository `.gitignore` ignores the virtual environment and Python caches (`.venv/`, `__pycache__/`, `.pytest_cache/`, `*.egg-info/`).
+
+## Backend responsibilities (not implemented here)
+
+This Python package can't enforce any of the following. They belong to the Spring Boot backend (ARCHITECTURE.md §3.3, §5), and none of them is implemented yet.
+
+- **Identity and access:** authenticate the caller, check consent, and load only that user's data. Every input passed to `run_analysis()`, including each `ReminderRecord`, must already be scoped to the authenticated user. Python can't verify ownership of the history it receives.
+- **Stable user identifiers:** `user_ref` must be a stable, pseudonymous ID. Deduplication keys embed it, so changing it would make already-delivered reminders look new.
+- **Reminder uniqueness:** persist each reminder with a **database unique constraint on its structured identity**: user, subscription, alert kind, target date and lead days. Don't rely only on the `dedup_key` string, which also embeds the engine version (`monitoring-v1|…`); a version bump would otherwise let a delivered reminder be sent again.
+- **Transactional outbox:** write the notification row and its outbox event in the **same database transaction**, then deliver from the outbox with a worker.
+- **No exactly-once claim:** the two mechanisms do different jobs:
+  - *Duplicate prevention* (unique constraint plus transactional outbox): at most one notification row per reminder identity, however many workers or reruns.
+  - *External delivery*: providers retry at least once. A crash between the provider accepting a message and the row being marked sent can produce a second delivery. Use a provider idempotency key only where the provider documents one.
+
+  End-to-end exactly-once delivery is not guaranteed, and must not be claimed.
+- **Safe public errors:** exception messages (`InvalidAnalysisRequestError`, `InvalidUsageError`, `InvalidMonitoringError`, `InvalidMoneyError`) are developer messages and can contain input values. The backend and the future FastAPI boundary must map them to stable public error codes, never forward them, and keep them out of user-visible logs. A `ComponentError` inside a result is already safe.
+- **Request limits:** enforce `request-limits-v1` and a body-size cap before calling the analyzers.
+- **Still pending:** the shared Java–Python contract (field names, decimal and date encoding, error codes) and real end-to-end integration tests. Nothing here is integrated with a backend yet.
 
 ## Integration (planned, not implemented)
 
