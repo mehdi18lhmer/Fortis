@@ -13,3 +13,10 @@ export const api = {
   getAccount: () => get<{ account: Account; balance: Balance }>("/v1/me/account"),
   getTransactions: () => get<Transaction[]>("/v1/me/transactions"),
 };
+
+
+
+
+
+
+

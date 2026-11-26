@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const metadata = { title: "Fortis — Developer Portal" };
+export const metadata = { title: "Fortis : Developer Portal" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

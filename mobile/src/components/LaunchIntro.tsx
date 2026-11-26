@@ -2,7 +2,7 @@
 // no card), then the F shrinks and slides left while "Fortıs" appears beside it, and the whole logo fades
 // into the app. With Reduce Motion on, the logo simply appears and fades.
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, StyleSheet, View } from "react-native";
 import { colors } from "../theme";
 import { FortisMark, Wordmark } from "./Logo";
@@ -22,8 +22,8 @@ const BIG = 93.75;
 const BIG_W = (BIG * 100) / 120;
 
 export function LaunchIntro({ onDone }: { onDone: () => void }) {
-  const progress = useRef(new Animated.Value(0)).current; // 0 = big F alone, 1 = full logo
-  const exit = useRef(new Animated.Value(0)).current; // 0 = shown, 1 = faded into the app
+  const progress = useState(() => new Animated.Value(0))[0]; // 0 = big F alone, 1 = full logo
+  const exit = useState(() => new Animated.Value(0))[0]; // 0 = shown, 1 = faded into the app
   const [rowWidth, setRowWidth] = useState(0);
 
   useEffect(() => {

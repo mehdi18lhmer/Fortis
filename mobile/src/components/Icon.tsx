@@ -1,6 +1,6 @@
 // Line icons — the exact 24×24 paths used in the design.
-import { I18nManager } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { isRtlLanguage } from "../i18n";
 import { colors } from "../theme";
 
 type Shape =
@@ -41,7 +41,25 @@ const ICONS = {
   subs: [{ rect: [3, 5, 18, 14, 3] }, { d: "M3 10h18" }],
   bulb: [{ d: "M9 18h6M10 21h4" }, { d: "M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z" }],
   copy: [{ rect: [9, 9, 12, 12, 2] }, { d: "M5 15V5a2 2 0 0 1 2-2h10" }],
+  shield: [{ d: "M12 3 5 6v5c0 4.4 2.9 8.3 7 9.9 4.1-1.6 7-5.5 7-9.9V6z" }],
+  lock: [{ rect: [5, 11, 14, 10, 2] }, { d: "M8 11V8a4 4 0 0 1 8 0v3" }],
   pause: [{ d: "M9 5v14M15 5v14" }],
+  // Spending categories (Setup 4 · "What do you pay for?")
+  tv: [{ rect: [2, 6, 20, 13, 2] }, { d: "m8 2 4 4 4-4" }],
+  music: [{ d: "M9 18V5l11-2v13" }, { circle: [6, 18, 3] }, { circle: [17, 16, 3] }],
+  palette: [
+    { d: "M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.8-.4-1.1.4-2.2 1.6-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z" },
+    { circle: [7.5, 10.5, 1] },
+    { circle: [12, 7.5, 1] },
+    { circle: [16.5, 10.5, 1] },
+  ],
+  gamepad: [{ rect: [2, 7, 20, 11, 4] }, { d: "M7 10.5v4M5 12.5h4M15 11h.01M18 14h.01" }],
+  cloud: [{ d: "M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z" }],
+  dumbbell: [{ d: "M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" }],
+  wifi: [{ d: "M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01" }],
+  book: [{ d: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" }, { d: "M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" }],
+  news: [{ rect: [3, 4, 18, 16, 2] }, { d: "M7 8h10M7 12h10M7 16h6" }],
+  code: [{ d: "m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" }],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;
@@ -58,7 +76,7 @@ export interface IconProps {
 }
 
 export function Icon({ name, size = 20, color = colors.ink, strokeWidth = 2, fill = "none" }: IconProps) {
-  const flip = I18nManager.isRTL && DIRECTIONAL.has(name);
+  const flip = isRtlLanguage() && DIRECTIONAL.has(name);
   return (
     <Svg
       width={size}

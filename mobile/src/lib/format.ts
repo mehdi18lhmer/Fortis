@@ -1,16 +1,23 @@
 // Locale-aware formatting for money and dates. All money is in minor units (centimes).
 import type { BillingCycle, Money } from "@fortis/contracts";
-import { locale, t } from "../i18n";
+import { getLocale, t } from "../i18n";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Formatters follow the current language; each locale's formatter is built once and cached. */
 function numberFormat(options: Intl.NumberFormatOptions): (value: number) => string {
-  try {
-    const nf = new Intl.NumberFormat(locale, options);
-    return (value) => nf.format(value);
-  } catch {
-    return (value) => value.toFixed(options.maximumFractionDigits ?? 0);
-  }
+  const cache = new Map<string, Intl.NumberFormat | null>();
+  return (value) => {
+    const locale = getLocale();
+    if (!cache.has(locale)) {
+      try {
+        cache.set(locale, new Intl.NumberFormat(locale, options));
+      } catch {
+        cache.set(locale, null);
+      }
+    }
+    return cache.get(locale)?.format(value) ?? value.toFixed(options.maximumFractionDigits ?? 0);
+  };
 }
 
 const wholeNumber = numberFormat({ maximumFractionDigits: 0 });
@@ -41,12 +48,18 @@ export function monthlyMinor(price: Money, cycle: BillingCycle): number {
 }
 
 function dateFormat(options: Intl.DateTimeFormatOptions): (date: Date) => string {
-  try {
-    const df = new Intl.DateTimeFormat(locale, options);
-    return (date) => df.format(date);
-  } catch {
-    return (date) => date.toDateString();
-  }
+  const cache = new Map<string, Intl.DateTimeFormat | null>();
+  return (date) => {
+    const locale = getLocale();
+    if (!cache.has(locale)) {
+      try {
+        cache.set(locale, new Intl.DateTimeFormat(locale, options));
+      } catch {
+        cache.set(locale, null);
+      }
+    }
+    return cache.get(locale)?.format(date) ?? date.toDateString();
+  };
 }
 
 const dayMonth = dateFormat({ month: "short", day: "numeric" });

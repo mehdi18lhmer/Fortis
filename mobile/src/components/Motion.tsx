@@ -1,6 +1,6 @@
 // The design's motion: fPop (rise + fade + scale in), fBob (gentle float), fKb (Ken Burns).
 // All of it switches off when the OS "Reduce Motion" setting is on.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, type StyleProp, type ViewStyle } from "react-native";
 import { motion } from "../theme";
 
@@ -33,7 +33,7 @@ interface PopProps {
 /** Fade + rise + scale in (fPop). */
 export function Pop({ children, delay = 0, active = true, style }: PopProps) {
   const reduced = useReducedMotion();
-  const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const progress = useState(() => new Animated.Value(reduced ? 1 : 0))[0];
 
   useEffect(() => {
     if (reduced) {
@@ -76,7 +76,7 @@ export function Pop({ children, delay = 0, active = true, style }: PopProps) {
 /** Endless gentle float, 8pt up and back over 5s (fBob). */
 export function Bob({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
-  const y = useRef(new Animated.Value(0)).current;
+  const y = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     if (reduced) return;
@@ -100,7 +100,7 @@ export function Bob({ children, delay = 0, style }: { children: ReactNode; delay
 /** Slow zoom-out from 1.12 to 1 (fKb). */
 export function KenBurns({ children, active = true, style }: { children: ReactNode; active?: boolean; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
-  const scale = useRef(new Animated.Value(reduced ? 1 : 1.12)).current;
+  const scale = useState(() => new Animated.Value(reduced ? 1 : 1.12))[0];
 
   useEffect(() => {
     if (reduced || !active) return;

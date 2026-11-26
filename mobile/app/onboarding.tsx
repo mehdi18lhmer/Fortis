@@ -70,7 +70,7 @@ export default function Onboarding() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  const scrollX = useState(() => new Animated.Value(0))[0];
   const pager = useRef<Animated.FlatList<(typeof PAGES)[number]>>(null);
 
 
@@ -84,7 +84,7 @@ export default function Onboarding() {
   };
 
   const goTo = (index: number) => pager.current?.scrollToIndex({ index, animated: true });
-  const finish = () => router.replace("/connect");
+  const finish = () => router.push("/language");
 
   const onMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(e.nativeEvent.contentOffset.x / width);
@@ -213,7 +213,7 @@ export default function Onboarding() {
             onPress={() => (last ? finish() : goTo(page + 1))}
           />
           {page === 0 ? (
-            <LinkButton label={t("onboarding.haveAccount")} onPress={() => router.replace("/home")} />
+            <LinkButton label={t("onboarding.haveAccount")} onPress={() => router.push("/sign-up?mode=login")} />
           ) : (
             <LinkButton label={t("common.back")} onPress={() => goTo(page - 1)} />
           )}
