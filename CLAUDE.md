@@ -22,7 +22,7 @@ The old **neobank** code (TypeScript backend services, BOA bank mock, Kafka, neo
 | `backend/core/` | Java Spring Boot modular monolith (§5) — the user writes this. |
 | `ai/service/` | Python deterministic analyzers (financial, usage, monitoring, coordinator) — ADR 0003. |
 | `database/` | Postgres migrations (the §6 schema arrives with PR #400). |
-| `infra/docker/` | Local PostgreSQL only. |
+| `infra/` | Docker: local PostgreSQL + self-hosted SearXNG web search (ADR 0005). |
 | `shared/` | `contracts` (subscription types) and `i18n` (en/fr/ar). |
 
 Keep this layout (the user organized it on purpose); §15 of the architecture says to adapt existing folders, not create competing ones. Do not delete code without asking.

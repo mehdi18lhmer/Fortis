@@ -1,5 +1,6 @@
-# Local PostgreSQL for development (ARCHITECTURE.md §15). Start with: pnpm infra:up
-# The backend (backend/core) and the AI service (ai/service) are added here when they need to run in Docker.
+# Local services for development (ARCHITECTURE.md §15). Start with: pnpm infra:up
+# Needs the repository-root .env (copy .env.example). The backend (backend/core) and the
+# AI service (ai/service) are added here when they need to run in Docker.
 name: fortis
 
 services:
@@ -13,6 +14,19 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ../../database/migrations:/docker-entrypoint-initdb.d:ro
+
+  searxng:
+    # Private web search for the Research Agent (ADR 0005). No API key; local only.
+    # Pinned by digest (version 2026.11.26-b5605b8f2). Upgrade deliberately: pull, test, update both.
+    image: searxng/searxng@sha256:462d8dbeadd7c7c304be08d47084f5caba70f47a9145a01fd25990a7944e61b7
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?Set SEARXNG_SECRET in the repository-root .env}
+      SEARXNG_BASE_URL: http://localhost:8888/
+    # Bound to 127.0.0.1: SearXNG has no authentication, so it must not be reachable from the network.
+    ports: ["127.0.0.1:8888:8080"]
+    volumes:
+      - ../searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
 
 volumes:
   pgdata:

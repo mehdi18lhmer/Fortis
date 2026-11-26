@@ -5,17 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fortis-ai"
 version = "0.1.0"
-description = "Fortis private intelligence service: deterministic analyzers and analysis coordinator (Milestones 1-4). See docs/adr/0003."
+description = "Fortis private intelligence service: deterministic analyzers, analysis coordinator and LLM agents. See docs/adr/0003, 0004, 0005."
 readme = "README.md"
 requires-python = ">=3.11"
 # Standard library plus one data package. tzdata is the IANA time-zone database,
 # pinned so that time-zone validation gives the same answer on every platform
 # (fortis_ai/schemas/time_zones.py). Bump it deliberately, and update the version
-# asserted in tests/test_usage.py. FastAPI, TensorFlow and LLM clients are
-# intentionally absent until the team approves them (ADR 0003).
+# asserted in tests/test_usage.py. The analyzers need nothing else; the LLM agents'
+# clients are an optional extra so the analyzers stay dependency-free.
 dependencies = ["tzdata==2026.6"]
 
 [project.optional-dependencies]
+# Groq (OpenAI-compatible API, ADR 0004) and Exa web search (ADR 0005).
+agents = ["openai>=3.60,<4", "exa-py>=2.29,<3"]
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]

@@ -14,7 +14,7 @@ database/              PostgreSQL migrations (§6)
 shared/
   contracts/           Shared TypeScript types
   i18n/                Arabic (RTL), French, English
-infra/docker/          Local PostgreSQL
+infra/                 Local PostgreSQL + SearXNG web search (Docker)
 docs/                  ADRs + archived neobank architecture (history only)
 ```
 
@@ -24,7 +24,7 @@ docs/                  ADRs + archived neobank architecture (history only)
 pnpm install
 pnpm --filter @fortis/mobile dev   # Expo app
 pnpm test                          # TypeScript tests
-pnpm infra:up                      # local PostgreSQL (needs Docker)
+pnpm infra:up                      # local PostgreSQL + SearXNG (needs Docker and .env)
 
 cd ai/service && python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]" && python -m pytest   # Python analyzer tests
