@@ -1,10 +1,10 @@
 # Fortis
 
-**Before any work in this repo, read [`ARCHITECTURE.md`](ARCHITECTURE.md) in full.** It is the single source of truth (edition 2026-11-14).
+**Before any work in this repo, read [`ARCHITECTURE.md`](ARCHITECTURE.md) in full.** It is the single source of truth (edition 2026-11-26).
 
 Fortis is an **independent subscription-intelligence app — not a bank**. It discovers subscriptions from sources the user authorizes (receipts, forwarding, uploads, Gmail/Outlook when approved), tracks renewals and costs, optionally measures permitted app usage, and gives explainable keep / review / replace suggestions. **No bank integration. No browser extension. No automatic cancellations.**
 
-Target system: Expo mobile app → Spring Boot modular monolith (only system of record) → PostgreSQL, plus a private Python FastAPI AI/ML service (2 LLM agents: Discovery + Recommendation, and a supervised MLP that can abstain).
+Target system: Expo mobile app → Spring Boot modular monolith (only system of record) → PostgreSQL, plus a private Python FastAPI service: deterministic analyzers + Value Assessment Policy, and 4 Groq LLM agents (Discovery, Research, Recommendation, Chatbot). No neural network ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)).
 
 ## Rules for every change
 
