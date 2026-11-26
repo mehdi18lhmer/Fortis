@@ -28,7 +28,8 @@
     "seeAll": "Tout voir",
     "notNow": "Plus tard",
     "review": "Examiner",
-    "choose": "Choisir"
+    "choose": "Choisir",
+    "unavailableTitle": "Pas encore disponible"
   },
   "time": {
     "today": "aujourd’hui",
@@ -218,7 +219,8 @@
     "uploadNote": "Fortis lira les fichiers importés dès que le service de reçus sera connecté. En attendant, collez le texte du reçu pour l’ajouter.",
     "pasteInstead": "Coller le texte à la place",
     "forwardTitle": "Votre adresse Fortis",
-    "forwardBody": "Transférez n’importe quel e-mail de facturation à cette adresse. Les nouveaux abonnements apparaissent dans Alertes pour que vous les confirmiez."
+    "forwardBody": "Transférez n’importe quel e-mail de facturation à cette adresse. Les nouveaux abonnements apparaissent dans Alertes pour que vous les confirmiez.",
+    "forwardUnavailable": "Votre adresse de transfert est fournie par le serveur Fortis, qui n’est pas encore connecté."
   },
   "insights": {
     "title": "Analyses",
@@ -272,8 +274,7 @@
   "plan": {
     "body": "Choisissez l’offre indiquée sur votre reçu pour que Fortis puisse vous conseiller honnêtement.",
     "none": "Fortis ne connaît pas encore d’autres offres pour cet abonnement. Confirmez que vous avez {{plan}}.",
-    "confirm": "Confirmer l’offre",
-    "demoPrices": "Prix d’exemple pour cette démo, non vérifiés auprès de {{name}}."
+    "confirm": "Confirmer l’offre"
   },
   "profile": {
     "title": "Profil",
@@ -295,15 +296,6 @@
     "security": "Sécurité",
     "support": "Assistance",
     "version": "Version {{version}}"
-  },
-  "cards": {
-    "freeze": "Bloquer la carte",
-    "unfreeze": "Débloquer la carte"
-  },
-  "pay": {
-    "transfer": "Virement",
-    "bills": "Payer une facture",
-    "topUp": "Recharge mobile"
   },
   "auth": {
     "createTitle": "Créez votre compte",
@@ -333,10 +325,10 @@
     "errPassword": "Utilisez au moins 8 caractères.",
     "errPasswordLogin": "Saisissez votre mot de passe.",
     "errTerms": "Acceptez les Conditions et la Politique de confidentialité pour continuer.",
-    "sampleNote": "Démo : la connexion ouvre un compte d’exemple.",
     "bubble": "Pas d’inquiétude, je ne regarde pas votre mot de passe !",
     "foriPeek": "Fori se cache les yeux pendant que vous tapez votre mot de passe",
-    "foriWave": "Fori fait coucou"
+    "foriWave": "Fori fait coucou",
+    "unavailableBody": "Les comptes nécessitent le serveur Fortis, qui n’est pas encore connecté."
   },
   "verify": {
     "titleEmail": "Vérifiez vos e-mails",
@@ -349,7 +341,6 @@
     "differentPhone": "Utiliser un autre numéro",
     "verify": "Vérifier",
     "wrong": "Ce code n’est pas correct. Vérifiez-le et réessayez.",
-    "demo": "Mode démo — rien n’est envoyé. Votre code est {{code}}.",
     "codeA11y": "Code à 6 chiffres, {{count}} sur 6 saisis",
     "foriMail": "Fori tient une enveloppe",
     "foriCheer": "Fori saute de joie"
@@ -368,10 +359,8 @@
     "never3": "Voir votre mot de passe",
     "continue": "Continuer vers Google",
     "forwarding": "Utiliser plutôt le transfert d’e-mails",
-    "demoTitle": "Connexion de démo",
-    "demoBody": "Un vrai accès à Gmail nécessite d’abord l’accord de Google. Dans cette démo, Fortis marque seulement Gmail comme connecté — aucun e-mail n’est lu.",
-    "demoConfirm": "Connecter (démo)",
-    "foriA11y": "Fori cherche avec une loupe"
+    "foriA11y": "Fori cherche avec une loupe",
+    "unavailableBody": "Connecter Gmail nécessite le serveur Fortis et l’accord de Google. Aucun des deux n’est encore en place."
   },
   "usage": {
     "title": "Utilisation des apps",
@@ -463,7 +452,6 @@
     "listA11y": "Ce qui est configuré",
     "account": "Compte créé",
     "gmail": "Gmail connecté",
-    "demo": "Démo",
     "forwarding": "Transfert des reçus activé",
     "noEmail": "Aucune source d’e-mails pour l’instant",
     "interests_one": "{{count}} catégorie choisie",

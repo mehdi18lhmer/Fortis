@@ -4,7 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BillingCycle } from "@fortis/contracts";
 import { Icon } from "../src/components/Icon";
@@ -27,13 +27,6 @@ interface Overrides {
   amount?: string;
   cycle?: BillingCycle;
   date?: string;
-}
-
-function sampleText(): string {
-  const next = new Date();
-  next.setDate(next.getDate() + 38);
-  const date = next.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  return `Your Canva Pro subscription has renewed. Your monthly payment is 110 MAD. Your next renewal date is ${date}.`;
 }
 
 function applyOverrides(found: ReceiptDraft, edits: Overrides): ReceiptDraft {
@@ -110,7 +103,7 @@ export default function AddReceipt() {
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const { state, saveReceipt, setSource } = useSubscriptions();
   const [tab, setTab] = useState<Tab>(params.tab === "upload" || params.tab === "forward" ? params.tab : "paste");
-  const [text, setText] = useState(sampleText);
+  const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState<Overrides>({});
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
@@ -163,6 +156,10 @@ export default function AddReceipt() {
   };
 
   const copyAddress = async () => {
+    if (!forwardingAddress) {
+      Alert.alert(t("common.unavailableTitle"), t("receipt.forwardUnavailable"));
+      return;
+    }
     try {
       await Clipboard.setStringAsync(forwardingAddress);
     } catch {
@@ -287,10 +284,14 @@ export default function AddReceipt() {
         {tab === "forward" ? (
           <Card style={{ gap: 12 }}>
             <T size={16} weight="semibold">{t("receipt.forwardTitle")}</T>
-            <View style={styles.address}>
-              <T size={14} weight="semibold" style={{ flex: 1 }} selectable numberOfLines={1}>{forwardingAddress}</T>
-              <SmallButton label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : undefined} onPress={copyAddress} />
-            </View>
+            {forwardingAddress ? (
+              <View style={styles.address}>
+                <T size={14} weight="semibold" style={{ flex: 1 }} selectable numberOfLines={1}>{forwardingAddress}</T>
+                <SmallButton label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : undefined} onPress={copyAddress} />
+              </View>
+            ) : (
+              <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardUnavailable")}</T>
+            )}
             <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardBody")}</T>
           </Card>
         ) : null}

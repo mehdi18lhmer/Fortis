@@ -76,6 +76,10 @@ function EmptyHome() {
   const unread = state.alerts.some((a) => !a.read);
 
   const copy = async () => {
+    if (!user.forwardingAddress) {
+      Alert.alert(t("common.unavailableTitle"), t("receipt.forwardUnavailable"));
+      return;
+    }
     try {
       await Clipboard.setStringAsync(user.forwardingAddress);
     } catch {

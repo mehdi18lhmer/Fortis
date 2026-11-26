@@ -28,7 +28,8 @@
     "seeAll": "See all",
     "notNow": "Not now",
     "review": "Review",
-    "choose": "Choose"
+    "choose": "Choose",
+    "unavailableTitle": "Not available yet"
   },
   "time": {
     "today": "today",
@@ -218,7 +219,8 @@
     "uploadNote": "Fortis reads uploaded files once the receipt service is connected. For now, paste the receipt text to add it.",
     "pasteInstead": "Paste text instead",
     "forwardTitle": "Your Fortis address",
-    "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm."
+    "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm.",
+    "forwardUnavailable": "Your forwarding address comes from the Fortis server, which isn’t connected yet."
   },
   "insights": {
     "title": "Insights",
@@ -272,8 +274,7 @@
   "plan": {
     "body": "Pick the plan on your receipt so Fortis can give honest advice.",
     "none": "Fortis doesn’t know other plans for this subscription yet. Confirm you’re on {{plan}}.",
-    "confirm": "Confirm plan",
-    "demoPrices": "Example prices for this demo, not checked with {{name}}."
+    "confirm": "Confirm plan"
   },
   "profile": {
     "title": "Profile",
@@ -295,15 +296,6 @@
     "security": "Security",
     "support": "Support",
     "version": "Version {{version}}"
-  },
-  "cards": {
-    "freeze": "Freeze card",
-    "unfreeze": "Unfreeze card"
-  },
-  "pay": {
-    "transfer": "Transfer",
-    "bills": "Pay bills",
-    "topUp": "Mobile top-up"
   },
   "auth": {
     "createTitle": "Create your account",
@@ -333,10 +325,10 @@
     "errPassword": "Use at least 8 characters.",
     "errPasswordLogin": "Enter your password.",
     "errTerms": "Accept the Terms and Privacy Policy to continue.",
-    "sampleNote": "Demo: logging in opens a sample account.",
     "bubble": "Don’t worry, I won’t look at your password!",
     "foriPeek": "Fori covering its eyes while you type your password",
-    "foriWave": "Fori waving"
+    "foriWave": "Fori waving",
+    "unavailableBody": "Accounts need the Fortis server, which isn’t connected yet."
   },
   "verify": {
     "titleEmail": "Check your email",
@@ -349,7 +341,6 @@
     "differentPhone": "Use a different number",
     "verify": "Verify",
     "wrong": "That code isn’t right. Check it and try again.",
-    "demo": "Demo mode — nothing is sent. Your code is {{code}}.",
     "codeA11y": "6-digit code, {{count}} of 6 entered",
     "foriMail": "Fori holding an envelope",
     "foriCheer": "Fori cheering"
@@ -368,10 +359,8 @@
     "never3": "See your password",
     "continue": "Continue to Google",
     "forwarding": "Use email forwarding instead",
-    "demoTitle": "Demo connection",
-    "demoBody": "Real Gmail access needs Google’s approval first. In this demo, Fortis only marks Gmail as connected — no emails are read.",
-    "demoConfirm": "Connect (demo)",
-    "foriA11y": "Fori searching with a magnifying glass"
+    "foriA11y": "Fori searching with a magnifying glass",
+    "unavailableBody": "Connecting Gmail needs the Fortis server and Google’s approval. Neither is in place yet."
   },
   "usage": {
     "title": "App Usage",
@@ -463,7 +452,6 @@
     "listA11y": "What’s set up",
     "account": "Account created",
     "gmail": "Gmail connected",
-    "demo": "Demo",
     "forwarding": "Receipt forwarding on",
     "noEmail": "No email source yet",
     "interests_one": "{{count}} category picked",

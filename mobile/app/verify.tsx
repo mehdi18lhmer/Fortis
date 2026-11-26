@@ -3,11 +3,10 @@
 // the six boxes only draw it.
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { LayoutAnimation, StyleSheet, TextInput, View } from "react-native";
+import { Alert, LayoutAnimation, StyleSheet, TextInput, View } from "react-native";
 import { Fori } from "../src/components/fori/Fori";
 import { FormScreen } from "../src/components/forms";
 import { SetupHeader } from "../src/components/setup";
-import { Icon } from "../src/components/Icon";
 import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { LinkButton, PrimaryButton } from "../src/components/ui";
@@ -21,7 +20,7 @@ const LENGTH = 6;
 
 export default function Verify() {
   const router = useRouter();
-  const { account, pendingCode, codeSentAt, verify, resendCode } = useAccount();
+  const { account, codeSentAt, verify, resendCode } = useAccount();
   const { reset } = useSubscriptions();
   const [code, setCode] = useState("");
   const [focused, setFocused] = useState(true);
@@ -62,13 +61,20 @@ export default function Verify() {
     if (wrong) setWrong(false);
   };
 
-  const submit = () => {
+  const unavailable = () => {
+    haptic("error");
+    Alert.alert(t("common.unavailableTitle"), t("auth.unavailableBody"));
+  };
+
+  const submit = async () => {
     if (!complete) return;
-    if (verify(code)) {
+    const result = await verify(code);
+    if (result === "ok") {
       haptic("success");
-      // Demo build: new accounts also open on the sample (demo) subscriptions so Home shows the full dashboard.
-      reset("sample");
+      reset();
       router.replace("/interests");
+    } else if (result === "unavailable") {
+      unavailable();
     } else {
       haptic("error");
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -78,8 +84,11 @@ export default function Verify() {
     }
   };
 
-  const resend = () => {
-    resendCode();
+  const resend = async () => {
+    if ((await resendCode()) !== "ok") {
+      unavailable();
+      return;
+    }
     setCode("");
     setAttempt((n) => n + 1);
     setWrong(false);
@@ -155,13 +164,6 @@ export default function Verify() {
           {resent ? <T size={12} color={colors.primary}>{t("verify.resent")}</T> : null}
         </View>
 
-        {pendingCode ? (
-          <View style={styles.demo}>
-            <Icon name="info" size={14} color={colors.primaryPressed} />
-            <T size={12} lh={1.4} color={colors.primaryPressed} style={{ flexShrink: 1 }}>{t("verify.demo", { code: pendingCode })}</T>
-          </View>
-        ) : null}
-
         <View style={{ marginTop: 10 }}>
           <LinkButton label={phone ? t("verify.differentPhone") : t("verify.differentEmail")} onPress={() => router.back()} />
         </View>
@@ -189,14 +191,4 @@ const styles = StyleSheet.create({
   boxWrong: { borderColor: colors.danger },
   codeInput: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, color: "transparent", fontFamily: fonts.regular, fontSize: 1, textAlign: "center" },
   resend: { marginTop: 20, alignItems: "center", gap: 4, minHeight: 24 },
-  demo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.primarySoft,
-  },
 });

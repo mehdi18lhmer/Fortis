@@ -1,6 +1,6 @@
 // Setup 2 · Create your account / Log in. `?mode=login` opens on the Log in tab.
 // Fori waves, and covers its eyes while the password field is focused.
-// Demo: accounts live only on this phone until the identity service exists (src/features/account/store.tsx).
+// Accounts need the Fortis identity service; until it exists, submitting says so (src/features/account/store.tsx).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Alert, LayoutAnimation, StyleSheet, TextInput, View } from "react-native";
@@ -50,7 +50,7 @@ export default function SignUp() {
     setSubmitted(false);
   };
 
-  const submit = () => {
+  const submit = async () => {
     setSubmitted(true);
     const first = errors[0];
     if (first) {
@@ -58,13 +58,17 @@ export default function SignUp() {
       ({ name: nameRef, contact: contactRef, password: passwordRef, terms: null })[first]?.current?.focus();
       return;
     }
+    const result = signup ? await signUp({ name, contact, password }) : await logIn({ contact, password });
+    if (result !== "ok") {
+      haptic("error");
+      Alert.alert(t("common.unavailableTitle"), t("auth.unavailableBody"));
+      return;
+    }
     haptic("success");
     if (signup) {
-      signUp({ name, contact });
       router.push("/verify");
     } else {
-      logIn(contact);
-      reset("sample");
+      reset();
       router.replace("/home");
     }
   };
@@ -208,9 +212,7 @@ export default function SignUp() {
             <Checkbox checked={acceptedTerms} onChange={setAcceptedTerms} label={t("auth.terms")} invalid={shown("terms")} />
             {shown("terms") ? <T size={12} color={colors.danger}>{t("auth.errTerms")}</T> : null}
           </View>
-        ) : (
-          <T size={12} color={colors.muted}>{t("auth.sampleNote")}</T>
-        )}
+        ) : null}
       </View>
     </FormScreen>
   );

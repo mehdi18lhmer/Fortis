@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contactKind, firstName, formatCountdown, forwardingAddressFor, isCompleteCode, logInErrors, normaliseContact, signUpErrors } from "./validate";
+import { contactKind, firstName, formatCountdown, isCompleteCode, logInErrors, normaliseContact, signUpErrors } from "./validate";
 
 describe("contactKind", () => {
   it("recognises emails and phone numbers", () => {
@@ -58,11 +58,5 @@ describe("helpers", () => {
     expect(formatCountdown(42)).toBe("0:42");
     expect(formatCountdown(60)).toBe("1:00");
     expect(formatCountdown(-3)).toBe("0:00");
-  });
-
-  it("forwardingAddressFor", () => {
-    expect(forwardingAddressFor("Yassine Alaoui")).toBe("yassine.alaoui@receipts.fortis.ma");
-    expect(forwardingAddressFor("Hélène  Dupré")).toBe("helene.dupre@receipts.fortis.ma");
-    expect(forwardingAddressFor("محمد")).toBe("me@receipts.fortis.ma");
   });
 });

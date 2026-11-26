@@ -63,14 +63,3 @@ export function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-
-/** Forwarding address from the account name: "Yassine Alaoui" → "yassine.alaoui@receipts.fortis.ma". */
-export function forwardingAddressFor(name: string): string {
-  const local = name
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ".")
-    .replace(/^\.+|\.+$/g, "");
-  return `${local || "me"}@receipts.fortis.ma`;
-}

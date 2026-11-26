@@ -23,13 +23,14 @@ app/                         Expo Router routes
 src/
   theme.ts                   design tokens (colours, gradients, radii, shadows, fonts)
   components/                Text, Icon (design SVG paths), Tap, Motion, TabBar, ui primitives
-  features/subscriptions/    store, selectors, receipt parser, presentation, demo data
+  features/subscriptions/    store, selectors, receipt parser, presentation (test fixtures in __fixtures__)
   lib/format.ts              locale-aware money and date formatting
 ```
 
 ## Notes
 
-- **Data is demo data in memory** (`mockData.ts`) and resets on relaunch. The subscriptions service and API don't exist yet (§14 item 6).
+- **No demo data.** The app starts empty and holds only what you add, in memory (resets on relaunch).
+- **Sign-up, log-in, Gmail and the forwarding address need the Fortis backend**, which isn't built yet. Until then those actions show "Not available yet" instead of pretending.
 - **Receipt extraction** (`receipt.ts`) is a local stand-in for the AI layer. Nothing is saved until the customer confirms.
 - **Languages:** Arabic (RTL), French and English. Strings live in `shared/i18n`, and the device language picks one.
 - **Motion** respects the OS "Reduce Motion" setting.

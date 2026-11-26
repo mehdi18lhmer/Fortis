@@ -3,7 +3,7 @@
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SetupHeader } from "../src/components/setup";
 import { Icon, type IconName } from "../src/components/Icon";
@@ -46,6 +46,10 @@ export default function Connect() {
   const anyOn = sources.forwarding || sources.gmail || sources.appUsage;
 
   const copyAddress = async () => {
+    if (!forwardingAddress) {
+      Alert.alert(t("common.unavailableTitle"), t("receipt.forwardUnavailable"));
+      return;
+    }
     try {
       await Clipboard.setStringAsync(forwardingAddress);
     } catch {
@@ -80,7 +84,7 @@ export default function Connect() {
           <SourceRow
             icon="arrowRight"
             title={t("connect.forward.title")}
-            body={sources.forwarding ? forwardingAddress : t("connect.forward.body")}
+            body={sources.forwarding && forwardingAddress ? forwardingAddress : t("connect.forward.body")}
             action={<SmallButton label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : undefined} onPress={copyAddress} />}
           />
           <SourceRow

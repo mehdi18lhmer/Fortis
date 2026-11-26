@@ -1,6 +1,6 @@
 // Connect Gmail (design screen 14): what Fortis reads and never does, before the person goes to Google.
-// Real Gmail access needs Google's restricted-scope approval (ARCHITECTURE.md §4, §13), so for now the
-// connection is a clearly labelled demo (§21.8).
+// Real Gmail access needs the Fortis server (POST /v1/connections/email/start, ARCHITECTURE.md §11.1) and
+// Google's restricted-scope approval (§4, §13). Until both exist, Continue says so; nothing is marked connected.
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { Alert, StyleSheet, View } from "react-native";
@@ -37,20 +37,16 @@ export default function ConnectGmail() {
   const { setSource } = useSubscriptions();
   const { forwardingAddress } = useDisplayUser();
 
-  const connect = () =>
-    Alert.alert(t("gmail.demoTitle"), t("gmail.demoBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("gmail.demoConfirm"),
-        onPress: () => {
-          haptic("success");
-          setSource("gmail", true);
-          router.back();
-        },
-      },
-    ]);
+  const connect = () => {
+    haptic("error");
+    Alert.alert(t("common.unavailableTitle"), t("gmail.unavailableBody"));
+  };
 
   const useForwarding = async () => {
+    if (!forwardingAddress) {
+      Alert.alert(t("common.unavailableTitle"), t("receipt.forwardUnavailable"));
+      return;
+    }
     try {
       await Clipboard.setStringAsync(forwardingAddress);
     } catch {
