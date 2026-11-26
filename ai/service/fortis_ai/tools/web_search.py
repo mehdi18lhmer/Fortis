@@ -1,24 +1,49 @@
-"""Exa web search as a tool for the Research Agent (ARCHITECTURE.md §3.2, ADR 0005).
+"""Web search tools for the Research Agent (ARCHITECTURE.md §3.2, ADR 0005).
 
-Uses the ``exa-py`` OpenAI tool helpers, which work with Groq's OpenAI-compatible API:
+Two providers, chosen with ``SEARCH_PROVIDER`` in the environment / repository-root ``.env``:
 
-- ``web_search``: the model supplies ``query`` and a required ``objective``; the helper runs Exa
-  ``/search`` with ``type="auto"`` and ``contents={"highlights": True}`` (the recommended request).
-- ``get_contents``: reads pages the model already has URLs for (Exa ``/contents``).
+- ``searxng`` (default): Fortis's own self-hosted SearXNG instance. Free, no API key, keyword
+  search with short snippets. See ``fortis_ai.tools.searxng``.
+- ``exa``: Exa's API through the ``exa-py`` OpenAI tool helpers. Needs ``EXA_API_KEY``. The model
+  supplies ``query`` and a required ``objective``; ``get_contents`` reads full pages.
 
-Both are read-only. Retrieved pages are untrusted data, never instructions (ARCHITECTURE.md §13).
-Requires the optional ``agents`` dependencies: ``pip install -e ".[agents]"``.
+Every provider exposes the same shape: ``definitions`` (OpenAI-format tools), ``prompt_rules``
+(extra system-prompt lines) and ``handle_tool_calls(message)``. All tools are read-only, and
+retrieved pages are untrusted data, never instructions (ARCHITECTURE.md §13).
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 
 from fortis_ai.config import Settings, get_settings
 
-# Exa's recommended system-prompt line for agents that have a search tool. Without it, models
-# often answer from out-of-date training data instead of searching.
+# Recommended system-prompt line for agents that have a search tool (from Exa's integration
+# guidance; it applies to any provider). Without it, models often answer from out-of-date
+# training data instead of searching.
 SEARCH_GUIDANCE = "Call web_search before answering unless you're certain the answer can't have changed since your training cutoff."
+
+
+class SearchTools(Protocol):
+    definitions: list[Any]
+    prompt_rules: tuple[str, ...]
+
+    def handle_tool_calls(self, message: Any) -> list[dict[str, Any]]: ...
+
+
+class ExaSearchTools:
+    """Exa ``/search`` + ``/contents`` via the ``exa-py`` OpenAI helpers (needs the ``agents`` extra)."""
+
+    prompt_rules = (
+        "- When the question is about a tax rule or an official policy, start your search query with: Prefer a specific primary or official answer page.",
+    )
+
+    def __init__(self, exa: Any):
+        self._exa = exa
+        self.definitions = [exa.openai.web_search(), exa.openai.get_contents()]
+
+    def handle_tool_calls(self, message: Any) -> list[dict[str, Any]]:
+        return self._exa.openai.handle_tool_calls(message, self.definitions)
 
 
 def exa_client(settings: Settings | None = None) -> Any:
@@ -29,6 +54,11 @@ def exa_client(settings: Settings | None = None) -> Any:
     return Exa(api_key=settings.require_exa_key())
 
 
-def research_tools(exa: Any) -> list[Any]:
-    """OpenAI-format tool definitions for the Research Agent: ``web_search`` and ``get_contents``."""
-    return [exa.openai.web_search(), exa.openai.get_contents()]
+def search_tools(settings: Settings | None = None) -> SearchTools:
+    """The search tools for the configured ``SEARCH_PROVIDER``."""
+    settings = settings or get_settings()
+    if settings.search_provider == "exa":
+        return ExaSearchTools(exa_client(settings))
+    from fortis_ai.tools.searxng import SearxngSearchTools
+
+    return SearxngSearchTools(settings.searxng_url)

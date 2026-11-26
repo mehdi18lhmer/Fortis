@@ -21,9 +21,10 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `tests/test_financial.py`, `tests/test_usage.py`, `tests/test_monitoring.py`, `tests/test_orchestration.py` | 1–4 | Unit tests (synthetic fixtures) |
 | `fortis_ai/config.py` | agents | Settings from the environment / repository-root `.env` (Groq + Exa keys, model IDs) |
 | `fortis_ai/llm/groq.py` | agents | One shared Groq client (OpenAI-compatible API, ADR 0004) |
-| `fortis_ai/tools/web_search.py` | agents | Exa `web_search` + `get_contents` tools for the Research Agent (ADR 0005) |
-| `fortis_ai/agents/research.py` | 7 (start) | Minimal Research Agent loop: Groq plans searches, Exa retrieves, answer cites URLs. No persistence or verification yet |
-| `tests/test_agents_config.py`, `tests/test_research_agent.py` | agents | Unit tests with fake Groq/Exa clients (no keys, no network) |
+| `fortis_ai/tools/web_search.py` | agents | Search provider switch (`SEARCH_PROVIDER`), Exa tools, shared prompt line (ADR 0005) |
+| `fortis_ai/tools/searxng.py` | agents | Self-hosted SearXNG `web_search` tool (default provider; standard library only) |
+| `fortis_ai/agents/research.py` | 7 (start) | Minimal Research Agent loop: Groq plans searches, SearXNG (or Exa) retrieves, answer cites URLs. No persistence or verification yet |
+| `tests/test_agents_config.py`, `tests/test_research_agent.py`, `tests/test_searxng_search.py` | agents | Unit tests with fake Groq/Exa/SearXNG (no keys, no network) |
 
 The analyzers are pure Python: their only runtime dependency is the pinned `tzdata` package (the IANA time-zone database, maintained by the CPython core team). The agent layer needs the optional `agents` extra (`openai`, `exa-py`). No FastAPI, monitoring collectors, or notification delivery yet.
 
@@ -36,13 +37,19 @@ pip install -e ".[test,agents]"
 python -m pytest                      # all tests, no keys needed
 ```
 
-Put `GROQ_API_KEY` and `EXA_API_KEY` in the repository-root `.env` (git-ignored; see `.env.example`). Then:
+Put `GROQ_API_KEY` in the repository-root `.env` (git-ignored; see `.env.example`) and start the local SearXNG search (needs Docker; `SEARXNG_SECRET` must be set in `.env`):
+
+```bash
+pnpm infra:up          # from the repository root; SearXNG on http://localhost:8888
+```
+
+To use Exa instead, set `SEARCH_PROVIDER=exa` and `EXA_API_KEY`. Then:
 
 ```bash
 python -m fortis_ai.agents.research "Official monthly price of Netflix Standard in Morocco"
 ```
 
-The Research Agent's system prompt includes Exa's recommended line *"Call web_search before answering unless you're certain the answer can't have changed since your training cutoff."* and the §3.2 rules (memory is not evidence, cite URLs, never call a difference a tax without an official source). Exa results are not yet restricted to official domains: the allowlist is an open team decision (ARCHITECTURE.md §20).
+The Research Agent's system prompt includes *"Call web_search before answering unless you're certain the answer can't have changed since your training cutoff."* and the §3.2 rules (memory is not evidence, cite URLs, say whether a source is official, never call a difference a tax without an official source). Results are not yet restricted to official domains: the allowlist is an open team decision (ARCHITECTURE.md §20).
 
 ## Financial Analyzer: rules the code enforces
 

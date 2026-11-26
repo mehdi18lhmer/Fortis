@@ -1,6 +1,6 @@
 """Server-side settings for the LLM agents and their tools (ARCHITECTURE.md §2, ADR 0004, ADR 0005).
 
-Secrets come from the environment. For local development they can live in the repository-root
+Secrets and the web search provider (``SEARCH_PROVIDER``: searxng or exa) come from the environment. For local development they can live in the repository-root
 ``.env`` file, which git ignores. Values already set in the environment always win over ``.env``.
 The deterministic analyzers never read settings; only the agent layer does.
 """
@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+DEFAULT_SEARXNG_URL = "http://localhost:8888"
+SEARCH_PROVIDERS = ("searxng", "exa")
 
 # Defaults from ARCHITECTURE.md §2. Model IDs are configuration, never hard-coded elsewhere.
 _DEFAULT_MODELS = {
@@ -70,6 +72,8 @@ class Settings:
     groq_api_key: str | None
     exa_api_key: str | None
     models: dict[str, str]
+    search_provider: str = "searxng"
+    searxng_url: str = DEFAULT_SEARXNG_URL
 
     def model_for(self, role: str) -> str:
         return self.models[role]
@@ -90,8 +94,13 @@ def get_settings(*, load_dotenv: bool = True) -> Settings:
     if load_dotenv:
         load_env()
     models = {role: os.environ.get(f"GROQ_MODEL_{role.upper()}") or default for role, default in _DEFAULT_MODELS.items()}
+    provider = (os.environ.get("SEARCH_PROVIDER") or "searxng").strip().lower()
+    if provider not in SEARCH_PROVIDERS:
+        raise ValueError(f"SEARCH_PROVIDER must be one of {', '.join(SEARCH_PROVIDERS)}")
     return Settings(
         groq_api_key=os.environ.get("GROQ_API_KEY") or None,
         exa_api_key=os.environ.get("EXA_API_KEY") or None,
         models=models,
+        search_provider=provider,
+        searxng_url=os.environ.get("SEARXNG_URL") or DEFAULT_SEARXNG_URL,
     )

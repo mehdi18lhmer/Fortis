@@ -1,4 +1,4 @@
-"""Research Agent loop and the Exa web search tool. Fake Groq/Exa clients: no network, no real keys."""
+"""Research Agent loop and the Exa search provider. Fake Groq/Exa clients: no network, no real keys."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from fortis_ai.agents.research import SYSTEM_PROMPT, run_research
-from fortis_ai.tools.web_search import SEARCH_GUIDANCE, research_tools
+from fortis_ai.agents.research import run_research, system_prompt
+from fortis_ai.tools.web_search import SEARCH_GUIDANCE, ExaSearchTools
 
 
 def tool_call(call_id: str, name: str, arguments: dict) -> SimpleNamespace:
@@ -47,9 +47,13 @@ class FakeExa:
         return [{"role": "tool", "tool_call_id": call.id, "content": "Title: Plans\nURL: https://provider.example/plans"} for call in message.tool_calls]
 
 
+def tools_for(exa: FakeExa) -> ExaSearchTools:
+    return ExaSearchTools(exa)
+
+
 def test_answers_directly_when_no_search_is_needed():
     groq = FakeGroq([reply("Unknown: no official page retrieved.")])
-    answer = run_research("What is 2 + 2?", client=groq, exa=FakeExa(), model="m")
+    answer = run_research("What is 2 + 2?", client=groq, tools=tools_for(FakeExa()), model="m")
     assert answer.text == "Unknown: no official page retrieved."
     assert answer.rounds == 1 and answer.searches == () and not answer.hit_round_limit
 
@@ -62,7 +66,7 @@ def test_runs_search_tool_then_answers_and_records_searches():
             reply("Standard: 99 MAD/month (https://provider.example/plans)"),
         ]
     )
-    answer = run_research("Netflix Standard price in Morocco?", client=groq, exa=exa, model="m")
+    answer = run_research("Netflix Standard price in Morocco?", client=groq, tools=tools_for(exa), model="m")
     assert answer.text.startswith("Standard: 99 MAD")
     assert answer.searches == (("Netflix plans Morocco", "official MAD prices"),)
     assert answer.rounds == 2
@@ -78,34 +82,36 @@ def test_runs_search_tool_then_answers_and_records_searches():
 
 def test_system_prompt_tells_the_model_when_to_search_and_that_memory_is_not_evidence():
     groq = FakeGroq([reply("ok")])
-    run_research("q", client=groq, exa=FakeExa(), model="m")
+    run_research("q", client=groq, tools=tools_for(FakeExa()), model="m")
     system = groq.requests[0]["messages"][0]
-    assert system["role"] == "system" and system["content"] == SYSTEM_PROMPT
-    assert SEARCH_GUIDANCE in SYSTEM_PROMPT
-    assert "memory is never evidence" in SYSTEM_PROMPT
-    assert "unexplained difference" in SYSTEM_PROMPT
+    prompt = system_prompt(tools_for(FakeExa()))
+    assert system["role"] == "system" and system["content"] == prompt
+    assert prompt.endswith(SEARCH_GUIDANCE)
+    assert "memory is never evidence" in prompt
+    assert "unexplained difference" in prompt
+    assert "Prefer a specific primary or official answer page." in prompt  # Exa-only rule
 
 
 def test_round_limit_forces_a_final_answer_without_tools():
     search = reply(tool_calls=[tool_call("c", "web_search", {"query": "q", "objective": "o"})])
     groq = FakeGroq([search, search, reply("best effort answer")])
-    answer = run_research("q", client=groq, exa=FakeExa(), model="m", max_tool_rounds=2)
+    answer = run_research("q", client=groq, tools=tools_for(FakeExa()), model="m", max_tool_rounds=2)
     assert [r["tool_choice"] for r in groq.requests] == ["auto", "auto", "none"]
     assert answer.text == "best effort answer" and answer.hit_round_limit and len(answer.searches) == 2
 
 
 def test_rejects_empty_question_and_negative_rounds():
     with pytest.raises(ValueError):
-        run_research("  ", client=FakeGroq([]), exa=FakeExa(), model="m")
+        run_research("  ", client=FakeGroq([]), tools=tools_for(FakeExa()), model="m")
     with pytest.raises(ValueError):
-        run_research("q", client=FakeGroq([]), exa=FakeExa(), model="m", max_tool_rounds=-1)
+        run_research("q", client=FakeGroq([]), tools=tools_for(FakeExa()), model="m", max_tool_rounds=-1)
 
 
 def test_exa_tool_definitions_ask_for_query_and_required_objective():
     exa_py = pytest.importorskip("exa_py")
-    tools = research_tools(exa_py.Exa(api_key="test-key-not-real"))
-    names = [tool["function"]["name"] for tool in tools]
+    definitions = ExaSearchTools(exa_py.Exa(api_key="test-key-not-real")).definitions
+    names = [tool["function"]["name"] for tool in definitions]
     assert names == ["web_search", "get_contents"]
-    params = tools[0]["function"]["parameters"]
+    params = definitions[0]["function"]["parameters"]
     assert {"query", "objective"} <= set(params["properties"])
     assert "objective" in params["required"]
