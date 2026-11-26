@@ -1,6 +1,6 @@
 # ADR 0003 — Implement the deterministic analyzers in Python (proposal)
 
-**Status:** **PROPOSED — requires team review.** Not accepted. Until it is accepted, `ARCHITECTURE.md` remains the source of truth and has deliberately not been changed. Scope of the experiment: the `feature/fortis-ai` branch.
+**Status:** **Accepted** on 2026-11-26 through [ADR 0004](0004-four-agents-groq-value-policy.md): the analyzers stay in Python and `ARCHITECTURE.md` now says so. (Originally proposed on `feature/fortis-ai`; the interim TypeScript backend mentioned below has since been deleted.)
 
 **Date:** 2026-11-20
 
