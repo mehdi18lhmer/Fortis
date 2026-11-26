@@ -2,7 +2,6 @@
 
 Private Python intelligence code for Fortis. **Status: proposal on `feature/fortis-ai`, see [ADR 0003](../../docs/adr/0003-python-deterministic-analyzers.md) (pending team review).**
 
-This folder sits next to the legacy TypeScript packages in `ai/` (neobank era) and does not replace or depend on them.
 
 ## What is here
 

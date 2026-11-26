@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { demoSubscriptions } from "./mockData";
+import { fixtureSubscriptions } from "./__fixtures__/subscriptions";
 import { byNextRenewal, dayDiff, isRenewingSoon, matchesQuery, monthlyCost, otherCurrencyCount, recommendationFor, spendSplit, topReview, totalMonthly, usageRatio } from "./selectors";
 
 const now = new Date(2026, 10, 13); // the day the design was drawn
-const subs = demoSubscriptions(now);
+const subs = fixtureSubscriptions(now);
 const byId = (id: string) => subs.find((s) => s.id === id)!;
 
 describe("subscription selectors", () => {

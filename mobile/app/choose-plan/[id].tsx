@@ -8,7 +8,7 @@ import { Icon } from "../../src/components/Icon";
 import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
 import { LetterTile, PrimaryButton } from "../../src/components/ui";
-import { PLAN_CATALOG } from "../../src/features/subscriptions/mockData";
+import type { PlanOption } from "@fortis/contracts";
 import { tileFor } from "../../src/features/subscriptions/present";
 import { useSubscription, useSubscriptions } from "../../src/features/subscriptions/store";
 import { t } from "../../src/i18n";
@@ -21,7 +21,8 @@ export default function ChoosePlan() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sub = useSubscription(id);
   const { choosePlan, keepPlan } = useSubscriptions();
-  const options = (id && PLAN_CATALOG[id]) || [];
+  // Known plans and prices come from the Fortis catalog (ARCHITECTURE.md §11.1), which isn't connected yet.
+  const options: PlanOption[] = [];
   const [selected, setSelected] = useState<string | undefined>(() => options.find((o) => o.name === sub?.plan)?.id);
 
   if (!sub) return null;
@@ -72,8 +73,6 @@ export default function ChoosePlan() {
           })
         )}
       </View>
-
-      {options.length > 0 ? <T size={12} color={colors.muted} align="center">{t("plan.demoPrices", { name: sub.merchant })}</T> : null}
 
       <PrimaryButton label={t("plan.confirm")} onPress={confirm} disabled={options.length > 0 && !selected} />
     </View>

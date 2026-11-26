@@ -10,8 +10,6 @@ coverage/
 !.env.example
 .DS_Store
 .gstack/
-infra/terraform/**/.terraform/
-infra/terraform/**/*.tfstate*
 *.tsbuildinfo
 next-env.d.ts
 

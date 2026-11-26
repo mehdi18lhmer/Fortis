@@ -1,8 +1,5 @@
 # Infrastructure
 
-- `docker/` — local stack: Postgres + pgvector, Redis, Kafka (Redpanda), MinIO, Prometheus, Grafana
-- `k8s/` — production Kubernetes manifests
-- `terraform/` — infrastructure as code, per environment
-- `monitoring/` — Prometheus / Grafana config
+- `docker/docker-compose.yml`: local PostgreSQL for development (`pnpm infra:up`, needs Docker).
 
-See ARCHITECTURE.md §10–11.
+See ARCHITECTURE.md §15.

@@ -1,6 +1,6 @@
 // End of account setup: "You're all set!". Fori cheers, confetti falls once, and a checklist shows what
-// is actually switched on — nothing is claimed that isn't (ARCHITECTURE.md §0.5, §21.8): the demo Gmail
-// connection is tagged "Demo", and phone usage is offered only on Android (§4).
+// is actually switched on — nothing is claimed that isn't (ARCHITECTURE.md §0.5, §21.8), and phone usage
+// is offered only on Android (§4).
 import { useRouter } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import { Confetti } from "../../src/components/Confetti";
@@ -55,7 +55,7 @@ export default function AllSet() {
   const items: Item[] = [
     { key: "account", done: true, icon: "user", label: t("done.account") },
     sources.gmail
-      ? { key: "email", done: true, icon: "mail", label: t("done.gmail"), tag: t("done.demo") }
+      ? { key: "email", done: true, icon: "mail", label: t("done.gmail") }
       : sources.forwarding
         ? { key: "email", done: true, icon: "mail", label: t("done.forwarding") }
         : { key: "email", done: false, icon: "mail", label: t("done.noEmail"), action: { label: t("common.connect"), onPress: () => router.push("/connect-gmail") } },
