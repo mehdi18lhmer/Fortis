@@ -163,6 +163,7 @@ flowchart TB
 | Database | PostgreSQL | Single canonical database; versioned migrations; only Spring Boot connects |
 | AI API | Python + FastAPI + Pydantic | Private service: deterministic analyzers, value policy, LLM agents, tool layer |
 | LLM provider | **Groq** — `openai/gpt-oss-120b` (Discovery, Research, Recommendation); `openai/gpt-oss-20b` (Chatbot, benchmark 120B for harder cases) | Server-side only; model IDs are **environment configuration**, never hard-coded; verify model availability and quotas before deployment; structured extraction and tool calling in separate calls when a mode combination is unsupported |
+| Web search (Research Agent) | **Exa** `/search` + `/contents` through the `exa-py` OpenAI tool helpers ([ADR 0005](docs/adr/0005-exa-web-search.md)) | Server-side key only; Zero-Data-Retention endpoints only (no Websets/Monitors); results are untrusted data |
 | Custom ML models | **None in V1** | The MLP classifier was removed ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)) |
 | Jobs | Spring scheduled jobs + transactional outbox / durable worker | V1 default; queue/Redis/Kafka only when justified, not required initially |
 | Artifacts | Private object storage (optional) | Encrypted and retention-limited source documents; never log raw personal content |
@@ -231,7 +232,9 @@ The Research Agent uses an LLM to plan tool calls and summarize retrieved eviden
 | 3 | Official tax / policy source | Whether a charge is a documented tax and how location/payment context affects it. Do not guess |
 | 4 | Permitted Reddit/community context | Sourced experiences, complaints, alternatives; **never** authoritative billing facts, and never training data without rights |
 
-Tool interface (proposed):
+**Retrieval provider: Exa** ([ADR 0005](docs/adr/0005-exa-web-search.md)). The model gets two read-only tools, built with the `exa-py` OpenAI helpers: `web_search(query, objective)` (Exa `/search`, `type=auto`, highlights) and `get_contents(urls)` (Exa `/contents`). The system prompt includes Exa's line *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/web_search.py` and a first agent loop in `fortis_ai/agents/research.py` (no persistence or verification yet).
+
+Higher-level operations the Research Agent performs with those tools (proposed):
 
 ```text
 lookup_official_price(service, plan, billing_country)
@@ -781,8 +784,9 @@ Mandatory engineering requirements:
 - Strong per-user isolation in controllers/services/repositories; use test fixtures for horizontal privilege escalation.
 - Verify inbound email/webhook authenticity; dedupe events; scan document attachments, bound size/time, and treat extracted content as hostile input.
 - Defend against prompt injection: emails, invoices and retrieved web pages are data, not instructions. Agent tools are allowlisted and read-only; no model ever gets write authority.
+- Exa (web search) receives only search queries and public URLs written by the Research Agent — never user emails, receipts or identifiers. Use only Exa's Zero-Data-Retention endpoints (`/search`, `/contents`).
 - Minimize what is sent to the external LLM provider (Groq): redact unnecessary personal fields, send no raw inbox, and record the provider and model for every call.
-- Groq API keys, OAuth secrets and encryption keys live in a server-side secret manager — never in mobile payloads or Git.
+- Groq and Exa API keys, OAuth secrets and encryption keys live in a server-side secret manager — never in mobile payloads or Git.
 - Research retrieval only from allowlisted domains under each site's terms; community (Reddit) content only through permitted access and never for model training.
 - TLS for data in transit, encryption at rest for sensitive documents/credentials, secrets in a proper secrets manager; key rotation and revocation.
 - Explicit data retention and user-requested deletion procedures for raw documents, derived evidence, usage summaries, feedback and training datasets; describe exceptions for legal obligations.
@@ -992,6 +996,7 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Value policy rubric, questionnaire fields, insufficient-evidence fallback | Conservative, documented `value-v1`; prefer `INSUFFICIENT_EVIDENCE` over a guess; team approval before display |
 | Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |
 | Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current |
+| Official-domain allowlist for Exa searches (`includeDomains`) | **Not set yet**: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. A live test (2026-11-26) returned only third-party pages for a Netflix Morocco price query, so this is needed before research results reach users |
 | Permitted Reddit/community access | Off by default; only via compliant, permitted API access; never for model training |
 | Canonical `subscription_id` / `service_id` mapping, money format, time zones, API versions | Decimal strings in JSON, ISO currency, IANA time zones, `schema_version` on every contract |
 | Migration owner / reconciling existing schema | Backend owns migrations; reconcile `database/migrations` (PR #400) with §6 before adding tables |
