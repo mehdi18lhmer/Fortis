@@ -35,7 +35,8 @@ type Action =
   | { type: "SET_PAUSED"; on: boolean }
   | { type: "TOGGLE_HIDE_AMOUNTS" }
   | { type: "SET_REMINDER_DAYS"; days: number }
-  | { type: "DELETE_ALL" };
+  | { type: "DELETE_ALL" }
+  | { type: "RESET"; mode: "empty" | "sample"; now: Date };
 
 const CATEGORY_HINTS: Record<string, SubscriptionCategory[]> = {
   canva: ["DESIGN"], adobe: ["DESIGN"], figma: ["DESIGN"],
@@ -118,6 +119,10 @@ function reducer(state: SubscriptionsState, action: Action): SubscriptionsState 
 
     case "DELETE_ALL":
       return { ...initialState(new Date()), subscriptions: [], alerts: [], spendHistory: [] };
+
+    case "RESET":
+      // "empty" starts with nothing; "sample" loads the demo data (used for both log-in and new sign-ups in this demo build).
+      return action.mode === "sample" ? initialState(action.now) : { ...initialState(action.now), subscriptions: [], alerts: [], spendHistory: [] };
   }
 }
 
@@ -149,6 +154,8 @@ interface Store {
   toggleHideAmounts(): void;
   setReminderDays(days: number): void;
   deleteAll(): void;
+  /** Start over for a new account ("empty") or the sample account ("sample"). */
+  reset(mode: "empty" | "sample"): void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -176,6 +183,7 @@ export function SubscriptionsProvider({ children }: { children: ReactNode }) {
       toggleHideAmounts: () => dispatch({ type: "TOGGLE_HIDE_AMOUNTS" }),
       setReminderDays: (days) => dispatch({ type: "SET_REMINDER_DAYS", days }),
       deleteAll: () => dispatch({ type: "DELETE_ALL" }),
+      reset: (mode) => dispatch({ type: "RESET", mode, now: new Date() }),
     }),
     [state],
   );

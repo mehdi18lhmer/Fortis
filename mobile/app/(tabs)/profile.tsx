@@ -11,7 +11,7 @@ import { useTabBarSpace } from "../../src/components/TabBar";
 import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
 import { Card, IconButton, ScreenHeader, SkyBackground, StatusPill, Tag, Toggle, TopScrim } from "../../src/components/ui";
-import { DEMO_USER } from "../../src/features/subscriptions/mockData";
+import { useAccount, useDisplayUser } from "../../src/features/account/store";
 import { totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
 import { t } from "../../src/i18n";
@@ -42,11 +42,13 @@ export default function Profile() {
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
   const { state, setPaused, deleteAll } = useSubscriptions();
+  const user = useDisplayUser();
+  const { signOut } = useAccount();
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
 
   const downloadData = async () => {
-    const data = { exportedAt: new Date().toISOString(), user: { name: DEMO_USER.fullName, email: DEMO_USER.email }, subscriptions, alerts, sources };
+    const data = { exportedAt: new Date().toISOString(), user: { name: user.name, contact: user.contact }, subscriptions, alerts, sources };
     try {
       await Share.share({ title: t("profile.exportTitle"), message: JSON.stringify(data, null, 2) });
     } catch {
@@ -63,6 +65,7 @@ export default function Profile() {
         onPress: () => {
           haptic("success");
           deleteAll();
+          signOut();
           router.replace("/onboarding");
         },
       },
@@ -81,8 +84,8 @@ export default function Profile() {
           <LinearGradient colors={gradients.avatar} style={styles.avatar}>
             <Icon name="user" size={34} color={colors.white} />
           </LinearGradient>
-          <T size={18} weight="semibold" style={{ marginTop: 6 }}>{DEMO_USER.fullName}</T>
-          <T size={13} color={colors.muted}>{DEMO_USER.email}</T>
+          <T size={18} weight="semibold" style={{ marginTop: 6 }}>{user.name}</T>
+          <T size={13} color={colors.muted}>{user.contact}</T>
           <View style={styles.tags}>
             <Tag label={t("profile.subsCount", { count: subscriptions.length })} />
             <Tag label={t("profile.perMonth", { amount: formatMoney({ amount: totalMonthly(subscriptions), currency: "MAD" }) })} />

@@ -10,8 +10,8 @@ import type { BillingCycle } from "@fortis/contracts";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
-import { BOTTOM_BAR_SPACE, BottomBar, Card, Divider, FilterChips, IconButton, PrimaryButton, ScreenHeader, SecondaryButton, SkyBackground, SmallButton, Tag, TopScrim } from "../src/components/ui";
-import { DEMO_USER } from "../src/features/subscriptions/mockData";
+import { BOTTOM_BAR_SPACE, BottomBar, Card, FilterChips, IconButton, PrimaryButton, ScreenHeader, SecondaryButton, SkyBackground, SmallButton, Tag, TopScrim } from "../src/components/ui";
+import { useDisplayUser } from "../src/features/account/store";
 import { isComplete, parseReceipt, type ReceiptDraft } from "../src/features/subscriptions/receipt";
 import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
@@ -105,6 +105,7 @@ function FieldInput({ value, onChangeText, placeholder, keyboardType }: { value:
 
 export default function AddReceipt() {
   const router = useRouter();
+  const { forwardingAddress } = useDisplayUser();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const { state, saveReceipt, setSource } = useSubscriptions();
@@ -163,7 +164,7 @@ export default function AddReceipt() {
 
   const copyAddress = async () => {
     try {
-      await Clipboard.setStringAsync(DEMO_USER.forwardingAddress);
+      await Clipboard.setStringAsync(forwardingAddress);
     } catch {
       // Clipboard unavailable — the address is visible to copy by hand.
     }
@@ -287,7 +288,7 @@ export default function AddReceipt() {
           <Card style={{ gap: 12 }}>
             <T size={16} weight="semibold">{t("receipt.forwardTitle")}</T>
             <View style={styles.address}>
-              <T size={14} weight="semibold" style={{ flex: 1 }} selectable numberOfLines={1}>{DEMO_USER.forwardingAddress}</T>
+              <T size={14} weight="semibold" style={{ flex: 1 }} selectable numberOfLines={1}>{forwardingAddress}</T>
               <SmallButton label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : undefined} onPress={copyAddress} />
             </View>
             <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardBody")}</T>

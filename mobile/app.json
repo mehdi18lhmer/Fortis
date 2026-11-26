@@ -30,7 +30,8 @@
           "backgroundColor": "#FFFFFF"
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-asset"
     ],
     "extra": {
       "supportsRTL": true

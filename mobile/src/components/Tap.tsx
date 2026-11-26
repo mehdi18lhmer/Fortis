@@ -1,10 +1,10 @@
 // Pressable with the press feel used everywhere: a quick spring scale-down and
 // an optional haptic tick.
 import * as Haptics from "expo-haptics";
-import { useRef } from "react";
+import { useState } from "react";
 import { Animated, Pressable, StyleSheet, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 
-export type HapticKind = "light" | "medium" | "selection" | "success" | "none";
+export type HapticKind = "light" | "medium" | "selection" | "success" | "error" | "none";
 
 export function haptic(kind: HapticKind) {
   // Haptics are a nicety: never let a device without them break a press.
@@ -13,6 +13,7 @@ export function haptic(kind: HapticKind) {
     else if (kind === "medium") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     else if (kind === "selection") void Haptics.selectionAsync();
     else if (kind === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else if (kind === "error") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
   } catch {
     // ignore
   }
@@ -41,7 +42,7 @@ function splitStyle(style: StyleProp<ViewStyle>): [ViewStyle, ViewStyle] {
 }
 
 export function Tap({ style, pressScale = 0.97, haptics = "light", onPress, onPressIn, onPressOut, disabled, children, ...rest }: TapProps) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useState(() => new Animated.Value(1))[0];
   const to = (value: number) => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
   const [outerStyle, innerStyle] = splitStyle(style);
 
