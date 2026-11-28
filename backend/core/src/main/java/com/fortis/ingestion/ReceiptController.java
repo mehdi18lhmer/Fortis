@@ -1,5 +1,9 @@
 package com.fortis.ingestion;
 
+import jakarta.validation.Valid;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -7,14 +11,35 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Receipt intake: the front door where receipts enter Fortis (ARCHITECTURE.md §11.1, §18 step 3).
  *
- * Step 1: it only sends back what it received, to prove the JSON round trip works.
- * Next steps add validation, a service, storage and idempotency.
+ * Step 1: receives JSON.
+ * Step 2: input is validated (@Valid); invalid input gets 400 Bad Request.
+ * Step 3: the work is done by ReceiptService; this class only speaks HTTP.
+ * Step 5: 201 Created for a new receipt, 200 OK for a retry, 409 Conflict for a reused key.
  */
-@RestController
+@RestController // this class answer the http request
 public class ReceiptController {
+    //Jackson is the library inside Spring that converts JSON ↔ Java objects.
+    // You don't call it yourself; Spring does
+
+    private final ReceiptService service;
+
+    // Constructor injection: Spring passes in the ReceiptService bean (see ReceiptService).
+    public ReceiptController(ReceiptService service) {
+        this.service = service;
+    }
 
     @PostMapping("/v1/evidence/receipts")
-    public ReceiptRequest receive(@RequestBody ReceiptRequest request) {
-        return request;
+    // Jackson: JSON → ReceiptRequest   (because of @RequestBody)
+    // @Valid: check the rules written on ReceiptRequest first; if one fails, Spring answers 400
+    // and this method never runs.
+    //
+    // ResponseEntity = the body PLUS the HTTP status code. We need it because the status changes:
+    // a plain "return response" would always be 200.
+    public ResponseEntity<ReceiptResponse> receive(@Valid @RequestBody ReceiptRequest request) {
+        ReceiptService.IntakeResult result = service.receive(request);
+        HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK; // 201 or 200
+        return ResponseEntity.status(status).body(ReceiptResponse.from(result.receipt()));
+        // A reused key with different text never reaches this line: the service throws
+        // IdempotencyKeyConflictException and ApiExceptionHandler answers 409.
     }
 }
