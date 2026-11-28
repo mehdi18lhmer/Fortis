@@ -28,7 +28,8 @@
     "seeAll": "Tout voir",
     "notNow": "Plus tard",
     "review": "Examiner",
-    "choose": "Choisir"
+    "choose": "Choisir",
+    "unavailableTitle": "Pas encore disponible"
   },
   "time": {
     "today": "aujourd’hui",
@@ -138,7 +139,14 @@
     "emptyTitle": "Aucun abonnement trouvé dans vos sources connectées",
     "emptyBody": "Ajoutez un reçu et Fortis commencera à suivre vos renouvellements.",
     "otherCurrencies_one": "+ {{count}} abonnement dans une autre devise, non compté",
-    "otherCurrencies_other": "+ {{count}} abonnements dans d’autres devises, non comptés"
+    "otherCurrencies_other": "+ {{count}} abonnements dans d’autres devises, non comptés",
+    "hi": "Bonjour, {{name}}",
+    "newTitle": "Aucun abonnement pour l’instant",
+    "newBody": "Ajoutez un reçu et Fortis trouvera l’offre, le prix et la date de renouvellement pour vous.",
+    "firstReceipt": "Ajouter votre premier reçu",
+    "connectGmail": "Connecter Gmail",
+    "tip": "Astuce : transférez n’importe quel reçu à votre adresse Fortis.",
+    "foriA11y": "Fori attend votre premier reçu"
   },
   "subs": {
     "title": "Abonnements",
@@ -211,7 +219,8 @@
     "uploadNote": "Fortis lira les fichiers importés dès que le service de reçus sera connecté. En attendant, collez le texte du reçu pour l’ajouter.",
     "pasteInstead": "Coller le texte à la place",
     "forwardTitle": "Votre adresse Fortis",
-    "forwardBody": "Transférez n’importe quel e-mail de facturation à cette adresse. Les nouveaux abonnements apparaissent dans Alertes pour que vous les confirmiez."
+    "forwardBody": "Transférez n’importe quel e-mail de facturation à cette adresse. Les nouveaux abonnements apparaissent dans Alertes pour que vous les confirmiez.",
+    "forwardUnavailable": "Votre adresse de transfert est fournie par le serveur Fortis, qui n’est pas encore connecté."
   },
   "insights": {
     "title": "Analyses",
@@ -265,8 +274,7 @@
   "plan": {
     "body": "Choisissez l’offre indiquée sur votre reçu pour que Fortis puisse vous conseiller honnêtement.",
     "none": "Fortis ne connaît pas encore d’autres offres pour cet abonnement. Confirmez que vous avez {{plan}}.",
-    "confirm": "Confirmer l’offre",
-    "demoPrices": "Prix d’exemple pour cette démo, non vérifiés auprès de {{name}}."
+    "confirm": "Confirmer l’offre"
   },
   "profile": {
     "title": "Profil",
@@ -289,13 +297,170 @@
     "support": "Assistance",
     "version": "Version {{version}}"
   },
-  "cards": {
-    "freeze": "Bloquer la carte",
-    "unfreeze": "Débloquer la carte"
+  "auth": {
+    "createTitle": "Créez votre compte",
+    "createBody": "Enregistrez vos abonnements et recevez des rappels de renouvellement.",
+    "loginTitle": "Bon retour",
+    "loginBody": "Connectez-vous pour voir vos abonnements et renouvellements.",
+    "tabSignUp": "S’inscrire",
+    "tabLogIn": "Se connecter",
+    "name": "Nom complet",
+    "namePlaceholder": "Votre nom",
+    "contact": "E-mail ou téléphone",
+    "contactPlaceholder": "nom@exemple.com",
+    "password": "Mot de passe",
+    "passwordPlaceholder": "Au moins 8 caractères",
+    "passwordLoginPlaceholder": "Votre mot de passe",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "terms": "J’accepte les Conditions et la Politique de confidentialité.",
+    "create": "Créer un compte",
+    "logIn": "Se connecter",
+    "or": "ou",
+    "google": "Continuer avec Google",
+    "googleSoonTitle": "Connexion Google bientôt disponible",
+    "googleSoonBody": "Pour l’instant, utilisez votre e-mail ou votre numéro de téléphone.",
+    "errName": "Saisissez votre nom.",
+    "errContact": "Saisissez un e-mail ou un numéro valide.",
+    "errPassword": "Utilisez au moins 8 caractères.",
+    "errPasswordLogin": "Saisissez votre mot de passe.",
+    "errTerms": "Acceptez les Conditions et la Politique de confidentialité pour continuer.",
+    "bubble": "Pas d’inquiétude, je ne regarde pas votre mot de passe !",
+    "foriPeek": "Fori se cache les yeux pendant que vous tapez votre mot de passe",
+    "foriWave": "Fori fait coucou",
+    "unavailableBody": "Les comptes nécessitent le serveur Fortis, qui n’est pas encore connecté."
   },
-  "pay": {
-    "transfer": "Virement",
-    "bills": "Payer une facture",
-    "topUp": "Recharge mobile"
+  "verify": {
+    "titleEmail": "Vérifiez vos e-mails",
+    "titlePhone": "Vérifiez vos messages",
+    "body": "Nous avons envoyé un code à 6 chiffres à {{contact}}. Saisissez-le ci-dessous.",
+    "resendIn": "Renvoyer le code dans",
+    "resend": "Renvoyer le code",
+    "resent": "Nouveau code envoyé",
+    "differentEmail": "Utiliser un autre e-mail",
+    "differentPhone": "Utiliser un autre numéro",
+    "verify": "Vérifier",
+    "wrong": "Ce code n’est pas correct. Vérifiez-le et réessayez.",
+    "codeA11y": "Code à 6 chiffres, {{count}} sur 6 saisis",
+    "foriMail": "Fori tient une enveloppe",
+    "foriCheer": "Fori saute de joie"
+  },
+  "gmail": {
+    "title": "Connecter Gmail",
+    "heading": "Fortis ne lit que les e-mails de facturation",
+    "body": "Accès en lecture seule. Vous pouvez vous déconnecter à tout moment dans Profil.",
+    "readTitle": "Ce que nous lisons",
+    "read1": "Reçus et factures",
+    "read2": "Avis de renouvellement et de changement de prix",
+    "read3": "E-mails de fin d’essai gratuit",
+    "neverTitle": "Ce que nous ne faisons jamais",
+    "never1": "Lire vos e-mails personnels",
+    "never2": "Envoyer des e-mails à votre place",
+    "never3": "Voir votre mot de passe",
+    "continue": "Continuer vers Google",
+    "forwarding": "Utiliser plutôt le transfert d’e-mails",
+    "foriA11y": "Fori cherche avec une loupe",
+    "unavailableBody": "Connecter Gmail nécessite le serveur Fortis et l’accord de Google. Aucun des deux n’est encore en place."
+  },
+  "usage": {
+    "title": "Utilisation des apps",
+    "cardLabel": "Android · Accès à l’utilisation",
+    "permit": "Autoriser l’accès à l’utilisation",
+    "heading": "Autorisez l’accès à l’utilisation",
+    "body": "Pour que Fortis sache à quelle fréquence vous ouvrez les apps que vous payez.",
+    "step1": "Touchez « Ouvrir les réglages »",
+    "step2": "Trouvez Fortis dans la liste",
+    "step3": "Activez « Autoriser l’accès à l’utilisation »",
+    "note": "Nous comptons seulement combien de fois vous ouvrez les apps choisies. Jamais ce que vous y faites.",
+    "open": "Ouvrir les réglages",
+    "notNow": "Pas maintenant",
+    "androidOnlyTitle": "Android uniquement",
+    "androidOnlyBody": "L’iPhone ne permet pas aux apps de voir la fréquence d’ouverture des autres apps. Sur iPhone, Fortis fonctionne à partir de vos reçus.",
+    "illustrationA11y": "Exemple du réglage Android : Fortis, Autoriser l’accès à l’utilisation, activé",
+    "foriA11y": "Fori montre les étapes"
+  },
+  "fori": {
+    "name": "Fori",
+    "a11y": {
+      "wave": "Fori, la mascotte de Fortis, fait coucou",
+      "peek": "Fori se cache les yeux",
+      "mail": "Fori tient joyeusement une enveloppe",
+      "search": "Fori regarde à travers une loupe",
+      "point": "Fori montre vers le bas",
+      "read": "Fori lit un reçu avec ses lunettes",
+      "cheer": "Fori saute de joie",
+      "wait": "Fori attend patiemment"
+    },
+    "pose": {
+      "wave": "Coucou",
+      "peek": "Cache-cache",
+      "mail": "Courrier",
+      "search": "Recherche",
+      "point": "Montrer",
+      "read": "Lecture",
+      "cheer": "Joie",
+      "wait": "Attente"
+    },
+    "dev": {
+      "title": "Test de Fori",
+      "render3d": "3D",
+      "renderFlat": "SVG",
+      "size": "Taille",
+      "note": "La 3D nécessite GL. Avec « Réduire les animations », Fori reste en SVG fixe."
+    }
+  },
+  "language": {
+    "title": "Marhba ! Bienvenue sur Fortis",
+    "body": "Choisissez votre langue. Vous pourrez la changer plus tard dans les Réglages.",
+    "names": {
+      "en": "Anglais",
+      "fr": "Français",
+      "ar": "Arabe"
+    },
+    "foriA11y": "Fori, la mascotte de Fortis, fait coucou"
+  },
+  "setup": {
+    "step": "Étape {{n}} sur {{total}}"
+  },
+  "interests": {
+    "title": "Pour quoi payez-vous ?",
+    "body": "Choisissez tout ce qui s’applique.",
+    "bubble": "Dites-moi ce que vous payez. Je chercherai ça en premier !",
+    "foriA11y": "Fori tient une loupe",
+    "groupA11y": "Types de services que vous payez",
+    "continue_one": "Continuer · {{count}} choisie",
+    "continue_other": "Continuer · {{count}} choisies",
+    "skip": "Passer pour l’instant",
+    "names": {
+      "streaming": "Streaming",
+      "music": "Musique",
+      "design": "Design",
+      "gaming": "Jeux vidéo",
+      "cloud": "Stockage en ligne",
+      "fitness": "Sport et fitness",
+      "telecom": "Téléphone et internet",
+      "learning": "Apprentissage",
+      "news": "Actualités",
+      "software": "Logiciels"
+    }
+  },
+  "done": {
+    "title": "Tout est prêt !",
+    "body": "Fortis surveille maintenant vos reçus. Nous vous préviendrons dès que nous trouverons quelque chose.",
+    "bodyNoEmail": "Ajoutez un reçu quand vous voulez. Fortis trouvera l’offre, le prix et la date de renouvellement.",
+    "foriA11y": "Fori saute de joie",
+    "listA11y": "Ce qui est configuré",
+    "account": "Compte créé",
+    "gmail": "Gmail connecté",
+    "forwarding": "Transfert des reçus activé",
+    "noEmail": "Aucune source d’e-mails pour l’instant",
+    "interests_one": "{{count}} catégorie choisie",
+    "interests_other": "{{count}} catégories choisies",
+    "noInterests": "Aucune catégorie choisie",
+    "pick": "Choisir",
+    "usageOn": "Utilisation du téléphone activée",
+    "usage": "Utilisation du téléphone",
+    "turnOn": "Activer",
+    "goHome": "Aller à l’accueil"
   }
 }

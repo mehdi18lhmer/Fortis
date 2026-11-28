@@ -1,9 +1,9 @@
-// App state for the subscriptions experience. In-memory for now; the Fortis API
-// becomes the source of truth once the subscriptions service exists.
+// App state for the subscriptions experience. It starts empty and holds only what the person adds
+// (confirmed receipts). In-memory for now; the Fortis API becomes the source of truth once the
+// subscriptions service exists (ARCHITECTURE.md §5, §11).
 
 import type { PlanOption, Subscription, SubscriptionAlert, SubscriptionCategory } from "@fortis/contracts";
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
-import { DEMO_SPEND_HISTORY, demoAlerts, demoSubscriptions } from "./mockData";
 import type { ReceiptDraft } from "./receipt";
 import { slug } from "./selectors";
 
@@ -35,7 +35,8 @@ type Action =
   | { type: "SET_PAUSED"; on: boolean }
   | { type: "TOGGLE_HIDE_AMOUNTS" }
   | { type: "SET_REMINDER_DAYS"; days: number }
-  | { type: "DELETE_ALL" };
+  | { type: "DELETE_ALL" }
+  | { type: "RESET" };
 
 const CATEGORY_HINTS: Record<string, SubscriptionCategory[]> = {
   canva: ["DESIGN"], adobe: ["DESIGN"], figma: ["DESIGN"],
@@ -117,15 +118,18 @@ function reducer(state: SubscriptionsState, action: Action): SubscriptionsState 
       return { ...state, reminderDays: action.days };
 
     case "DELETE_ALL":
-      return { ...initialState(new Date()), subscriptions: [], alerts: [], spendHistory: [] };
+      return initialState();
+
+    case "RESET":
+      return initialState();
   }
 }
 
-function initialState(now: Date): SubscriptionsState {
+function initialState(): SubscriptionsState {
   return {
-    subscriptions: demoSubscriptions(now),
-    alerts: demoAlerts(now),
-    spendHistory: DEMO_SPEND_HISTORY,
+    subscriptions: [],
+    alerts: [],
+    spendHistory: [],
     sources: { forwarding: false, gmail: false, appUsage: false },
     monitoringPaused: false,
     hideAmounts: false,
@@ -149,12 +153,14 @@ interface Store {
   toggleHideAmounts(): void;
   setReminderDays(days: number): void;
   deleteAll(): void;
+  /** Start over with nothing (a new account). */
+  reset(): void;
 }
 
 const StoreContext = createContext<Store | null>(null);
 
 export function SubscriptionsProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, new Date(), initialState);
+  const [state, dispatch] = useReducer(reducer, undefined, initialState);
 
   const store = useMemo<Store>(
     () => ({
@@ -176,6 +182,7 @@ export function SubscriptionsProvider({ children }: { children: ReactNode }) {
       toggleHideAmounts: () => dispatch({ type: "TOGGLE_HIDE_AMOUNTS" }),
       setReminderDays: (days) => dispatch({ type: "SET_REMINDER_DAYS", days }),
       deleteAll: () => dispatch({ type: "DELETE_ALL" }),
+      reset: () => dispatch({ type: "RESET" }),
     }),
     [state],
   );

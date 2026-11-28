@@ -28,7 +28,8 @@
     "seeAll": "See all",
     "notNow": "Not now",
     "review": "Review",
-    "choose": "Choose"
+    "choose": "Choose",
+    "unavailableTitle": "Not available yet"
   },
   "time": {
     "today": "today",
@@ -138,7 +139,14 @@
     "emptyTitle": "No subscriptions found from your connected sources",
     "emptyBody": "Add a receipt and Fortis will start tracking your renewals.",
     "otherCurrencies_one": "+ {{count}} subscription in another currency, not added",
-    "otherCurrencies_other": "+ {{count}} subscriptions in other currencies, not added"
+    "otherCurrencies_other": "+ {{count}} subscriptions in other currencies, not added",
+    "hi": "Hi, {{name}}",
+    "newTitle": "No subscriptions yet",
+    "newBody": "Add one receipt and Fortis will find the plan, price and renewal date for you.",
+    "firstReceipt": "Add your first receipt",
+    "connectGmail": "Connect Gmail",
+    "tip": "Tip: forward any receipt to your Fortis address.",
+    "foriA11y": "Fori waiting for your first receipt"
   },
   "subs": {
     "title": "Subscriptions",
@@ -211,7 +219,8 @@
     "uploadNote": "Fortis reads uploaded files once the receipt service is connected. For now, paste the receipt text to add it.",
     "pasteInstead": "Paste text instead",
     "forwardTitle": "Your Fortis address",
-    "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm."
+    "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm.",
+    "forwardUnavailable": "Your forwarding address comes from the Fortis server, which isn’t connected yet."
   },
   "insights": {
     "title": "Insights",
@@ -265,8 +274,7 @@
   "plan": {
     "body": "Pick the plan on your receipt so Fortis can give honest advice.",
     "none": "Fortis doesn’t know other plans for this subscription yet. Confirm you’re on {{plan}}.",
-    "confirm": "Confirm plan",
-    "demoPrices": "Example prices for this demo, not checked with {{name}}."
+    "confirm": "Confirm plan"
   },
   "profile": {
     "title": "Profile",
@@ -289,13 +297,170 @@
     "support": "Support",
     "version": "Version {{version}}"
   },
-  "cards": {
-    "freeze": "Freeze card",
-    "unfreeze": "Unfreeze card"
+  "auth": {
+    "createTitle": "Create your account",
+    "createBody": "Save your subscriptions and get renewal reminders.",
+    "loginTitle": "Welcome back",
+    "loginBody": "Log in to see your subscriptions and renewals.",
+    "tabSignUp": "Sign up",
+    "tabLogIn": "Log in",
+    "name": "Full name",
+    "namePlaceholder": "Your name",
+    "contact": "Email or phone",
+    "contactPlaceholder": "name@example.com",
+    "password": "Password",
+    "passwordPlaceholder": "At least 8 characters",
+    "passwordLoginPlaceholder": "Your password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "terms": "I agree to the Terms and Privacy Policy.",
+    "create": "Create account",
+    "logIn": "Log in",
+    "or": "or",
+    "google": "Continue with Google",
+    "googleSoonTitle": "Google sign-in is coming soon",
+    "googleSoonBody": "For now, use your email or phone number.",
+    "errName": "Enter your name.",
+    "errContact": "Enter a valid email or phone number.",
+    "errPassword": "Use at least 8 characters.",
+    "errPasswordLogin": "Enter your password.",
+    "errTerms": "Accept the Terms and Privacy Policy to continue.",
+    "bubble": "Don’t worry, I won’t look at your password!",
+    "foriPeek": "Fori covering its eyes while you type your password",
+    "foriWave": "Fori waving",
+    "unavailableBody": "Accounts need the Fortis server, which isn’t connected yet."
   },
-  "pay": {
-    "transfer": "Transfer",
-    "bills": "Pay bills",
-    "topUp": "Mobile top-up"
+  "verify": {
+    "titleEmail": "Check your email",
+    "titlePhone": "Check your messages",
+    "body": "We sent a 6-digit code to {{contact}}. Enter it below.",
+    "resendIn": "Resend code in",
+    "resend": "Resend code",
+    "resent": "New code sent",
+    "differentEmail": "Use a different email",
+    "differentPhone": "Use a different number",
+    "verify": "Verify",
+    "wrong": "That code isn’t right. Check it and try again.",
+    "codeA11y": "6-digit code, {{count}} of 6 entered",
+    "foriMail": "Fori holding an envelope",
+    "foriCheer": "Fori cheering"
+  },
+  "gmail": {
+    "title": "Connect Gmail",
+    "heading": "Fortis only reads billing emails",
+    "body": "Read-only access. You can disconnect anytime in Profile.",
+    "readTitle": "What we read",
+    "read1": "Receipts and invoices",
+    "read2": "Renewal and price-change notices",
+    "read3": "Free trial ending emails",
+    "neverTitle": "What we never do",
+    "never1": "Read your personal emails",
+    "never2": "Send emails for you",
+    "never3": "See your password",
+    "continue": "Continue to Google",
+    "forwarding": "Use email forwarding instead",
+    "foriA11y": "Fori searching with a magnifying glass",
+    "unavailableBody": "Connecting Gmail needs the Fortis server and Google’s approval. Neither is in place yet."
+  },
+  "usage": {
+    "title": "App Usage",
+    "cardLabel": "Android · Usage access",
+    "permit": "Permit usage access",
+    "heading": "Allow usage access",
+    "body": "So Fortis can tell how often you open the apps you pay for.",
+    "step1": "Tap “Open settings”",
+    "step2": "Find Fortis in the list",
+    "step3": "Turn on “Permit usage access”",
+    "note": "We only count how often you open apps you choose. Never what you do inside them.",
+    "open": "Open settings",
+    "notNow": "Not now",
+    "androidOnlyTitle": "Android only",
+    "androidOnlyBody": "iPhone doesn’t let apps see how often other apps are opened. On iPhone, Fortis works from your receipts.",
+    "illustrationA11y": "Example of the Android setting: Fortis, Permit usage access, turned on",
+    "foriA11y": "Fori pointing at the steps"
+  },
+  "fori": {
+    "name": "Fori",
+    "a11y": {
+      "wave": "Fori, the Fortis mascot, waving hello",
+      "peek": "Fori covering its eyes",
+      "mail": "Fori happily holding an envelope",
+      "search": "Fori looking through a magnifying glass",
+      "point": "Fori pointing down",
+      "read": "Fori reading a receipt with glasses on",
+      "cheer": "Fori jumping and cheering",
+      "wait": "Fori waiting patiently"
+    },
+    "pose": {
+      "wave": "Wave",
+      "peek": "Peek",
+      "mail": "Mail",
+      "search": "Search",
+      "point": "Point",
+      "read": "Read",
+      "cheer": "Cheer",
+      "wait": "Wait"
+    },
+    "dev": {
+      "title": "Fori test",
+      "render3d": "3D",
+      "renderFlat": "SVG",
+      "size": "Size",
+      "note": "3D needs GL. With Reduce Motion on, Fori is always the still SVG."
+    }
+  },
+  "language": {
+    "title": "Marhba! Welcome to Fortis",
+    "body": "Choose your language. You can change it later in Settings.",
+    "names": {
+      "en": "English",
+      "fr": "French",
+      "ar": "Arabic"
+    },
+    "foriA11y": "Fori, the Fortis mascot, waving hello"
+  },
+  "setup": {
+    "step": "Step {{n}} of {{total}}"
+  },
+  "interests": {
+    "title": "What do you pay for?",
+    "body": "Pick all that apply.",
+    "bubble": "Pick what you pay for. I’ll look for these first!",
+    "foriA11y": "Fori holding a magnifying glass",
+    "groupA11y": "Kinds of services you pay for",
+    "continue_one": "Continue · {{count}} selected",
+    "continue_other": "Continue · {{count}} selected",
+    "skip": "Skip for now",
+    "names": {
+      "streaming": "Streaming",
+      "music": "Music",
+      "design": "Design",
+      "gaming": "Gaming",
+      "cloud": "Cloud storage",
+      "fitness": "Gym & fitness",
+      "telecom": "Phone & internet",
+      "learning": "Learning",
+      "news": "News",
+      "software": "Software"
+    }
+  },
+  "done": {
+    "title": "You’re all set!",
+    "body": "Fortis is watching for receipts now. We’ll tell you as soon as we find something.",
+    "bodyNoEmail": "Add a receipt whenever you’re ready. Fortis will find the plan, price and renewal date.",
+    "foriA11y": "Fori jumping for joy",
+    "listA11y": "What’s set up",
+    "account": "Account created",
+    "gmail": "Gmail connected",
+    "forwarding": "Receipt forwarding on",
+    "noEmail": "No email source yet",
+    "interests_one": "{{count}} category picked",
+    "interests_other": "{{count}} categories picked",
+    "noInterests": "No categories picked",
+    "pick": "Pick",
+    "usageOn": "Phone usage on",
+    "usage": "Phone usage",
+    "turnOn": "Turn on",
+    "goHome": "Go to Home"
   }
 }

@@ -1,4 +1,6 @@
-# Local data layer — ARCHITECTURE.md §10. Start with: pnpm infra:up
+# Local services for development (ARCHITECTURE.md §15). Start with: pnpm infra:up
+# Needs the repository-root .env (copy .env.example). The backend (backend/core) and the
+# AI service (ai/service) are added here when they need to run in Docker.
 name: fortis
 
 services:
@@ -13,35 +15,18 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ../../database/migrations:/docker-entrypoint-initdb.d:ro
 
-  redis:
-    image: redis:7-alpine
-    ports: ["6379:6379"]
-
-  kafka:
-    # Kafka-compatible broker for local dev
-    image: redpandadata/redpanda:latest
-    command: ["redpanda", "start", "--mode", "dev-container", "--kafka-addr", "0.0.0.0:9092", "--advertise-kafka-addr", "localhost:9092"]
-    ports: ["9092:9092"]
-
-  minio:
-    # S3-compatible object storage (KYC docs, statements, receipts)
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  searxng:
+    # Private web search for the Research Agent (ADR 0005). No API key; local only.
+    # Pinned by digest (version 2026.11.26-b5605b8f2). Upgrade deliberately: pull, test, update both.
+    image: searxng/searxng@sha256:462d8dbeadd7c7c304be08d47084f5caba70f47a9145a01fd25990a7944e61b7
     environment:
-      MINIO_ROOT_USER: fortis
-      MINIO_ROOT_PASSWORD: fortis-secret
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [miniodata:/data]
-
-  prometheus:
-    image: prom/prometheus:latest
-    volumes: [../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
-    ports: ["9090:9090"]
-
-  grafana:
-    image: grafana/grafana:latest
-    ports: ["3030:3000"]
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?Set SEARXNG_SECRET in the repository-root .env}
+      SEARXNG_BASE_URL: http://localhost:8888/
+    # Bound to 127.0.0.1: SearXNG has no authentication, so it must not be reachable from the network.
+    ports: ["127.0.0.1:8888:8080"]
+    volumes:
+      - ../searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
 
 volumes:
   pgdata:
-  miniodata:

@@ -10,7 +10,18 @@ coverage/
 !.env.example
 .DS_Store
 .gstack/
-infra/terraform/**/.terraform/
-infra/terraform/**/*.tfstate*
 *.tsbuildinfo
 next-env.d.ts
+
+# Python (ai/service, ai/training)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/

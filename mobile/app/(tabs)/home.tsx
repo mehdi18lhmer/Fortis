@@ -1,18 +1,22 @@
 // Home (design screen 5): deep sky with drifting clouds, monthly spend, the
 // subscription worth reviewing, and the next renewals.
+import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, ScrollView, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Fori } from "../../src/components/fori/Fori";
 import { Icon, type IconName } from "../../src/components/Icon";
 import { useReducedMotion } from "../../src/components/Motion";
 import { useTabBarSpace } from "../../src/components/TabBar";
-import { Tap } from "../../src/components/Tap";
+import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
-import { Card, Divider, EmptyState, IconButton, LetterTile, LinkButton, SectionHeader, TopScrim } from "../../src/components/ui";
+import { Card, Divider, EmptyState, IconButton, LetterTile, LinkButton, PrimaryButton, SecondaryButton, SectionHeader, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
+import { useDisplayUser } from "../../src/features/account/store";
+import { firstName } from "../../src/features/account/validate";
 import { renewalDateLabel, renewsPhrase, tileFor } from "../../src/features/subscriptions/present";
 import { activeDays, byNextRenewal, HOME_CURRENCY, otherCurrencyCount, topReview, totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
@@ -26,7 +30,7 @@ const CLOUD_W = 780;
 /** One horizontally tiling cloud layer that drifts left forever. */
 function CloudLayer({ source, seconds }: { source: ImageSourcePropType; seconds: number }) {
   const reduced = useReducedMotion();
-  const x = useRef(new Animated.Value(0)).current;
+  const x = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
     if (reduced) return;
     const loop = Animated.loop(Animated.timing(x, { toValue: -CLOUD_W, duration: seconds * 1000, easing: Easing.linear, useNativeDriver: true }));
@@ -50,6 +54,88 @@ function ActionPill({ icon, label, onPress, round }: { icon: IconName; label: st
   );
 }
 
+/** A small white tile with a blue icon, floating on the empty-state illustration. */
+function FloatTile({ icon, size, style }: { icon: IconName; size: number; style: object }) {
+  return (
+    <View style={[styles.floatTile, { width: size, height: size, borderRadius: Math.round(size * 0.29) }, style]}>
+      <Icon name={icon} size={Math.round(size * 0.4)} color={colors.primary} />
+    </View>
+  );
+}
+
+/** Home for a new account with no subscriptions yet (design screen 16). */
+function EmptyHome() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
+  const { state, setSource } = useSubscriptions();
+  const user = useDisplayUser();
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const unread = state.alerts.some((a) => !a.read);
+
+  const copy = async () => {
+    if (!user.forwardingAddress) {
+      Alert.alert(t("common.unavailableTitle"), t("receipt.forwardUnavailable"));
+      return;
+    }
+    try {
+      await Clipboard.setStringAsync(user.forwardingAddress);
+    } catch {
+      // Clipboard unavailable — the address is also in Connect sources.
+    }
+    haptic("success");
+    setSource("forwarding", true);
+    setCopied(true);
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <View style={styles.screen}>
+      <SkyBackground />
+      <ScrollView contentContainerStyle={[styles.emptyContent, { paddingTop: insets.top + 12, paddingBottom: tabSpace }]} showsVerticalScrollIndicator={false}>
+        <View style={styles.emptyHeader}>
+          <Tap onPress={() => router.navigate("/(tabs)/profile")} pressScale={0.92} accessibilityLabel={t("tabs.profile")}>
+            <LinearGradient colors={gradients.avatar} style={styles.avatar}>
+              <Icon name="user" size={20} color={colors.white} />
+            </LinearGradient>
+          </Tap>
+          <T size={18} weight="semibold" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">
+            {t("home.hi", { name: firstName(user.name) })}
+          </T>
+          <IconButton icon="bell" label={t("alerts.title")} badge={unread ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
+        </View>
+
+        <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={styles.artFrame} />
+          <FloatTile icon="file" size={55} style={{ left: 20, top: 0 }} />
+          <Fori pose="wait" size={84} accessibilityLabel={t("home.foriA11y")} style={styles.artFori} />
+          <FloatTile icon="calendar" size={51} style={{ left: 177, top: 95 }} />
+        </View>
+
+        <T size={26} weight="bold" tracking={-0.02} align="center" style={{ marginTop: 40 }}>{t("home.newTitle")}</T>
+        <T size={14} lh={1.5} color={colors.ink3} align="center" style={styles.emptyBody}>{t("home.newBody")}</T>
+
+        <View style={styles.emptyActions}>
+          <PrimaryButton label={t("home.firstReceipt")} onPress={() => router.push("/add-receipt")} />
+          <SecondaryButton label={t("home.connectGmail")} onPress={() => router.push("/connect-gmail")} />
+        </View>
+
+        <View style={styles.tip}>
+          <View style={styles.tipIcon}>
+            <Icon name="arrowRight" size={16} color={colors.primary} />
+          </View>
+          <T size={13} lh={1.4} color={colors.ink3} style={{ flex: 1 }}>{t("home.tip")}</T>
+          <SmallButton compact label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : "copy"} onPress={copy} />
+        </View>
+      </ScrollView>
+      <TopScrim />
+    </View>
+  );
+}
+
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -57,12 +143,16 @@ export default function Home() {
   const { state, toggleHideAmounts } = useSubscriptions();
   const { subscriptions, alerts, hideAmounts, monitoringPaused } = state;
 
+  const empty = subscriptions.length === 0;
+  // Light status bar on the deep sky; the empty state sits on the light sky.
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle("light");
+      setStatusBarStyle(empty ? "dark" : "light");
       return () => setStatusBarStyle("dark");
-    }, []),
+    }, [empty]),
   );
+
+  if (empty) return <EmptyHome />;
 
   const total = totalMonthly(subscriptions);
   const otherCurrencies = otherCurrencyCount(subscriptions);
@@ -234,6 +324,40 @@ const textShadow = { textShadowColor: "rgba(12, 45, 100, 0.45)", textShadowOffse
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
+  // Empty state (design screen 16)
+  emptyContent: { paddingHorizontal: PAGE_X },
+  emptyHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  avatar: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: colors.white, alignItems: "center", justifyContent: "center" },
+  art: { width: 248, height: 146, alignSelf: "center", marginTop: 44 },
+  artFrame: {
+    position: "absolute",
+    left: 0,
+    top: 21,
+    width: 248,
+    height: 120,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: colors.primaryPale,
+    backgroundColor: "rgba(255, 255, 255, 0.45)",
+  },
+  floatTile: { position: "absolute", backgroundColor: colors.white, alignItems: "center", justifyContent: "center", boxShadow: shadow.float },
+  artFori: { position: "absolute", left: 82, top: 38 },
+  emptyBody: { marginTop: 8, paddingHorizontal: 12 },
+  emptyActions: { gap: 11, marginTop: 22, paddingHorizontal: 24 },
+  tip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 22,
+    padding: 12,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    boxShadow: shadow.card,
+  },
+  tipIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   sky: { position: "absolute", left: 0, right: 0, top: 0, height: SKY_H, overflow: "visible" },
   overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: "#1854A8" },
   cloud: { position: "absolute", left: 0, top: 0, height: SKY_H, width: CLOUD_W * 2, flexDirection: "row" },

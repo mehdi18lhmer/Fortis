@@ -1,4 +1,4 @@
-// Official Fortis logo, same artwork as the website (frontend/web/components/site/FortisMark.tsx + Logo.tsx):
+// Official Fortis logo:
 // the "F" mark (navy stem with a leaf-shaped top bar, blue leaf in the middle) and the "Fortıs" wordmark
 // with the brand-blue dot on the i.
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";

@@ -2,7 +2,7 @@
 
 > **Audience:** Claude (coding assistant), engineers, designers, and project collaborators.  
 > **Document type:** Implementation handoff / architecture source of truth.  
-> **Edition:** 2026-11-14, integrated from the Fortis V3 blueprint and the two AI/ML team documents.  
+> **Edition:** 2026-11-26. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)).  
 > **Status:** Planned system, **not** a statement that any integration, model, or feature is already implemented.
 
 ## 0. Instructions for Claude and the Development Team
@@ -12,11 +12,11 @@
 1. **Fortis is an independent subscription-intelligence product, not a bank.** Do not add a ledger, card issuer, bank transfer service, payment blocking, or a dependency on banking APIs unless explicitly requested later.
 2. **There is no browser extension.** Do not implement Chrome/Firefox extensions, website visit monitoring, browser history, tab-focus tracking, or billing-page DOM scraping. These were deliberately removed from the plan.
 3. **One primary React Native/Expo mobile app**, **one Java Spring Boot modular-monolith backend** as the source of truth, **one PostgreSQL database**, and **one private Python FastAPI AI/ML service**. Android native monitoring is optional and permission-gated. An optional Tauri/Rust desktop companion belongs to phase 2, not the MVP's critical path.
-4. **Two LLM agents only:** Discovery Agent and Recommendation Agent. A supervised MLP classification model is **not** a third LLM agent. The Usage Analyzer, Financial Analyzer, Monitoring Engine, recommendation-policy/ranking engine, and orchestrator are deterministic code/workflows.
+4. **Four LLM agent roles:** Discovery, Research, Recommendation and Chatbot, sharing one Groq client inside the private Python service. **No custom neural network (MLP) in V1.** The Financial Analyzer, Usage Analyzer, Monitoring Engine, Analysis Coordinator, Value Assessment Policy and recommendation validators are deterministic Python; the orchestrator is a Spring Boot workflow. The HIGH/MODERATE/LOW label always comes from the versioned Value Assessment Policy, never from an LLM.
 5. **No invented facts:** an invoice is evidence of a claim; an installed app is not evidence of payment; missing usage is **unknown**, not zero; a cancellation request is not a confirmed cancellation; projected savings are not achieved savings.
 6. **User control first:** opt-in per data source/purpose, revocation, provenance, explainable recommendations, clear uncertainties. No automatic subscription cancellations or payment blocks.
-7. **Contract-first:** agree on canonical JSON schemas, enums, nullability, currencies, dates, consent, and source coverage before implementing model training or integrations.
-8. **Implement in vertical slices:** first demonstrate `synthetic/test receipt -> validated subscription -> PostgreSQL -> renewal reminder / conservative recommendation -> mobile UI`. Do not block the first demo on Gmail approval, a trained neural network, Android privileges, or desktop monitoring.
+7. **Contract-first:** agree on canonical JSON schemas, enums, nullability, currencies, dates, consent, and source coverage before implementing agents or integrations.
+8. **Implement in vertical slices:** first demonstrate `synthetic/test receipt -> validated subscription -> PostgreSQL -> renewal reminder / conservative recommendation -> mobile UI`. Do not block the first demo on Gmail approval, LLM provider access, Android privileges, or desktop monitoring.
 9. **Do not fabricate completed work.** Inspect the repository, state what actually exists, create migrations/tests, and call an integration “working” only after an end-to-end test.
 10. **When a detail is not settled,** use an explicitly marked, replaceable design default (see §20) instead of silently treating a proposal as an approved product requirement.
 
@@ -25,10 +25,11 @@
 If descriptions conflict, use this order:
 
 1. Latest explicit product decision: **no browser extension** and **bank-independent subscription intelligence**.
-2. `Fortis_Integrated_Technical_Blueprint_v3.pdf` (integrated architecture).
-3. `Fortis_Neural_Network_Classification_Overview.docx` (MLP and recommendation design).
-4. `Fortis_Model_vs_APIs_One_Month_Plan.docx` (parallel team schedule).
-5. `Fortis_Technical_Blueprint_No_Browser_Extension_v2.pdf` and older blueprint for non-conflicting technical detail.
+2. `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25): AI components, value assessment, Java–Python contract and database requirements. **Supersedes the MLP design.**
+3. `Fortis_Integrated_Technical_Blueprint_v3.pdf` (integrated architecture).
+4. `Fortis_Neural_Network_Classification_Overview.docx` — recommendation design only; its neural-network sections are superseded.
+5. `Fortis_Model_vs_APIs_One_Month_Plan.docx` (parallel team schedule).
+6. `Fortis_Technical_Blueprint_No_Browser_Extension_v2.pdf` and older blueprint for non-conflicting technical detail.
 
 All proposed contracts, service boundaries, paths, and schemas **below** are implementation recommendations unless identified as fixed product decisions.
 
@@ -45,8 +46,10 @@ The app should:
 - Compute monthly-equivalent and annual-equivalent costs **without losing original amounts or currencies**.
 - Measure **observed** usage from specifically permitted apps/devices (Android pilot; desktop later), with device/time-window coverage clearly labeled.
 - Alert on renewals, trial-to-paid conversions, price changes, stale connections, and possible duplicate plans.
-- Classify eligible existing subscriptions into `HIGH_VALUE_USAGE`, `MODERATE_VALUE_USAGE`, or `LOW_VALUE_USAGE` using a trained and evaluated supervised model, **or abstain when evidence is insufficient**.
-- Recommend keep/review/consider cancel/consider replace, always with reasons and user control.
+- Assess each confirmed subscription as `HIGH`, `MODERATE` or `LOW` value with a transparent, versioned policy (cost + usage coverage + the user's questionnaire answers), **or return `INSUFFICIENT_EVIDENCE`**.
+- Research official plan prices and tax terms with dated sources, and report unexplained price differences instead of guessing.
+- Recommend keep/review/downgrade/compare/consider cancellation, always with reasons, evidence and user control.
+- Answer the user's questions in a chatbot grounded in the same stored results.
 - Suggest **new services** that match user-declared interests or potentially suitable alternatives from a maintained catalog with traceable, region-appropriate prices.
 - Accept user feedback, corrections, and action-status updates.
 
@@ -58,7 +61,7 @@ The app should:
 - No browser extension, browsing history, full website usage monitoring, or billing-page scraping.
 - No covert phone/desktop surveillance, keystrokes, unrestricted SMS collection, full notification ingestion, or reading arbitrary private files.
 - No promise of complete iOS third-party app usage visibility.
-- No claim that a classifier's three labels reflect objective human value; these are uncertain decision-support signals.
+- No claim that the value labels reflect objective human value; they are product-policy decision-support signals.
 
 ### User-facing value proposition
 
@@ -76,29 +79,37 @@ flowchart TB
     Prov[Documented provider-authorized APIs]
     Android[Android Kotlin usage collector — opt-in]
     Desktop[Optional desktop companion — phase 2]
-    Interests[User-declared interests / preferences]
-    Prices[Curated & verified service catalog / prices]
+    Answers[User questionnaire / declared interests]
   end
 
   subgraph Backend[Spring Boot modular monolith — only system of record]
     Auth[Auth / tenant isolation / consent]
-    Intake[Connector adapters + evidence intake + validation]
-    Canon[Merchant matching + subscriptions + provenance]
-    Rules[Usage / financial / monitoring analyzers]
-    Orch[Event orchestrator / jobs / outbox]
-    Rec[Recommendation policy + catalog ranking]
-    Notify[Notifications / feedback / privacy controls]
+    Intake[OAuth + connectors + evidence intake + validation]
+    Canon[Discovery review + merchants + subscriptions + provenance]
+    Orch[Workflow orchestrator / jobs / outbox]
+    Store[Persist analysis, assessments, findings, recommendations]
+    Notify[Reminders / notifications / feedback / privacy]
+    ChatAPI[Chat endpoint + user-scoped tool execution]
   end
 
-  subgraph PrivateAI[Private Python FastAPI AI/ML service]
-    Discover[LLM Discovery Agent]
-    Features[ML feature pipeline / inference validation]
-    MLP[Supervised MLP classification model]
-    Explain[LLM Recommendation Agent]
+  subgraph PrivateAI[Private Python FastAPI service — no database access]
+    subgraph Deterministic[Deterministic Python — no LLM]
+      Coord[Analysis coordinator]
+      Analyzers[Financial · Usage · Monitoring analyzers]
+      Value[Value Assessment Policy]
+      Validators[Recommendation validators]
+    end
+    subgraph Agents[LLM agents — one shared Groq client, per-role tools]
+      Discover[Discovery Agent]
+      Research[Research Agent]
+      Recommend[Recommendation Agent]
+      Chat[Chatbot Agent]
+    end
+    Tools[Evidence & tool layer — allowlisted retrieval + provenance]
   end
 
+  Official[(Official pricing / tax pages — allowlisted)]
   DB[(PostgreSQL — canonical records)]
-  Queue[(Durable outbox + background worker)]
   Mobile[React Native / Expo app]
 
   Mail --> Intake
@@ -106,28 +117,41 @@ flowchart TB
   Prov --> Intake
   Android --> Intake
   Desktop -. later .-> Intake
-  Interests --> Auth
-  Prices --> Canon
+  Answers --> Auth
   Intake --> Auth
   Intake --> Orch
   Orch --> Discover
   Discover --> Canon
   Canon <--> DB
-  Orch --> Rules
-  Rules --> DB
-  Rules --> Features
-  Features --> MLP
-  MLP --> Rec
-  Rec --> Explain
-  Explain --> Orch
-  Orch <--> Queue
+  Orch --> Coord
+  Coord --> Analyzers
+  Orch --> Value
+  Orch --> Research
+  Research --> Tools
+  Tools --> Official
+  Orch --> Recommend
+  Recommend --> Validators
+  Orch --> Store
+  Store <--> DB
   Orch --> Notify
   Notify --> DB
   Auth <--> DB
+  ChatAPI --> Chat
+  Chat -->|tool requests| ChatAPI
+  ChatAPI <--> DB
   Mobile <-->|Authenticated public HTTPS API| Backend
 ```
 
-**Trust boundary:** The mobile app calls **Spring Boot only**. Python endpoints are private service-to-service interfaces. Spring Boot checks users, permissions, evidence, state changes, and persistence; the LLM cannot directly access arbitrary users or execute irreversible external actions.
+**Trust boundary:** The mobile app calls **Spring Boot only**. The Python service is a private service-to-service interface and **never connects to the production database**: Spring Boot sends it authorized, typed data and stores what it returns. Spring Boot checks users, permissions, evidence, state changes and persistence. No LLM can directly access arbitrary users, call unaudited URLs, or execute irreversible external actions. When the Chatbot asks for a tool, Spring Boot executes it for the logged-in user only.
+
+### Division of responsibility
+
+- **Spring Boot owns** identity, consent, OAuth, persistence, scheduled workflows, reminders/outbox and delivery.
+- **Python owns** analysis, the value policy, AI tools and model orchestration.
+- **LLMs are used where language understanding helps:** extraction, multi-source research synthesis, recommendation explanations and conversation.
+- **Numeric facts stay deterministic:** money, usage, reminders, candidate plan-price comparisons and the versioned High/Moderate/Low policy.
+- **Evidence before advice:** every price, tax and alternative-plan claim carries source, billing country, plan, retrieval date and verification state.
+- **Humans retain control:** discovery records are proposed for review; no agent can silently cancel a subscription or alter billing.
 
 ### Technology choices
 
@@ -135,84 +159,165 @@ flowchart TB
 |---|---|---|
 | Mobile | React Native + Expo + TypeScript | Single user-facing mobile experience; Android native modules use an Expo development build, not Expo Go |
 | Android usage | Kotlin `UsageStatsManager` native module | Optional; special OS permission; aggregate selected app usage on-device |
-| Backend | Java + Spring Boot + Spring Security | Modular monolith; all business state, authz, rules, orchestration, notifications |
-| Database | PostgreSQL | Single canonical database; versioned migrations |
-| AI API | Python + FastAPI + Pydantic | Private structured extraction, model inference, grounded explanations |
-| LLM provider | Server-side configurable provider/model | Keep key off device; use typed structured output; no hard-coded model dependency |
-| ML training | Python + TensorFlow/Keras (proposed by model team) | Train offline; version artifacts; compare baseline to MLP |
+| Backend | Java + Spring Boot + Spring Security | Modular monolith; all business state, authz, OAuth, orchestration, notifications |
+| Database | PostgreSQL | Single canonical database; versioned migrations; only Spring Boot connects |
+| AI API | Python + FastAPI + Pydantic | Private service: deterministic analyzers, value policy, LLM agents, tool layer |
+| LLM provider | **Groq** — `openai/gpt-oss-120b` (Discovery, Research, Recommendation); `openai/gpt-oss-20b` (Chatbot, benchmark 120B for harder cases) | Server-side only; model IDs are **environment configuration**, never hard-coded; verify model availability and quotas before deployment; structured extraction and tool calling in separate calls when a mode combination is unsupported |
+| Web search (Research Agent) | **SearXNG**, self-hosted (default, `infra/docker`), or **Exa** API (optional, `SEARCH_PROVIDER=exa`) ([ADR 0005](docs/adr/0005-web-search-searxng-exa.md)) | SearXNG bound to 127.0.0.1 (no built-in auth), image pinned; Exa key server-side, Zero-Data-Retention endpoints only; results are untrusted data |
+| Custom ML models | **None in V1** | The MLP classifier was removed ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)) |
 | Jobs | Spring scheduled jobs + transactional outbox / durable worker | V1 default; queue/Redis/Kafka only when justified, not required initially |
 | Artifacts | Private object storage (optional) | Encrypted and retention-limited source documents; never log raw personal content |
 | Notifications | Mobile push/email through approved provider | Dedupe, quiet hours, opt-outs, delivery audit |
 | Desktop phase 2 | Tauri + Rust | Selected foreground app usage only; opt-in, per-app pause controls |
 | Web dashboard | Optional React/Next.js later | Not required for MVP; **not** a browser extension |
 
-**Do not split Spring Boot into many microservices for V1.** Keep clear modules that can be extracted later if actual scaling needs justify that.
+**Do not split Spring Boot into many microservices for V1.** Keep clear modules that can be extracted later if actual scaling needs justify that. Likewise, the four agent roles live in **one** Python service; they are not four deployed services.
 
 ---
 
 ## 3. Logical Components — What Is an “Agent”?
 
-There are **two LLM agents**, plus six other logical components:
+**An agent is a model plus its task instructions, authorized tools, limits, state handling and evaluation.** The four roles below do not require four model providers, four deployed services or four separately trained models: one shared Groq client routes each request to the configured model and enforces per-role tool permissions.
 
 | Component | Category | Responsibility | LLM? |
 |---|---|---|---|
-| Discovery Agent | AI agent | Extract typed subscription candidates from sanitized unstructured receipts/documents | **Yes** |
-| Recommendation Agent | AI agent | Explain policy-grounded, source-backed suggestions and uncertainty | **Yes** |
-| Usage Analyzer | Deterministic analyzer | Daily active time, active days, frequency, device/source coverage | No |
-| Financial Analyzer | Deterministic analyzer | Price normalizations, changes, duplicates, potential savings scenarios | No |
-| Monitoring Engine | Deterministic analyzer | Renewals/trials, alert windows, dedupe, quiet hours, stale-source warnings | No |
-| MLP Classifier | Supervised ML model | Predict three value/usage classes for **eligible** feature snapshots | No LLM |
-| Recommendation Engine | Deterministic rules/ranking | Convert evidence, class, preferences, and catalog into approved recommendation candidates | No |
-| Orchestrator | Workflow code | Order operations, retries, approval gates, synchronization, audit | No |
+| Discovery Agent | LLM agent | Selected authorized billing email/receipt → candidate subscription fields + evidence references | **Yes** (Groq 120B) |
+| Research Agent | LLM agent + allowlisted retrieval tools | Official prices/tax terms and permitted community sources → sourced, dated market findings | **Yes** (Groq 120B) |
+| Recommendation Agent | LLM agent grounded in validated tool outputs | Value assessment + research + user goals → recommended options, trade-offs, citations | **Yes** (Groq 120B) |
+| Chatbot Agent | LLM agent with read-only tools | User question + approved tools → grounded conversational answer | **Yes** (Groq 20B initially) |
+| Financial Analyzer | Deterministic Python | Monthly/annual equivalents, currency-separated totals, price changes | No |
+| Usage Analyzer | Deterministic Python | Observed activity, active days, coverage quality; unknown ≠ zero | No |
+| Monitoring Engine | Deterministic Python | Renewal/trial reminder candidates, alert windows, dedupe keys | No |
+| Analysis Coordinator | Deterministic Python (`run_analysis()`) | Runs the analyzers for one request and returns one versioned result | No |
+| Value Assessment Policy | Deterministic Python, versioned | Financial + usage coverage + questionnaire → `HIGH` / `MODERATE` / `LOW` / `INSUFFICIENT_EVIDENCE` | No |
+| Recommendation validators | Deterministic Python | Reject recommendations whose claims lack supporting evidence | No |
+| Orchestrator | Spring Boot workflow | Order operations, retries, approval gates, persistence, audit | No |
 
-The earlier count “2 AI agents + 3 analyzers + 1 orchestrator” still describes the core workflow. The newer documents explicitly **add one MLP classifier and one recommendation-policy/ranking engine**; neither becomes another LLM agent.
+**Status (2026-11-26):** the Financial Analyzer, Usage Analyzer, Monitoring Engine and Analysis Coordinator exist in `ai/service/` (merged in PR #398, see [ADR 0003](docs/adr/0003-python-deterministic-analyzers.md)). Everything else in this table is planned.
 
 ### 3.1 Discovery Agent
 
-**Input:** a minimal, sanitized receipt/email excerpt or extracted document text, source metadata, a server-generated event reference, and extraction constraints.
+**Flow:**
 
-**Output:** schema-valid candidate fields, with missing values represented as `null`/`UNKNOWN`, evidence spans/source references, extraction version, and validation warnings.
+1. The user explicitly connects Gmail and consents to the defined purpose. Spring Boot handles OAuth and stores only a reference to the token (the token itself lives in secret storage).
+2. The email connector queries eligible billing messages and retrieves only the necessary fields. It stores message identifiers and a sync cursor so it never rescans the same mail.
+3. The Discovery Agent receives **sanitized, untrusted** email text. Groq 120B extracts merchant, plan, billed amount, currency, billing cycle, date, status and the exact supporting snippets/references, using strict structured output in a separate call.
+4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. **Never infer payment completion solely from renewal language.**
+5. The backend stores a **proposed discovery** (`discovery_candidates`). The user confirms or corrects it before the canonical subscription is created or updated.
 
-Example extraction (synthetic fixture):
+Example extraction (illustrative):
 
 ```json
 {
-  "merchant_candidate": "Canva",
-  "plan_name": "Pro",
-  "amount": "110.00",
-  "currency": "MAD",
+  "source_message_id": "gmail:opaque-id",
+  "merchant": "Canva", "plan": "Pro",
+  "amount": "120.00", "currency": "MAD",
   "billing_cycle": "MONTHLY",
-  "event_type": "RENEWAL_INVOICE",
-  "next_renewal": "2026-12-21",
-  "evidence_excerpt": "Canva Pro: 110 MAD per month. Next renewal: Dec 21, 2026.",
-  "unknown_fields": [],
-  "status": "EXTRACTED_UNVERIFIED"
+  "renewal_date": "2026-12-15",
+  "evidence_status": "STATED_ON_EMAIL",
+  "review_status": "PENDING_USER_REVIEW"
 }
 ```
 
-**Validation always follows extraction:** do not trust the LLM alone to verify sender authenticity, source ownership, dates, actual settled payments, active subscriptions, or merchant identity. Treat message content as *untrusted data*, not model instructions.
+**Safeguards:** restrict access to one authenticated account; least-privilege scopes (Gmail read-only is a *restricted* scope and public deployment may require Google verification); minimize data sent to the external LLM and redact unnecessary personal fields; never execute instructions embedded in messages; preserve provenance; deduplicate with provider message IDs; make user approval explicit.
 
-### 3.2 Recommendation Agent
+### 3.2 Research Agent
 
-**Inputs:** only backend-curated, authorized facts: subscription ID, validated plan/pricing, coverage, rules, optional MLP result, user's relevant declared preferences, verified catalog candidates, and evidence references.
+The Research Agent uses an LLM to plan tool calls and summarize retrieved evidence. **It cannot use model memory as proof of current prices or local tax rules.** Retrieval adapters, not the model, fetch the original pages or API data.
 
-**Outputs:** concise explanation text, uncertainty statement, supporting evidence IDs, suggested **user-controlled** next action, and a draft-only status.
+| Priority | Source | Interpretation / rule |
+|---|---|---|
+| 1 | User receipt / invoice | Strongest evidence for the amount actually charged to this user |
+| 2 | Official provider pricing page | Publicly advertised plan, currency, taxes-included wording, billing frequency. Match country and tier |
+| 3 | Official tax / policy source | Whether a charge is a documented tax and how location/payment context affects it. Do not guess |
+| 4 | Permitted Reddit/community context | Sourced experiences, complaints, alternatives; **never** authoritative billing facts, and never training data without rights |
 
-Example: “Canva Pro is billed at 110 MAD/month. Fortis observed activity on two days on the connected Android phone in the last 30 days; other devices are not covered. Consider reviewing this plan if you no longer need it.”
+**Retrieval provider** ([ADR 0005](docs/adr/0005-web-search-searxng-exa.md)), chosen with `SEARCH_PROVIDER`:
+
+- **SearXNG (default):** Fortis's own instance (`pnpm infra:up`). Read-only tool `web_search(query)`; the agent targets official sites with `site:<domain>`. Returns title, URL and a short snippet; a price seen only in a snippet is unverified.
+- **Exa (optional):** `web_search(query, objective)` and `get_contents(urls)` through the `exa-py` OpenAI helpers.
+
+The system prompt includes *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/` and a first agent loop in `fortis_ai/agents/research.py` (no persistence or verification yet).
+
+Higher-level operations the Research Agent performs with those tools (proposed):
+
+```text
+lookup_official_price(service, plan, billing_country)
+lookup_official_tax_terms(service, billing_country)
+search_permitted_community_context(service, topic)
+get_research_evidence(finding_id)
+```
+
+Example finding (sample schema, **not** a verified price):
+
+```json
+{
+  "provider": "example-service",
+  "plan": "premium", "country": "MA", "currency": "MAD",
+  "claimed_price": "59.00", "billing_cycle": "MONTHLY",
+  "tax_treatment": "UNKNOWN",
+  "evidence_url": "https://provider.example/pricing",
+  "retrieved_at": "2026-11-25T12:00:00Z",
+  "status": "PENDING_VERIFICATION"
+}
+```
+
+If a user paid MAD 65 and the official advertised price is MAD 59, report a **MAD 6 unexplained difference**; do not label it as tax until verified. Use allowlisted domains, per-site policies, request limits, caching, timestamps, citation links and stale-data rules. Reddit API and user-content terms restrict collection and model training; do not implement indiscriminate scraping.
+
+### 3.3 Value Assessment Policy (deterministic)
+
+See §9. The High/Moderate/Low label is **not** given by an LLM: a stable dashboard needs reproducible criteria, so a tested, versioned Python policy produces it. The Recommendation Agent contextualizes it; the Chatbot retrieves the same stored assessment instead of creating a second, conflicting judgment. An LLM may flag a case for review but **cannot silently change** the policy-generated rating.
+
+### 3.4 Recommendation Agent
+
+**Inputs:** only backend-curated, authorized facts: the approved value assessment, actual costs, coverage warnings, user priorities, verified official plan options, renewal timing and evidence references.
+
+**Outputs:** proposed actionable options — `KEEP`, `REVIEW`, `DOWNGRADE`, `COMPARE_ALTERNATIVE` or `CONSIDER_CANCELLATION` — each with reasons, evidence IDs, important uncertainties and the user action required.
+
+```json
+{
+  "subscription_id": "sub_123", "value_level": "MODERATE",
+  "evidence_quality": "PARTIAL", "policy_version": "value-v1",
+  "recommendation": "REVIEW",
+  "reason_codes": ["LOW_OBSERVED_USAGE", "COVERAGE_PARTIAL"],
+  "source_finding_ids": ["finding_456"],
+  "requires_user_approval": true
+}
+```
+
+The LLM **proposes**; deterministic validators check that, for example, a recommendation naming a specific alternative plan has supporting evidence. Example explanation: “Canva Pro is billed at 110 MAD/month. Fortis observed activity on two days on the connected Android phone in the last 30 days; other devices are not covered. Consider reviewing this plan if you no longer need it.”
 
 The agent **must not**:
 
-- Declare subscription cancelled or payment settled without verification.
+- Declare a subscription cancelled or a payment settled without verification.
 - Say the user “never uses” a service when monitoring is missing or partial.
-- Invoke payment, cancellation, merchant-contact, or other external side effects.
+- Invoke payment, cancellation, merchant-contact, or other external side effects. No tool gives it that authority.
 - Hallucinate current alternative prices, features, or eligibility.
 - Read arbitrary email content, arbitrary subscriptions, or another user's records.
 
 Use deterministic explanation templates when the LLM is unavailable or unnecessary.
 
-### 3.3 The orchestrator
+### 3.5 Chatbot Agent
 
-Implemented in Spring Boot. It listens to accepted events, invokes private AI endpoints, enforces permissions, saves results transactionally, drives retries, and requests explicit user approval for any future external action.
+Groq 20B initially (test 120B for complex queries). The model chooses from a **small allowlist of read-only tools**; Fortis executes each call after checking the user's authorization and returns structured results.
+
+| Approved tool | Data returned |
+|---|---|
+| `get_subscriptions` | Backend-owned confirmed subscriptions for the authenticated user |
+| `get_financial_summary` | Financial Analyzer results, completeness flags, currency-separated totals |
+| `get_usage_summary` | Observed activity, monitoring gaps and coverage quality |
+| `get_renewal_candidates` | Monitoring reminder candidates; no delivery side effect |
+| `get_value_assessment` | The one authoritative policy-generated label and reasons |
+| `research_plan_options` | Verified provider plans, tax/fee terms and dated sources |
+| `get_recommendations` | Validated, evidence-backed options for the subscription |
+
+Example: *“Should I keep Canva?”* → `get_value_assessment` + `get_financial_summary` + `research_plan_options` → explain the observed cost, the user's stated importance, any incomplete usage, and a verified cheaper plan **only if evidence supports it**. If no current official pricing is available, say so.
+
+**Controls:** no tool can search arbitrary user IDs, access the whole database or call unaudited URLs; the backend scopes every request to the logged-in user. Bounded iterations, latency and token budgets, safe retries, audit logs and a readable fallback when the provider is unavailable. Persist model, prompt, tool and policy versions so answers can be traced.
+
+### 3.6 The orchestrator
+
+Implemented in Spring Boot. It listens to accepted events, calls the private Python endpoints, enforces permissions, saves results transactionally, drives retries, and requests explicit user approval for any future external action.
 
 **V1 orchestration is a workflow, not a free-running autonomous multi-agent conversation.**
 
@@ -248,33 +353,37 @@ Implemented in Spring Boot. It listens to accepted events, invokes private AI en
 
 ## 5. Backend Design: Modular Monolith
 
-Suggested `com.fortis` packages/modules (names are design defaults):
+Suggested `com.fortis` packages/modules (names are design defaults). The repository folder is `backend/core/`.
 
 ```text
-backend/
+backend/core/
   src/main/java/com/fortis/
     FortisApplication.java
     common/                 # IDs, errors, clocks, events, money, audit context
     identity/               # auth/session/security principals
     users/                  # user profile, timezone, locale, currency
     consent/                # consent grants, revocations, policy version
-    connections/            # OAuth/forwarding/provider connections & sync state
+    connections/            # Gmail/Outlook OAuth, forwarding, scan runs, message refs, sync cursor
     ingestion/              # inbound evidence APIs, adapters, validation, idempotency
-    merchants/              # catalog of canonical merchant aliases / apps
-    subscriptions/          # lifecycle state and evidence-linked subscriptions
-    usage/                  # daily summaries, coverage, device records
-    finance/                # monthly equivalents, price deltas, duplicate candidates
-    monitoring/             # trial/renewal rules and scheduled alerts
-    features/               # versioned ML feature snapshot assembly
-    classification/         # gating, private ML inference, model-result storage
-    recommendations/        # rules, service matching, draft status, feedback
-    notifications/          # push/email delivery, scheduling, dedupe
-    orchestration/          # outbox events, worker, retries, AI calls
+    discovery/              # discovery candidates, user confirm/correct/reject
+    merchants/              # canonical merchant aliases / apps / service identity map
+    subscriptions/          # lifecycle state, evidence-linked subscriptions, charges
+    usage/                  # daily usage observations, coverage, device records
+    questionnaire/          # importance/satisfaction/affordability answers + history
+    analysis/               # calls Python analysis + value policy; stores runs, results, assessments
+    research/               # stores research findings with provenance and expiry
+    recommendations/        # stores validated recommendations, feedback
+    chat/                   # chat sessions/messages, user-scoped tool execution
+    reminders/              # reminder records from monitoring candidates
+    notifications/          # outbox, push/email delivery, scheduling, dedupe
+    orchestration/          # workflow, worker, retries, AI calls, agent run audit
     privacy/                # export, source disconnect, deletion/retention
     observability/          # safe traces, metrics, and audit logs
   src/main/resources/db/migration/
   src/test/
 ```
+
+Financial, usage and monitoring **calculations** happen in Python (§3, ADR 0003); the Java modules own the **data**, ownership checks and the workflow around them.
 
 **Use Spring Security authorization at both controller and service/repository boundaries.** The `user_id` for data access comes from the verified principal or a validated device connection — **never** from a request field or LLM text. Isolate each logical module using clear application services and events; Spring Modulith is an option, not a requirement for the first slice.
 
@@ -282,62 +391,96 @@ backend/
 
 - `EvidenceReceived`
 - `EvidenceValidated`
-- `SubscriptionCandidateExtracted`
+- `DiscoveryCandidateProposed`
+- `DiscoveryCandidateConfirmed` / `DiscoveryCandidateRejected`
 - `SubscriptionReconciled`
 - `UsageSummaryAccepted`
-- `FeatureSnapshotReady`
-- `ClassificationReady` or `ClassificationSuppressed`
+- `QuestionnaireAnswered`
+- `AnalysisCompleted`
+- `ValueAssessed`
+- `ResearchFindingRecorded`
 - `RecommendationDrafted`
 - `RenewalReminderDue`
 - `ConsentRevoked`
 
-Events must carry stable IDs and versions for **idempotency**. External side effects (emails, push) should be driven by a reliable outbox/worker so retries do not produce duplicate notices.
+Events must carry stable IDs and versions for **idempotency**. External side effects (emails, push) are driven by a reliable outbox/worker so retries do not produce duplicate notices.
 
 ---
 
 ## 6. PostgreSQL Data Model
 
-The following is a **proposed relational schema**, not a claim that migrations already exist. Every user-owned table must enforce tenant ownership.
+The following is a **proposed relational schema**, not a claim that migrations already exist. PostgreSQL sits behind Spring Boot: the backend owns persistence and access control; the Python service returns structured results and **never connects to the production database**. Every user-owned table must enforce tenant ownership. Names and types must be reconciled with existing migrations (`database/migrations`, PR #400) before new migrations are written.
 
-### 6.1 Core tables
+### 6.1 Identity, sources and subscriptions
 
-| Table | Important fields / purpose |
+| Table | Essential fields | Purpose / key relation |
+|---|---|---|
+| `users` | id, identity reference, locale, timezone, default_currency, preferences_version, created_at | Owned identity; parent of all user-scoped data |
+| `devices` | id, user_id, platform, public_key, last_seen_at, revoked_at | Device-scoped usage credentials |
+| `consents` | id, user_id, source_type, purpose, scope_json, policy_version, granted_at, revoked_at | Consent purpose, scope, timestamp and revocation |
+| `connections` | id, user_id, provider, provider_account_id, encrypted_token_ref, scopes, expires_at, status, sync_cursor, last_sync_at | OAuth metadata (email connections). Tokens live in secret storage, **not** plaintext in the database |
+| `email_scan_runs` | id, connection_id, cursor, started_at, completed_at, status, error_code | Manual/initial scan history and incremental sync |
+| `email_message_refs` | id, user_id, connection_id, provider_message_id, received_at, content_hash, processed_at | Deduplication and minimal evidence metadata — **not** an inbox archive |
+| `merchants` | id, normalized_name, aliases, known_app_package_ids, category | Canonical merchant catalog |
+| `subscriptions` | id, user_id, merchant_id, plan, amount `NUMERIC`, currency, billing_cycle, next_renewal, state, last_verified_at, created_at | **Confirmed** canonical subscription; `UNIQUE (user_id, id)` for scoped FK targets |
+| `subscription_charges` | id, subscription_id, amount `NUMERIC`, currency, charged_at, billing_cycle, evidence_id | Actual billed amounts — separates what the user paid from the public price |
+| `evidence` | id, user_id, subscription_id nullable, connection_id nullable, source_type, external_id_hash, event_type, captured_at, document_quality, evidence_ref, extraction_version, status, retention_until | Origin of every claim/extraction; store minimal content, redact when possible |
+| `usage_daily` | id, user_id, device_id, merchant_id or service_id, day, observed_seconds, source, coverage, quality, event_id | Observed usage; **verified zero and missing must be distinct** |
+| `service_identity_map` | id, user_id, service_id, subscription_id, mapping_source, status | Explicit mapping between usage/app IDs and canonical subscription IDs |
+
+### 6.2 AI, analysis, research and recommendations
+
+| Table | Essential fields | Purpose / key relation |
+|---|---|---|
+| `discovery_candidates` | id, user_id, message_ref_id / evidence_id, proposed_fields_json, quality, review_status, reviewed_at | LLM proposals kept **separate** from confirmed subscriptions; user approval required |
+| `questionnaire_responses` | id, user_id, subscription_id, importance (1–5), satisfaction (1–5), affordability, replaceability, purpose/household use, notes, updated_at | Typed user answers with revision history |
+| `user_preferences` | user_id, declared_interests, optional context, preference_version, updated_at | Interests for new-service matching |
+| `analysis_runs` | id, user_id, request_id, as_of, time_zone, run_status, component_versions, created_at | Coordinator provenance and execution status |
+| `analysis_results` | id, analysis_run_id, subscription_id, component, structured_result_json, completeness | Snapshot of versioned deterministic analysis |
+| `value_assessments` | id, user_id, subscription_id, level, evidence_quality, usage_missing, policy_version, reasons_json, assessed_at | **One stable label** read by both the dashboard and the Chatbot |
+| `service_catalog` | id, merchant_id, category, supported_regions, descriptions, source, verified_at, availability_status | Curated services for Explore / alternatives |
+| `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`) |
+| `recommendations` | id, user_id, subscription_id, assessment_id, action, explanation, evidence_refs_json, model_version, prompt_version, status, created_at | Auditable suggestion — **never** a payment/cancellation action |
+| `recommendation_feedback` | id, user_id, recommendation_id, helpfulness, correction, user_reported_action, created_at | User judgment and corrections |
+| `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
+| `chat_sessions` / `chat_messages` | id, user_id, session_id, role, minimal_content_ref, created_at | User-scoped conversation with retention and deletion rules |
+
+### 6.3 Workflow
+
+| Table | Essential fields | Purpose |
+|---|---|---|
+| `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, state | Logical reminder occurrence |
+| `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox for notifications and other side effects |
+| `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status | Delivery record and read state |
+| `action_approvals` | id, user_id, action_type, target_id, approval_at, status, outcome | Explicit user approval for any future external action |
+
+**Removed with the MLP (ADR 0004):** `subscription_features` and `classification_predictions`. Drop them from migrations that have not been applied anywhere yet.
+
+### 6.4 Keys, uniqueness and integrity
+
+| Constraint / index | Design |
 |---|---|
-| `users` | id, email/identity reference, locale, timezone, default_currency, created_at |
-| `devices` | id, user_id, platform, public_key, last_seen_at, revoked_at |
-| `consents` | id, user_id, source_type, purpose, scope_json, policy_version, granted_at, revoked_at |
-| `connections` | id, user_id, provider, status, scopes, encrypted_token_ref, sync_cursor, last_sync_at |
-| `merchants` | id, normalized_name, aliases, known_app_package_ids, category |
-| `subscriptions` | id, user_id, merchant_id, plan, amount `NUMERIC`, currency, billing_cycle, next_renewal, state, confidence, last_verified_at |
-| `evidence` | id, user_id, subscription_id nullable, connection_id nullable, source_type, external_id_hash, event_type, captured_at, document_quality, evidence_ref, extraction_version |
-| `usage_daily` | id, user_id, device_id, merchant_id, day, observed_seconds, coverage, quality, event_id |
-| `recommendations` | id, user_id, subscription_id nullable, type, rationale, evidence_refs, status, created_at |
-| `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status |
-| `action_approvals` | id, user_id, action_type, target_id, approval_at, status, outcome |
-| `agent_runs` | id, user_id, task_type, model_version, input_ref, result_status, duration_ms, audit_ref |
+| Subscription ownership | FK `subscriptions.user_id → users.id`; plus backend authorization and user-scoped queries |
+| Email message dedup | `UNIQUE (connection_id, provider_message_id)` |
+| Analysis request idempotency | `UNIQUE (user_id, request_id)` — safe repeated client requests without duplicated work |
+| Usage event dedup | `UNIQUE (source_id, event_id)` within an authorized user/source scope |
+| Reminder identity | `UNIQUE (user_id, subscription_id, kind, target_date, lead_days)` — do not rely only on a versioned string key |
+| Evidence integrity | FK from discovery candidates, recommendations and charges to evidence where available; retention controls |
+| Performance indexes | `(user_id, subscription_id)`; `(user_id, created_at)`; `(provider, plan, country, retrieved_at)` |
 
-### 6.2 Tables added for AI/ML and personalized discovery
-
-| Table | Important fields / purpose |
-|---|---|
-| `user_preferences` | user_id, declared_interests, hobbies/work/study context (optional), preference_version, updated_at |
-| `subscription_features` | id, user_id, subscription_id, window_start/end, feature_json, missingness_mask, coverage, feature_version, evidence_refs |
-| `classification_predictions` | id, user_id, subscription_id, feature_snapshot_id, model_version, class label, scores, coverage, suppression_reason, inferred_at |
-| `recommendation_feedback` | id, user_id, recommendation_id, helpfulness, corrected_class nullable, user_reported_action, created_at |
-| `service_catalog` | id, merchant_id, category, supported_regions, descriptions, source, verified_at, availability_status |
-| `service_prices` | id, service_id, plan_id, amount, currency, billing_cycle, region, source_url/reference, verified_at |
-| `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status |
+**Exactly-once caveat:** insert the reminder record and its outbox event in **one transaction**; the unique constraint prevents duplicate rows for the same logical reminder. Delivery workers may retry and external push/email providers may still deliver duplicates after failures, so claim **at-least-once processing with best-effort deduplication**, not end-to-end exactly-once delivery.
 
 ### Schema rules
 
-- Use `NUMERIC`/Java `BigDecimal` for money and ISO 4217 currency codes; no floating-point monetary database columns.
-- Store **original** price, currency and frequency. Monthly equivalents are derived/traceable; do not silently sum across different currencies.
+- All user-owned records carry `user_id` or link through a row whose ownership is verified; enforce ownership on every read/write. Prefer composite keys or scoped queries for cross-table operations.
+- Use `NUMERIC`/Java `BigDecimal` for money and ISO 4217 currency codes; no floating-point money columns. Do not merge currencies without an approved FX policy.
+- Store **original** price, currency and frequency. Monthly equivalents are derived/traceable.
+- Research findings are tied to an exact provider, plan, country and retrieval time. Historical findings never overwrite actual user charges.
 - Use UTC instants for event/audit timestamps; store user timezone and source-local billing dates separately when required.
 - Store distinct `null`/`UNKNOWN` and **verified zero** activity values.
-- Foreign keys + composite indexes on `(user_id, id)` / `(user_id, scheduled_at)` and unique source event IDs where applicable.
 - Retain raw source material only when necessary, under a documented retention window, secure storage and deletion mechanism.
-- Every prediction and recommendation links back to a particular **feature version**, **model version**, and source evidence.
-- No prediction may make the subscription lifecycle state advance to “cancelled” or “paid.”
+- Every value assessment links to a **policy version** and its inputs; every recommendation and chat answer links to **model, prompt, tool and policy versions** and source evidence.
+- No assessment or recommendation may move a subscription's lifecycle state to “cancelled” or “paid.”
 
 ### Subscription states (suggested)
 
@@ -349,7 +492,7 @@ The following is a **proposed relational schema**, not a claim that migrations a
 
 ## 7. Shared Data Contract — Freeze in Week 1
 
-The **external API team** produces evidence with provenance. The **backend** validates, canonicalizes, and emits subscription/usage snapshots. The **ML team** consumes *versioned* feature snapshots. Avoid connecting raw Gmail payloads directly to training or recommendation pipelines.
+The **connector work** produces evidence with provenance. The **backend** validates, canonicalizes, and sends typed subscription/usage snapshots to the Python service. The **AI service** consumes only these *versioned* requests. Never connect raw Gmail payloads directly to analysis or recommendation pipelines.
 
 ### 7.1 Example validated subscription snapshot
 
@@ -410,29 +553,32 @@ sequenceDiagram
   participant U as User / authorized source
   participant B as Spring Boot
   participant DB as PostgreSQL
-  participant A as Discovery LLM
-  participant ML as Rules + MLP
-  participant R as Recommendation LLM
+  participant A as Discovery Agent
+  participant P as Python analyzers + value policy
+  participant RS as Research Agent
+  participant R as Recommendation Agent
   participant M as Mobile app
 
-  U->>B: Forward / upload / sync receipt
+  U->>B: Connect Gmail / forward / upload receipt
   B->>B: Check consent, authenticity, ownership, idempotency
   B->>DB: Store protected evidence reference
-  B->>A: Private sanitized extraction request
+  B->>A: Sanitized extraction request
   A-->>B: Typed candidate + source spans + nulls
-  B->>B: Validate, canonicalize merchant, reconcile
-  B->>DB: Upsert candidate/verified subscription
-  B->>ML: Build eligible feature snapshot
-  ML-->>B: Classification or abstention + rationale
-  B->>B: Apply recommendation policy + renewal rules
-  B->>R: Grounded explanation request (only if useful)
-  R-->>B: Explanation draft + evidence references
-  B->>DB: Persist prediction, recommendation, audit
+  B->>DB: Store discovery candidate (PENDING_USER_REVIEW)
+  M->>B: User confirms / corrects candidate
+  B->>DB: Create or update canonical subscription
+  B->>P: Run analysis + value assessment (typed, authorized data)
+  P-->>B: Versioned results + value level / INSUFFICIENT_EVIDENCE
+  B->>RS: Research official plan prices (provider, plan, country)
+  RS-->>B: Sourced, dated findings
+  B->>R: Generate recommendation (approved inputs only)
+  R-->>B: Validated proposal + evidence references
+  B->>DB: Persist results, assessment, findings, recommendation, audit
   M->>B: GET subscriptions / recommendations
   B-->>M: Evidence-backed cards + uncertainties
 ```
 
-**Error behavior:** duplicate receipt => no duplicate subscription/alert; bad receipt => mark invalid/needs review; AI timeout => queue retry and preserve existing data; insufficient usage => abstain from low-usage prediction; revoked consent => stop intake and apply retention/deletion policy.
+**Error behavior:** duplicate receipt => no duplicate subscription/alert; bad receipt => mark invalid/needs review; AI timeout => queue retry and preserve existing data; insufficient evidence => `INSUFFICIENT_EVIDENCE`, never a forced low label; no verified price => say so, no alternative claim; revoked consent => stop intake and apply retention/deletion policy.
 
 ### 8.2 Android daily usage event
 
@@ -440,7 +586,7 @@ sequenceDiagram
 2. Native Kotlin module reads approved package-level usage statistics; locally aggregates by day and excludes irrelevant records as well as possible.
 3. App sends **selected app IDs, dates, aggregated activity, event ID, and coverage metadata** over authenticated HTTPS; avoid raw unrelated activity streams.
 4. Backend validates device ownership, consent, data schema, time window and deduplication.
-5. Usage Analyzer updates per-device summaries; feature snapshots are recalculated only when useful.
+5. The backend stores the summaries; the Usage Analyzer and value assessment are re-run only when useful.
 6. If coverage remains partial, recommendations **must still explain the limitation**.
 7. Revocation immediately prevents new collection, and deletion/retention rules apply to stored history.
 
@@ -457,117 +603,70 @@ sequenceDiagram
 
 1. User optionally declares categories/interests, budget, and region.
 2. Catalog matcher finds eligible providers/plans and filters by region, catalog verification date and available evidence.
-3. Simple transparent ranking uses declared fit, price when comparable, and constraints.
-4. Recommendation Agent writes a **grounded explanation**; it cannot invent live prices or call a service “cheapest” without proper comparison.
-5. User opens provider information and decides independently; no purchase action is implied.
+3. The Research Agent fetches current official prices for the matched plans; unverified or stale prices are not used.
+4. Simple transparent ranking uses declared fit, price when comparable, and constraints.
+5. Recommendation Agent writes a **grounded explanation**; it cannot invent live prices or call a service “cheapest” without proper comparison.
+6. User opens provider information and decides independently; no purchase action is implied.
+
+### 8.5 Chat question
+
+1. User asks a question in the app; the app sends it to Spring Boot.
+2. Spring Boot calls `POST /v1/chat/respond` with the scoped conversation and the allowed tools.
+3. The Chatbot Agent requests tools (e.g. `get_value_assessment`); Spring Boot executes them **for the logged-in user only** and returns structured results.
+4. The answer cites the tool facts. It repeats the stored value assessment; it never invents a second one. If data is missing, it says so.
+5. Spring Boot stores the message with retention rules and an `agent_runs` audit row.
 
 ---
 
-## 9. Neural Network Classification Design
+## 9. Value Assessment Policy (replaces the neural network)
 
-### 9.1 Why it exists
+The custom MLP classifier from the earlier design was **removed** ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)). A dashboard label must be reproducible and testable, and there is no approved labeled dataset to train or evaluate a model. The label now comes from a transparent, tested, **versioned Python policy**.
 
-The proposed MLP is a separate supervised model for *existing subscription* value/usage signals. It is **not** the extractor, orchestrator, renewal calculator, new-service discovery engine, or an autonomous decision-maker.
+### 9.1 Inputs
 
-**Classes:** `HIGH_VALUE_USAGE`, `MODERATE_VALUE_USAGE`, `LOW_VALUE_USAGE`.
+- **Financial Analyzer** outputs (cost, monthly equivalent, completeness).
+- **Usage Analyzer** outputs with their **coverage**. No observed usage is **not** zero usage.
+- **Questionnaire** answers per subscription: importance (1–5), satisfaction (1–5), affordability, difficulty replacing the service, purpose/household use, optional notes.
 
-| Class | Interpretation | Safe possible next step |
-|---|---|---|
-| High | Sufficiently supported frequent/relevant usage signal | Consider keeping; continue cost/renewal monitoring |
-| Moderate | Mixed or moderate observed usage/relevance | Review price, needs and priorities |
-| Low | Supported low observed usage/relevance in monitored scope | Consider review, alternative or cancellation **only after checking coverage** |
-| Abstain | Not enough reliable source/coverage/model evidence | Show “Insufficient evidence” and suggest connecting a source or confirming preferences |
+### 9.2 Outputs
 
-### 9.2 Seven proposed features
+| `value_level` | Meaning |
+|---|---|
+| `HIGH` | Strong demonstrated personal value relative to cost and needs under the approved rubric |
+| `MODERATE` | Mixed evidence; useful but potentially worth reviewing |
+| `LOW` | Limited value under the approved criteria; recommend **review**, never automatic cancellation |
+| `INSUFFICIENT_EVIDENCE` | Not enough reliable data for a responsible category |
 
-1. `monthly_equivalent_price`: normalized known amount per month (retain original amount/period/currency).
-2. `monthly_usage_hours`: observed permitted usage hours in defined monthly window.
-3. `weekly_usage`: agreed unit (hours/week **or** sessions/week; document one choice).
-4. `usage_frequency`: distinct observed active days in a defined window.
-5. `price_change_indicator`: `INCREASED`, `DECREASED`, `UNCHANGED`, `UNKNOWN` from comparable evidence.
-6. `interest_relevance_score`: derived from declared interests with explicit mapping, never secretly inferred personal attributes.
-7. `subscription_duration`: days/months since verified earliest subscription evidence, unknown when unsupported.
+Every assessment also returns `evidence_quality` (`COMPLETE` / `PARTIAL` / `INSUFFICIENT`), `policy_version`, the observed inputs and reason codes. **Ratings are product-policy classifications, not calibrated scientific probabilities.**
 
-Additional **metadata**, not necessarily additional input neurons: category, billing frequency, coverage window, source quality, data freshness, missingness mask, feature version, evidence refs.
+### 9.3 Missing usage
 
-### 9.3 Proposed architecture
+- If usage is missing but a meaningful questionnaire and cost information exist, produce a **provisional** label from the remaining factors and record `usage_missing = true`.
+- If too little information exists, return `INSUFFICIENT_EVIDENCE`. Never substitute zero or create false certainty.
 
-```text
-7 structured input features
-    -> Dense(16, activation='relu')
-    -> Dense(8, activation='relu')
-    -> Dense(3, activation='softmax')
-    -> high / moderate / low scores
-```
+### 9.4 Rules
 
-Proposed training configuration: TensorFlow/Keras, Adam, categorical cross-entropy. The 7→16→8→3 configuration is a **starting hypothesis, not a proven optimal model**. Categorical encoding and missing indicators can change effective input dimensionality; freeze preprocessing/model tensor shapes together, version them, and document deviations from the seven semantic features.
-
-### 9.4 Required ML pipeline
-
-```text
-Versioned validated records
- -> coverage/missingness eligibility gate
- -> feature snapshot with evidence refs
- -> train/validation/test grouping (prefer user-based split)
- -> preprocessing fitted on training data only
- -> benchmark transparent rules / logistic regression
- -> train MLP and compare
- -> evaluate and document errors
- -> register model + feature/pipeline versions
- -> private /internal/classify inference
- -> store prediction + support/abstention reason
-```
-
-- Document three-class labeling criteria and **who** assigned each label (human/user/heuristic).
-- Do **not** use only labels derived from the same simplistic rules to proclaim the MLP accurate.
-- Synthetic data is allowed for contract tests and pipeline demos but does **not** establish real-world model quality.
-- Report precision/recall/F1 per class, macro-F1, confusion matrix, class imbalance, calibration quality, and abstention/coverage rate.
-- Train/test split by user where practical to avoid leaking similar subscriptions from one individual into both sets.
-- Only show numeric class “probabilities” to users after empirical calibration; otherwise show a qualitative label with uncertainty, or suppress it.
-- No retraining during an end-user request. Training is a separate permissioned offline process; respect training consent, retention, and deletion requirements.
-- If insufficient observed usage, stale evidence, or only unsupported device coverage, **do not fabricate zero values to force a low-value label**. Fall back to an explicit no-classification outcome.
-- The initial product may ship with transparent rule-based suggestions while the MLP undergoes real evaluation.
-
-### 9.5 Example classifier response (illustrative, not an actual trained prediction)
-
-```json
-{
-  "subscription_id": "sub_001",
-  "feature_version": "features-v1",
-  "model_version": "mlp-experiment-01",
-  "status": "CLASSIFIED",
-  "predicted_class": "MODERATE_VALUE_USAGE",
-  "class_scores": {"HIGH_VALUE_USAGE": 0.18, "MODERATE_VALUE_USAGE": 0.66, "LOW_VALUE_USAGE": 0.16},
-  "coverage": "ADEQUATE_FOR_WINDOW",
-  "calibrated": false,
-  "quality_notes": ["For internal evaluation; do not display as calibrated probabilities"]
-}
-```
-
-An equally valid response is `{"status":"ABSTAINED","predicted_class":null,"reason":"INSUFFICIENT_USAGE_COVERAGE"}`.
+- The rubric (weights/thresholds) is an open decision (§20) and must be approved by the team before it is shown to users.
+- The policy is pure, deterministic code with unit tests for every level, the missing-usage path and the insufficient-evidence fallback.
+- An LLM may flag an assessment for human review; it can never change the stored label.
+- Revisit a learned model only if real, consented, labeled data exists **and** it measurably beats this policy; that would require a new ADR.
 
 ---
 
-## 10. Recommendation Engine (Rules) vs Recommendation Agent (LLM)
+## 10. Recommendations: deterministic gates and the Recommendation Agent
 
-**Recommendation Engine** owns the actual *policy decision*: which suggestions are allowed and why. It combines:
+**Deterministic code owns the facts and the gates:** the value assessment (§9), financial and usage results, renewal/trial state, verified research findings, user priorities and the safety validators. **The Recommendation Agent (LLM)** proposes one of the allowed actions with an explanation. Validators then reject any proposal whose claims are not backed by evidence (for example, naming a cheaper plan without a verified research finding). If the LLM is unavailable, use deterministic templates.
 
-- validated receipt/provider evidence;
-- renewal/trial state and financial calculations;
-- observed usage **plus coverage limitations**;
-- MLP class only when evaluated and eligible;
-- user interests, budget and corrections;
-- catalog availability, regional pricing and freshness;
-- user-facing safety gates.
+**Recommendation actions** (LLM-proposed, validator-checked, user-controlled):
 
-**Recommendation Agent** turns an **approved draft** into a short understandable explanation. It never upgrades evidence strength, makes purchases, cancels subscriptions, or overrides rules.
-
-Initial recommendation types:
-
-- `KEEP_REVIEW_LATER`
-- `REVIEW_COST`
+- `KEEP`
+- `REVIEW`
+- `DOWNGRADE`
+- `COMPARE_ALTERNATIVE`
 - `CONSIDER_CANCELLATION`
-- `CONSIDER_ALTERNATIVE`
+
+**Deterministic notices** (generated by rules, no LLM needed):
+
 - `POTENTIAL_DUPLICATE`
 - `PRICE_INCREASE_NOTICE`
 - `TRIAL_ENDING_SOON`
@@ -575,7 +674,7 @@ Initial recommendation types:
 - `NEW_SERVICE_MATCH`
 - `INSUFFICIENT_COVERAGE`
 
-Distinguish **potential savings** from **achieved savings**. Only label savings as realized following a verified future billing reduction or clearly specified measured change.
+The agent never upgrades evidence strength, makes purchases, cancels subscriptions or overrides the value policy. Distinguish **potential savings** from **achieved savings**: only label savings as realized after a verified future billing reduction or clearly specified measured change.
 
 ---
 
@@ -601,7 +700,12 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}` | Own subscription details |
 | `GET /v1/subscriptions/{id}/evidence` | Redacted supporting evidence refs |
 | `GET /v1/subscriptions/{id}/usage` | Observed usage and coverage |
-| `GET /v1/subscriptions/{id}/classification` | Label or abstention + model/feature provenance |
+| `GET /v1/subscriptions/{id}/value-assessment` | Value level, evidence quality, reasons, policy version |
+| `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
+| `POST /v1/connections/email/scan` | Start an approved Gmail scan |
+| `GET /v1/discoveries` | Proposed subscriptions waiting for review |
+| `POST /v1/discoveries/{id}/confirm` / `reject` | User confirms, corrects or rejects a discovery |
+| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts |
 | `GET /v1/recommendations` | Drafted user-facing suggestions |
 | `POST /v1/recommendations/{id}/feedback` | User judgment and corrections |
 | `GET /v1/explore/services` | Supported catalog matches, freshness and filters |
@@ -614,17 +718,34 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 
 Do not let a public `POST /v1/subscriptions` silently masquerade as automatic evidence-backed discovery: manual corrections/candidates require their own status and provenance.
 
-### 11.2 Private Spring Boot → Python AI/ML endpoints
+### 11.2 Private Spring Boot → Python endpoints
 
-| Endpoint | Contract |
+Spring Boot is the public application boundary; the Python FastAPI service is internal only. Agree on stable JSON contracts before implementation: Pydantic models in Python, generated or maintained Java DTOs in the backend.
+
+| Endpoint (proposed) | Caller / result |
 |---|---|
-| `POST /internal/extract` | Sanitized evidence → typed candidate fields; no persistence |
-| `POST /internal/classify` | Versioned feature snapshot → class or abstention, model version |
-| `POST /internal/recommend` | Approved grounded context → explanation draft |
-| `POST /internal/catalog/rank` | **Optional** ranking helper; prefer backend deterministic ranking at first |
-| `GET /internal/health` | Health/version only; no user data |
+| `POST /v1/analysis/run` | Backend supplies authorized typed data → versioned analysis result. The existing `run_analysis()` is the core |
+| `POST /v1/discovery/extract` | Sanitized email + metadata → validated extraction candidate; no persistence |
+| `POST /v1/value/assess` | Financial/usage outputs + questionnaire → value level, evidence quality, reasons |
+| `POST /v1/research/lookup` | Provider/plan/country → sourced, dated market findings |
+| `POST /v1/recommendations/generate` | Analysis + assessment + research → validated recommendation proposal |
+| `POST /v1/chat/respond` | Scoped conversation context + tool permissions → answer with cited tool facts |
+| `GET /v1/health` | Health/version only; no user data |
 
-**Security:** private networking, signed service authentication/mTLS or equivalent, strict request validation, bounded input size, rate limits, timeout/retry, trace IDs, redacted structured logs. Never expose these endpoints directly to the mobile app. The AI service must not accept a free-form instruction to fetch arbitrary user data.
+These paths live on the **private** Python host and are never reachable from the mobile app.
+
+Versioned response envelope (proposed; it is not the exact current `AnalysisResult` dataclass — map existing statuses without silently changing analyzer behavior):
+
+```json
+{
+  "request_id": "req_001", "schema_version": "ai-api-v1",
+  "user_ref": "pseudonymous-user-ref",
+  "status": "COMPLETED", "result": {"...": "..."},
+  "errors": [], "generated_at": "2026-11-25T12:00:00Z"
+}
+```
+
+**Security:** private networking, least-privilege service-to-service credentials (signed auth/mTLS or equivalent), TLS, strict request validation, bounded input size, rate limits, timeout/retry, trace IDs, redacted structured logs. The AI service must not accept a free-form instruction to fetch arbitrary user data.
 
 ### 11.3 API behavior conventions
 
@@ -644,14 +765,14 @@ Primary navigation and screens (V1):
 1. **Onboarding / Sign-in** — create account, consent explanations, optional currency and interests.
 2. **Home** — monthly-equivalent spend (labeled estimates), soonest renewals, new discoveries, data coverage status.
 3. **My Subscriptions** — merchant/plan/price/cycle, source and confidence labels, status, filters.
-4. **Subscription Detail** — evidence, next renewal basis, historical prices, permitted observed usage, MLP label **if eligible**, recommendation and uncertainty.
-5. **Explore** — curated new service matches and supported alternatives; visible pricing region, verification date and source.
-6. **Recommendations** — safe suggestions; mark helpful/not helpful, remind, snooze, correct, open verified instructions.
-7. **Connections & Privacy** — email integration, forwarding instructions, Android access, device coverage, disconnect/revoke, data deletion/export.
-8. **Notifications** — renewals, trial alerts, price increases, stale-source warnings, quiet hours.
-9. **Profile & Preferences** — locale, budget/preferences, interests, feedback management.
-
-Optional assistant/chat view later: answers must be based on the authenticated user's approved, retrieved records, not ungrounded model speculation. Do not require chat to use the product.
+4. **Subscription Detail** — evidence, next renewal basis, historical prices, permitted observed usage, value level and evidence quality, questionnaire, recommendation and uncertainty.
+5. **Review discoveries** — confirm, correct or reject what the Discovery Agent proposed.
+6. **Explore** — curated new service matches and supported alternatives; visible pricing region, verification date and source.
+7. **Recommendations** — safe suggestions; mark helpful/not helpful, remind, snooze, correct, open verified instructions.
+8. **Connections & Privacy** — email integration, forwarding instructions, Android access, device coverage, disconnect/revoke, data deletion/export.
+9. **Notifications** — renewals, trial alerts, price increases, stale-source warnings, quiet hours.
+10. **Profile & Preferences** — locale, budget/preferences, interests, feedback management.
+11. **Chat** — the Chatbot Agent; answers must be based on the authenticated user's approved, retrieved records, not ungrounded model speculation. Do not require chat to use the product.
 
 **Empty state matters:** “No subscriptions discovered from your connected sources” rather than “you have no subscriptions.”
 
@@ -667,7 +788,11 @@ Mandatory engineering requirements:
 - Minimal data capture: source excerpts, typed billing fields, selected app identifiers and daily aggregates when practical. Never build the product around unrestricted browsing, SMS, all-notification capture or arbitrary private-file access.
 - Strong per-user isolation in controllers/services/repositories; use test fixtures for horizontal privilege escalation.
 - Verify inbound email/webhook authenticity; dedupe events; scan document attachments, bound size/time, and treat extracted content as hostile input.
-- Defend against prompt injection: emails/invoices are data, not instructions. Agent tools should be read-only by default.
+- Defend against prompt injection: emails, invoices and retrieved web pages are data, not instructions. Agent tools are allowlisted and read-only; no model ever gets write authority.
+- Web search (SearXNG, which forwards to public search engines, or Exa) receives only agent-written queries about providers, plans and countries, and public URLs — never user emails, receipts or identifiers. SearXNG stays on a private address (it has no authentication); with Exa use only the Zero-Data-Retention endpoints (`/search`, `/contents`).
+- Minimize what is sent to the external LLM provider (Groq): redact unnecessary personal fields, send no raw inbox, and record the provider and model for every call.
+- Groq and Exa API keys, OAuth secrets and encryption keys live in a server-side secret manager — never in mobile payloads or Git.
+- Research retrieval only from allowlisted domains under each site's terms; community (Reddit) content only through permitted access and never for model training.
 - TLS for data in transit, encryption at rest for sensitive documents/credentials, secrets in a proper secrets manager; key rotation and revocation.
 - Explicit data retention and user-requested deletion procedures for raw documents, derived evidence, usage summaries, feedback and training datasets; describe exceptions for legal obligations.
 - Record whether a data source is stale or only partly synchronized; prevent overconfident claims.
@@ -691,21 +816,26 @@ Not allowed: raw email bodies, password/token values, full private receipts, arb
 - Suspicious sender or contradictory evidence => confidence lowered / review status, not blindly accepted.
 - User A cannot read User B's subscriptions, evidence, features, model outputs, connections or feedback.
 - Revoking a source prevents new events and marks coverage appropriately.
-- No device coverage => unknown usage and classifier abstention where necessary.
+- No device coverage => unknown usage, `usage_missing = true`, and `INSUFFICIENT_EVIDENCE` when too little else is known.
 - Observed Android activity => properly labeled **device-specific** usage; no assertion of total personal usage.
 - A trial reminder is not misreported as an actual settled charge.
 - A clicked cancellation guidance link is not recorded as confirmed cancellation.
-- MLP inference returns a model/feature version and either class or abstention reason.
+- The value policy returns a policy version, evidence quality and reason codes for every level, including the missing-usage and insufficient-evidence paths.
+- Dashboard and Chatbot show the **same** stored value label and reasons.
+- Research cites the exact plan/country price with source and date; it never attributes a difference to tax without an official source; expired findings are not shown as current.
+- Chatbot calls only allowed tools, is scoped to the logged-in user, and falls back safely when the provider is down.
+- Discovery fixture emails produce valid candidates with evidence and `null` for unknown fields.
 - Recommendation Agent explanations cite actual evidence or say “unknown”; hostile invoice text cannot redirect its behavior.
 - Alternative recommendations are withheld/qualified when current region/plan prices are unavailable.
-- Training set split and metrics are reproducible; synthetic-only results are not labeled production accuracy.
+- Synthetic fixtures are never reported as production accuracy.
 - Account deletion, credential revocation, safe retries, notification dedupe and failure recovery are tested.
 
 ### Metrics
 
 - Extraction: per-field precision/recall, unsupported-field / hallucination rate, reconciliation error rate.
 - Data pipeline: ingestion latency, stale connectors, dropped/duplicate event rate, consent compliance.
-- ML: macro-F1, per-class precision/recall/F1, confusion matrix, calibration, abstention and coverage rate, comparison to baseline.
+- Value policy: share of `INSUFFICIENT_EVIDENCE`, label stability across re-runs, user disagreement rate.
+- Agents: extraction accuracy, tool-selection accuracy, hallucination/unsupported-claim rate, latency and cost per call.
 - Recommendations: judged helpfulness, factual grounding rate, false low-use/cancellation recommendation rate, catalog price freshness.
 - Privacy/security: zero cross-user access, timely source revocation, validated source signatures, secure deletion and incident response tests.
 
@@ -715,83 +845,81 @@ Not allowed: raw email bodies, password/token values, full private receipts, arb
 
 ## 15. Repository / Monorepo Layout
 
-Proposed development workspace:
+The repository as it is organized now (adapt these folders; do not create competing ones):
 
 ```text
 fortis/
   ARCHITECTURE.md                  # this document; keep in repository root
   README.md                        # setup and running instructions
   docs/
-    ADR/                           # architecture decision records
-    api/openapi.yaml               # public Spring Boot API contract
-    contracts/                     # JSON schemas and enum definitions
-    security/                      # data flows, threat model, retention
-    ml/                            # labeling, experiments, evaluations, model cards
-  apps/
-    mobile/                         # Expo React Native / TypeScript
-      app/                          # routes or screens (routing choice documented)
-      src/components/
-      src/features/
-      src/api/
-      modules/                      # Android native module only when needed
-  services/
-    backend/                        # Spring Boot modular monolith
+    adr/                           # architecture decision records
+    archive/                       # superseded neobank architecture (history only)
+    # api/openapi.yaml             # public Spring Boot API contract (to add)
+    # contracts/                   # JSON schemas and enum definitions (to add)
+  mobile/                          # Expo React Native / TypeScript
+    app/                           # expo-router screens
+    src/components/
+    src/features/
+    modules/                       # Android native module only when needed
+  backend/
+    core/                          # Spring Boot modular monolith (§5)
       src/main/java/com/fortis/
-      src/main/resources/db/migration/
+      src/main/resources/
       src/test/
-    ai/                             # Python FastAPI
-      app/main.py
-      app/api/
-      app/schemas/
-      app/agents/discovery.py
-      app/agents/recommendation.py
-      app/ml/features.py
-      app/ml/inference.py
-      app/ml/rules_baseline.py
-      app/ml/catalog_ranker.py
+  ai/
+    service/                       # Python service (FastAPI to add)
+      fortis_ai/
+        analyzers/                 # financial, usage, monitoring  (exists)
+        orchestration/             # analysis coordinator          (exists)
+        schemas/                   # typed inputs/outputs          (exists)
+        value/                     # value assessment policy       (planned)
+        agents/                    # discovery, research, recommendation, chatbot (planned)
+        tools/                     # retrieval adapters, chatbot tools (planned)
+        llm/                       # shared Groq client, model config (planned)
+        api/                       # FastAPI routes (planned)
       tests/
-    # desktop/                     # NOT created until phase 2 is approved
-  ml/
-    notebooks/                      # experiments only, not production code
-    training/                       # split/label/train/evaluate scripts
-    configs/
-    model_cards/
-  infrastructure/
-    docker-compose.yml              # local Postgres/backend/AI services
-    env.example                     # placeholders only; no secrets
-    migrations/                     # if migration tool is separate
-  tests/
-    contracts/
-    e2e/
-    security/
+  database/
+    migrations/                    # PostgreSQL migrations
+  shared/
+    contracts/                     # shared TypeScript types
+    i18n/                          # ar / fr / en
+  infra/
+    docker/docker-compose.yml      # local Postgres (backend/AI services to add)
+  .env.example                     # placeholders only; no secrets
 ```
 
-**Adapt existing folders rather than creating a second competing app or backend if a repository already exists.** Do not commit generated training data containing personal information, secrets, unrestricted email archives, or live credentials.
+**Adapt existing folders rather than creating a second competing app or backend.** Do not commit personal data, secrets, unrestricted email archives, or live credentials.
 
 ---
 
-## 16. Four-Week Parallel Model vs API Sprint
+## 16. AI Build Milestones and Ownership
 
-This is the original **one-month workstream plan**, combined with the integrated V3 implementation approach. It is a focused prototype sprint, **not** a guarantee of finished production mobile software.
+Milestones M1–M4 (Financial Analyzer, Usage Analyzer, Monitoring Engine, Analysis Coordinator) are done (PR #398). Next:
 
-| Week | ML / Own Model Team | External API / Data Team | Shared backend/integration checkpoint |
-|---|---|---|---|
-| **1** | Freeze 7 semantic features, classes, label rubric, dataset schema | Evaluate Gmail/Outlook permissions, build consent/receipt intake fixtures | Agree on JSON contract, ownership, nullability, timestamp/currency/coverage rules |
-| **2** | Label examples, implement explainable baseline, prototype MLP training | Extract from sample/forwarded emails; normalize merchants, prices, dates | End-to-end receipt → evidence → canonical record |
-| **3** | Train/evaluate MLP vs baseline; analyze errors/abstentions | Android selected-app usage feasibility; source/price catalog prototype | Versioned feature snapshot and explicit coverage gate |
-| **4** | Model endpoint, evaluation report, recommendation logic + fallback | Connector tests and structured records; review permission blockers | Receipt → record → optional classification → recommendation demo |
+| Milestone | Scope |
+|---|---|
+| **M5** | Questionnaire + Value Assessment Policy and tests |
+| **M6** | Discovery extraction against fixture emails, while the backend builds Gmail OAuth |
+| **M7** | Verified official-price research for a limited set of supported services |
+| **M8** | Recommendation Agent + validators; Chatbot with tool use |
+| **M9** | Integration, persistence, permissions, end-to-end tests |
+| Later (optional) | Permitted Reddit context; Vapi voice |
 
-**Week 1 agreement is mandatory:** the model team cannot independently define feature names/meanings while the connector team produces incompatible records. Prefer synthetic/forwarded receipts while production Gmail authorization is pending.
+| Workstream | Primary owner | Acceptance test |
+|---|---|---|
+| Financial / Usage / Monitoring / Coordinator | AI engineer (done) | All local and CI suites pass |
+| Canonical subscriptions, user/consent, OAuth, DB tables | Spring Boot/backend | An authenticated user cannot access another user's records; revoke works |
+| Discovery and extraction contracts | AI engineer + backend | Fixture emails → valid candidate records with evidence and safe unknowns |
+| Questionnaire and assessment | AI engineer + mobile/backend | Same value label/reasons in dashboard and chatbot; missing usage handled |
+| Official research adapters + Research Agent | AI engineer + backend | Cited exact plan/country price; no invented tax attribution; cache expiry |
+| Recommendation Agent + validation | AI engineer | Options grounded in approved results and sources; no unauthorized actions |
+| Chatbot + tool gateway | AI engineer + backend/mobile | Correct tools, user scoping, safe fallback, accurate citations |
+| Private API, CI, secrets, integration | AI engineer + backend/DevOps | End-to-end test from app through Java to Python and back |
+| Notification outbox | Backend | Database uniqueness + transaction + retry tests |
 
-### Suggested five-person ownership (proposed staffing translation)
+Model choices must be benchmarked on Fortis-specific fixtures: extraction accuracy, tool selection, hallucinations, latency and cost. **Contract first:** the backend and AI engineer agree on JSON schemas, `subscription_id`/`service_id` mapping, money format and time-zone semantics before building each milestone.
 
-1. **Backend / integrator:** Spring Boot, schema, orchestration, authorization, outbox.
-2. **ML/AI engineer:** labeled data, baseline, MLP, private AI endpoints/LLM agents.
-3. **External API/data engineer:** inbox forwarding/OAuth feasibility, receipt processing, Android investigation, catalog data.
-4. **Mobile/UX engineer:** Expo onboarding, dashboard, consent, recommendation cards, user feedback.
-5. **QA/security + shared DevOps:** API contracts, CI, threat tests, end-to-end demos, consent/revocation and quality gates.
-
-Responsibilities can be paired when staffing differs. Do not imply that five people must each run a different microservice.
+Responsibilities can be paired when staffing differs. Do not imply that each person must run a different microservice.
 
 ---
 
@@ -799,22 +927,22 @@ Responsibilities can be paired when staffing differs. Do not imply that five peo
 
 | Weeks | Scope | Completion check |
 |---|---|---|
-| 1–2 | Spring Boot modules, PostgreSQL schema, authentication, consent, shared JSON/OpenAPI + feature schema | Own-user isolation, migrations and source contracts tested |
+| 1–2 | Spring Boot modules, PostgreSQL schema, authentication, consent, shared JSON/OpenAPI contracts | Own-user isolation, migrations and source contracts tested |
 | 3 | Synthetic receipts, forwarding intake prototype, provenance and deduplication | Validated evidence and merchant/subscription candidates stored |
-| 4 | Discovery Agent and documented label/feature plan | Typed extraction, unknown fields honored, baseline dataset specification |
-| 5 | Financial Analyzer, Monitoring Engine, explainable classification baseline | Renewal/trial reminders backed by evidence |
-| 6–7 | Mobile dashboard/connections, train and evaluate MLP against baseline | App displays evidence and “unknown”; experiment results recorded |
-| 8 | Recommendation Engine, small curated catalog and Recommendation Agent | Grounded keep/review/alternatives/new-service suggestions |
+| 4 | Discovery Agent against fixture emails | Typed extraction, unknown fields honored, user review of candidates |
+| 5 | Connect the Python analyzers (done) to the backend; reminders + outbox | Renewal/trial reminders backed by evidence |
+| 6–7 | Mobile dashboard/connections, questionnaire + Value Assessment Policy | App displays evidence, “unknown” and the value level |
+| 8 | Research Agent (limited services), Recommendation Agent + validators, Chatbot | Grounded, cited keep/review/alternative suggestions |
 | 9 | Android selected-app usage **opt-in pilot** if feasible | Daily summaries; device/window coverage and revocation work |
 | 10 | Alternative comparison trial; optional Windows desktop feasibility only | Verified price compare; desktop not MVP dependency |
-| 11 | Security, privacy, model abstention, failure handling | Cross-user tests, deletion, revoked credentials, no false cancellation |
-| 12 | Pilot demo + evaluation report | `receipt -> evidence -> subscription -> class/abstain -> recommendation -> mobile` |
+| 11 | Security, privacy, insufficient-evidence paths, LLM failure handling | Cross-user tests, deletion, revoked credentials, no false cancellation |
+| 12 | Pilot demo + evaluation report | `receipt -> evidence -> subscription -> value assessment -> recommendation -> mobile` |
 
 ### MVP versus later stages
 
 **Must have for initial demo:** synthetic or forwarded receipt, Spring Boot/Postgres, Discovery Agent, deterministic renewal/cost calculation, safe recommendation, basic Expo UI, source evidence and privacy controls.
 
-**MVP if feasible:** limited approved Gmail connection, initial curated catalog, user preference matching, MLP experiment behind eligibility gate.
+**MVP if feasible:** limited approved Gmail connection, initial curated catalog, user preference matching, Research Agent for a few supported services, Chatbot.
 
 **Later / conditional:** Android usage collection after permission/policy review, provider API adapters, Android notifications, Windows/macOS desktop companion, iOS device-activity research. **Never reintroduce browser extension as a default.**
 
@@ -822,20 +950,20 @@ Responsibilities can be paired when staffing differs. Do not imply that five peo
 
 ## 18. First Vertical Slice: Build This Before Anything Else
 
-**Goal:** Demonstrate an evidence-backed subscription result visible in the app without needing live inbox credentials or a trained model.
+**Goal:** Demonstrate an evidence-backed subscription result visible in the app without needing live inbox credentials.
 
 1. Bootstrap local Docker Compose with PostgreSQL, Spring Boot backend, and private Python AI service.
 2. Add schema migrations and a single test user / server-validated auth fixture.
 3. Implement `POST /v1/evidence/receipts` with a synthetic text receipt and idempotency key.
-4. Save an evidence row and invoke `/internal/extract` using sanitized text.
-5. Validate typed fields against evidence; normalize known merchant; reconcile subscription in a single transaction.
-6. Implement Financial Analyzer: monthly equivalent with original amount retained.
-7. Implement Monitoring Engine: deterministic renewal reminder only if supported date is present.
-8. Implement simple rule-based recommendation (MLP may abstain / be unavailable).
+4. Save an evidence row and invoke `POST /v1/discovery/extract` using sanitized text; store the result as a discovery candidate.
+5. Confirm the candidate (fixture user), validate typed fields against evidence, normalize known merchant and reconcile the subscription in a single transaction.
+6. Call `POST /v1/analysis/run` (the existing Financial Analyzer + Monitoring Engine): monthly equivalent with original amount retained; renewal reminder only if a supported date is present.
+7. Store the reminder and its outbox event in one transaction.
+8. Call `POST /v1/value/assess` (may return `INSUFFICIENT_EVIDENCE`) and produce a deterministic template recommendation.
 9. Implement `GET /v1/subscriptions`, detail/evidence, and `GET /v1/recommendations`.
 10. Display one correctly labeled subscription card in Expo: merchant, amount, cycle, renewal, evidence, source/coverage, safe action.
 11. Add integration tests for unknown date, duplicate event, hostile receipt, and another user's access.
-12. Only then integrate real forwarding/Gmail, preferences/catalog and the evaluated MLP.
+12. Only then integrate real forwarding/Gmail, preferences/catalog, the Research Agent, LLM recommendations and the Chatbot.
 
 **Definition of done (first vertical slice):** Running a documented test fixture creates exactly one user-owned subscription with cited source evidence, a correctly calculated monthly-equivalent cost, optional supported alert, and a conservative user-visible recommendation; it survives service restarts and passes isolation/deduplication tests.
 
@@ -845,15 +973,15 @@ Responsibilities can be paired when staffing differs. Do not imply that five peo
 
 1. User/source consent is verified before ingestion or device monitoring.
 2. No browser extension or website-activity collection.
-3. All external client data passes through Spring Boot ownership and validation.
+3. All external client data passes through Spring Boot ownership and validation. The Python service never connects to the production database.
 4. PostgreSQL is the canonical system of record; LLM responses are derived, never authoritative by themselves.
 5. Agent output is schema-constrained, source-grounded, bounded, and auditable.
 6. Missing data ≠ observed zero. Partial coverage ≠ full usage.
 7. App installation ≠ paid subscription. Invoice ≠ settled charge. Cancellation guidance ≠ confirmed cancellation.
 8. Money uses decimal types, original currency/billing interval, and explicit comparison assumptions.
-9. MLP is independently evaluated; it can abstain and must not be assumed useful simply because it trains successfully.
-10. Recommendation policy is separate from LLM explanation; no autonomous cancellations.
-11. Every suggested alternative must respect catalog support, verification date, region, plan comparability, and uncertainty.
+9. Value labels come only from the versioned Value Assessment Policy; it can return `INSUFFICIENT_EVIDENCE`, and no LLM can change a stored label.
+10. Deterministic validation is separate from the LLM's proposal; no agent has payment or cancellation authority; no autonomous cancellations.
+11. Every price, tax or alternative claim carries source, country, plan, retrieval date and verification state; model memory is never evidence.
 12. Sources are revocable; device and user data remain isolated; deletion/retention are designed into the system.
 13. External APIs and iOS/Android permissions are **capability and approval dependent**, not guaranteed.
 14. V1 is a modular monolith; defer microservices and infrastructure complexity until justified.
@@ -868,17 +996,24 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Open decision | Temporary implementation default |
 |---|---|
 | Authentication provider/session method | Use Spring Security with a well-supported, tested identity flow; do not roll custom cryptography |
-| Actual Gmail/Outlook scopes and approval timelines | Build with synthetic/forwarded receipts; leave OAuth behind a feature flag until review succeeds |
-| Class-label rubric and sufficient coverage | Document a conservative abstention-first policy; do not invent a universal activity threshold |
-| Source of reliable labels | Human/user-labeled pilot plus provenance; synthetic only for plumbing |
-| Whether MLP beats simple baseline | Keep baseline; adopt MLP only on measured benefit |
+| Gmail scopes, OAuth owner, consent UI, initial sync mode | Gmail first; build with synthetic/forwarded receipts and fixture emails; keep OAuth behind a feature flag until Google review succeeds |
+| Whether the four agent roles are separate workflows | One Python service, one shared Groq client, per-role instructions and tool permissions |
+| Value policy rubric, questionnaire fields, insufficient-evidence fallback | Conservative, documented `value-v1`; prefer `INSUFFICIENT_EVIDENCE` over a guess; team approval before display |
+| Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |
+| Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current |
+| Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Not set yet**: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
+| Permitted Reddit/community access | Off by default; only via compliant, permitted API access; never for model training |
+| Canonical `subscription_id` / `service_id` mapping, money format, time zones, API versions | Decimal strings in JSON, ISO currency, IANA time zones, `schema_version` on every contract |
+| Migration owner / reconciling existing schema | Backend owns migrations; reconcile `database/migrations` (PR #400) with §6 before adding tables |
+| Chat and model-output retention | Minimal content references, short retention, user deletion |
 | New-service catalog supply and price updates | Small manually verified catalog with `verified_at` and regional availability |
 | Interest relevance formula | Explicit preference-to-category matching with user correction; version the mapping |
 | Android app availability and permission feasibility | Separate controlled pilot; no Android requirement to use Fortis |
 | Exact queue/broker | Transactional outbox + scheduled/worker processing first; introduce broker if needed |
 | Document retention and training-data use | Minimize/short retention, no training on personal receipts without approved purpose, policy and consent |
 | Pricing conversion between currencies | Keep native currencies; only convert with recorded rate, timestamp and source |
-| Public deployment region and compliance steps | Confirm Moroccan CNDP and international-transfer duties with qualified legal advice |
+| Public deployment region, external LLM data transfer, compliance | Confirm Moroccan CNDP and international-transfer duties (including sending data to Groq) with qualified legal advice |
+| Who reviews/merges PRs; integration acceptance criteria | To agree at the next team meeting |
 
 ---
 
@@ -894,12 +1029,12 @@ Copy this `ARCHITECTURE.md` to the **root** of the repository and use the follow
 6. **Include real tests and run them** for each meaningful step. Show commands/results and mention missing credentials, approvals or environments explicitly.
 7. **Never put live secrets in source code** or fabricate Gmail/API permissions. Provide `.env.example`, not actual credentials.
 8. **Separate demonstration from production**: placeholder receipts, synthetic predictions and mocked services must be visibly labeled as such.
-9. **Respect feature gates**: MLP predictions, Gmail integration, Android monitoring, provider APIs, and desktop companion may be unavailable without breaking the basic app.
+9. **Respect feature gates**: the LLM provider, Gmail integration, research sources, Android monitoring, provider APIs, and desktop companion may be unavailable without breaking the basic app.
 10. **Keep this document updated** when decisions are approved; add ADRs for changes, especially if proposing a browser extension, bank integration, full tracking, or additional LLM agents.
 
 ### Recommended first request to Claude
 
-> Read `ARCHITECTURE.md` fully. Inspect the existing repository. Report the gap between current code and the architecture. Then implement only the first vertical slice in §18: synthetic receipt ingestion, schema validation, Spring Boot ↔ FastAPI Discovery Agent integration, PostgreSQL evidence/subscription storage, deterministic renewal/cost rules, and an Expo subscription display. Add migrations, contract tests, and instructions to run locally. Do not implement a browser extension, banking features, or a neural-network prediction based solely on fake data. Explain every unresolved integration as a limitation instead of claiming it works.
+> Read `ARCHITECTURE.md` fully. Inspect the existing repository. Report the gap between current code and the architecture. Then implement only the first vertical slice in §18: synthetic receipt ingestion, schema validation, Spring Boot ↔ FastAPI Discovery Agent integration, PostgreSQL evidence/subscription storage, deterministic renewal/cost rules, and an Expo subscription display. Add migrations, contract tests, and instructions to run locally. Do not implement a browser extension, banking features, or any custom model trained on fake data. Explain every unresolved integration as a limitation instead of claiming it works.
 
 ---
 
@@ -907,14 +1042,15 @@ Copy this `ARCHITECTURE.md` to the **root** of the repository and use the follow
 
 This document reconciles the supplied planning materials; it does not replace testing, regulatory approval, or implementation evidence:
 
-- **`Fortis_Integrated_Technical_Blueprint_v3.pdf`** — definitive integrated no-extension architecture, component roles, data source priority, MLP and staged roadmap.
-- **`Fortis_Neural_Network_Classification_Overview.docx`** — seven semantic features, 7→16→8→3 proposed network, class labeling, privacy safeguards, new and alternative recommendations.
+- **`Fortis_AI_Architecture_and_Database_Design.pdf`** (2026-11-25) — four agent roles on Groq, deterministic Value Assessment Policy replacing the MLP, Research and Chatbot agents, Java–Python contract, database requirements, milestones M5–M9.
+- **`Fortis_Integrated_Technical_Blueprint_v3.pdf`** — integrated no-extension architecture, component roles, data source priority and staged roadmap (its MLP parts are superseded).
+- **`Fortis_Neural_Network_Classification_Overview.docx`** — privacy safeguards, new and alternative recommendations; its 7→16→8→3 network design is **superseded**.
 - **`Fortis_Model_vs_APIs_One_Month_Plan.docx`** — model/API division of labor, week-1 contract agreement and four-week prototype plan.
 - **`Fortis_Technical_Blueprint_No_Browser_Extension_v2.pdf`** — detailed backend modules, consent/evidence lifecycle, security and original MVP infrastructure.
 - **`Fortis_Complete_Technical_Blueprint(1).pdf`** — historical baseline; its Chrome extension/website-activity sections are **superseded and must not be implemented**.
 
 **Final architectural summary:**
 
-> **Fortis = Expo mobile app + Spring Boot modular monolith + PostgreSQL + private Python FastAPI service (2 LLM agents + MLP) + 3 deterministic analyzers + orchestrator + recommendation policy/catalog.**
+> **Fortis = Expo mobile app + Spring Boot modular monolith + PostgreSQL + private Python FastAPI service (3 deterministic analyzers + coordinator + Value Assessment Policy + 4 Groq LLM agents: Discovery, Research, Recommendation, Chatbot) + Spring Boot orchestrator + outbox.**
 >
 > Subscription discovery is evidence-based. Usage monitoring is optional, scoped and incomplete by design. Recommendations are explainable suggestions, not autonomous cancellation decisions. **No browser extension. No bank integration.**

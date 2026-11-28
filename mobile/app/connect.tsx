@@ -1,15 +1,16 @@
-// Connect sources (design screen 4). Also reachable from Profile → Data sources,
-// in which case "Continue" returns there instead of going Home.
+// Connect sources — Setup 5 of 5 (design screen 4). Continue leads to "You're all set".
+// Also reachable from Profile → Data sources, in which case "Done" returns there instead.
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SetupHeader } from "../src/components/setup";
 import { Icon, type IconName } from "../src/components/Icon";
 import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { BOTTOM_BAR_SPACE, BottomBar, IconButton, LinkButton, PrimaryButton, ScreenHeader, SkyBackground, SmallButton, Toggle, TopScrim } from "../src/components/ui";
-import { DEMO_USER } from "../src/features/subscriptions/mockData";
+import { useDisplayUser } from "../src/features/account/store";
 import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
 import { colors, PAGE_X, radius, shadow } from "../src/theme";
@@ -35,6 +36,7 @@ export default function Connect() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromProfile = from === "profile";
   const { state, setSource } = useSubscriptions();
+  const { forwardingAddress } = useDisplayUser();
   const { sources } = state;
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -44,8 +46,12 @@ export default function Connect() {
   const anyOn = sources.forwarding || sources.gmail || sources.appUsage;
 
   const copyAddress = async () => {
+    if (!forwardingAddress) {
+      Alert.alert(t("common.unavailableTitle"), t("receipt.forwardUnavailable"));
+      return;
+    }
     try {
-      await Clipboard.setStringAsync(DEMO_USER.forwardingAddress);
+      await Clipboard.setStringAsync(forwardingAddress);
     } catch {
       // Clipboard unavailable — the address is still shown below.
     }
@@ -56,23 +62,18 @@ export default function Connect() {
     copyTimer.current = setTimeout(() => setCopied(false), 2000);
   };
 
-  const done = () => (fromProfile ? router.back() : router.replace("/home"));
+  const done = () => (fromProfile ? router.back() : router.replace("/all-set"));
+  const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
   return (
     <View style={styles.screen}>
       <SkyBackground />
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: BOTTOM_BAR_SPACE + insets.bottom }]}>
-        <ScreenHeader
-          title={t("connect.title")}
-          left={<IconButton icon="arrowLeft" label={t("common.back")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/onboarding"))} />}
-          right={
-            fromProfile ? null : (
-              <View style={styles.step}>
-                <T size={12} weight="semibold">{t("connect.step", { n: 2, total: 2 })}</T>
-              </View>
-            )
-          }
-        />
+        {fromProfile ? (
+          <ScreenHeader title={t("connect.title")} left={<IconButton icon="arrowLeft" label={t("common.back")} onPress={back} />} />
+        ) : (
+          <SetupHeader step={5} onBack={back} />
+        )}
 
         <View style={styles.intro}>
           <T size={26} weight="bold" lh={1.2} tracking={-0.02} accessibilityRole="header">{t("connect.heading")}</T>
@@ -83,7 +84,7 @@ export default function Connect() {
           <SourceRow
             icon="arrowRight"
             title={t("connect.forward.title")}
-            body={sources.forwarding ? DEMO_USER.forwardingAddress : t("connect.forward.body")}
+            body={sources.forwarding && forwardingAddress ? forwardingAddress : t("connect.forward.body")}
             action={<SmallButton label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : undefined} onPress={copyAddress} />}
           />
           <SourceRow
@@ -94,7 +95,7 @@ export default function Connect() {
               sources.gmail ? (
                 <SmallButton label={t("common.connected")} icon="check" variant="outline" onPress={() => setSource("gmail", false)} />
               ) : (
-                <SmallButton label={t("common.connect")} variant="outline" onPress={() => setSource("gmail", true)} />
+                <SmallButton label={t("common.connect")} variant="outline" onPress={() => router.push("/connect-gmail")} />
               )
             }
           />
@@ -113,7 +114,8 @@ export default function Connect() {
                 value={sources.appUsage}
                 disabled={!canUseAppUsage}
                 label={t("connect.usage.a11y")}
-                onValueChange={(on) => setSource("appUsage", on)}
+                // Turning it on goes through the explanation screen; turning it off is immediate.
+                onValueChange={(on) => (on ? router.push("/app-usage") : setSource("appUsage", false))}
               />
             }
           />
@@ -145,7 +147,6 @@ export default function Connect() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingHorizontal: PAGE_X, gap: 16 },
-  step: { width: 44, height: 28, borderRadius: 14, backgroundColor: colors.white, alignItems: "center", justifyContent: "center" },
   intro: { gap: 6, paddingTop: 8, paddingHorizontal: 4, paddingBottom: 4 },
   row: {
     flexDirection: "row",

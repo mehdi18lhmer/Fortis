@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main] 
   pull_request:
 
 # Least privilege for every job; jobs that need more ask for it below.
@@ -23,6 +23,25 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  # Python service (ai/service): analyzers (stdlib + tzdata) and agents (openai, exa-py), tested with pytest. Tests use fakes: no keys, no network.
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The project's minimum (requires-python >= 3.11) and a current release.
+        python-version: ["3.11", "3.14"]
+    defaults:
+      run:
+        working-directory: ai/service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -e ".[test,agents]"
+      - run: python -m pytest -p no:cacheprovider
+
   secrets:
     runs-on: ubuntu-latest
     # gitleaks-action lists the pull request's commits through the GitHub API,
@@ -37,3 +56,4 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    

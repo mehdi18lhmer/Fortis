@@ -38,30 +38,29 @@ const BAR_MAX = z(66);
 
 function Donut({ slices, total }: { slices: { share: number; color: string }[]; total: string }) {
   const c = 2 * Math.PI * DONUT.r;
-  let offset = 0;
+  // Each arc starts where the previous ones end.
+  const arcs = slices.map((slice, i) => {
+    const length = (slice.share / 100) * c;
+    const start = slices.slice(0, i).reduce((sum, s) => sum + (s.share / 100) * c, 0);
+    return { color: slice.color, start, dash: Math.max(0, length - (slices.length > 1 ? DONUT.gap : 0)) };
+  });
   return (
     <View style={styles.donut}>
       <Svg width={DONUT.size} height={DONUT.size} style={{ transform: [{ rotate: "-90deg" }] }}>
         <Circle cx={DONUT.size / 2} cy={DONUT.size / 2} r={DONUT.r} fill="none" stroke={colors.track} strokeWidth={DONUT.stroke} />
-        {slices.map((slice, i) => {
-          const length = (slice.share / 100) * c;
-          const dash = Math.max(0, length - (slices.length > 1 ? DONUT.gap : 0));
-          const node = (
-            <Circle
-              key={i}
-              cx={DONUT.size / 2}
-              cy={DONUT.size / 2}
-              r={DONUT.r}
-              fill="none"
-              stroke={slice.color}
-              strokeWidth={DONUT.stroke}
-              strokeDasharray={`${dash} ${c - dash}`}
-              strokeDashoffset={-offset}
-            />
-          );
-          offset += length;
-          return node;
-        })}
+        {arcs.map((arc, i) => (
+          <Circle
+            key={i}
+            cx={DONUT.size / 2}
+            cy={DONUT.size / 2}
+            r={DONUT.r}
+            fill="none"
+            stroke={arc.color}
+            strokeWidth={DONUT.stroke}
+            strokeDasharray={`${arc.dash} ${c - arc.dash}`}
+            strokeDashoffset={-arc.start}
+          />
+        ))}
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.donutCenter]}>
         <T size={z(20)} weight="bold" tracking={-0.02}>{total}</T>

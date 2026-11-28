@@ -37,6 +37,8 @@ export const colors = {
   // Status
   warning: "#F59E0B",
   danger: "#B42318",
+  dangerSoft: "#FDECEC",
+  dangerIcon: "#DC2626",
   notify: "#FB923C",
 } as const;
 
