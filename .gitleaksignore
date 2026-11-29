@@ -1,0 +1,3 @@
+# Confirmed false positive: SHA-256 checksum of the synthetic receipt text, not a credential.
+# Exact historical finding only; other commits, files and findings remain scanned.
+bee799245764555a0e040ff993059417db455660:database/seeds/test_data.sql:generic-api-key:83
