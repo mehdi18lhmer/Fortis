@@ -80,7 +80,7 @@ ON CONFLICT DO NOTHING;
 
 -- Receipt pasted in the app: evidence row + its raw text (deletable at retention_until).
 INSERT INTO evidence (id,user_id,subscription_id,connection_id,source_type,idempotency_key,content_sha256,event_type,status,captured_at,document_quality,evidence_ref,extraction_version,provenance) VALUES
-('40000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001',NULL,NULL,'PASTED_TEXT','synthetic-app-key-001','925b138999590e1f66b7fbdee152e617e3f4a9a0107af48a0f1c1fad2ec1727c','SUBSCRIPTION_CLAIM','EXTRACTED','2026-11-21T08:00:00Z','MEDIUM','evidence_texts:40000000-0000-4000-8000-000000000004','extractor-fixture-v1','{"fixture":true,"label":"synthetic"}')
+('40000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001',NULL,NULL,'PASTED_TEXT','synthetic-app-key-001',encode(sha256(convert_to('Synthetic receipt: Synthetic Cloud Demo Monthly, 39.99 MAD per month.','UTF8')),'hex'),'SUBSCRIPTION_CLAIM','EXTRACTED','2026-11-21T08:00:00Z','MEDIUM','evidence_texts:40000000-0000-4000-8000-000000000004','extractor-fixture-v1','{"fixture":true,"label":"synthetic"}')
 ON CONFLICT DO NOTHING;
 INSERT INTO evidence_texts (evidence_id,user_id,text,retention_until) VALUES
 ('40000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','Synthetic receipt: Synthetic Cloud Demo Monthly, 39.99 MAD per month.','2027-02-21T08:00:00Z')
