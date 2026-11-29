@@ -64,8 +64,8 @@ CREATE TABLE consents (
     ),
     CONSTRAINT consents_purpose_valid CHECK (
         purpose IN (
-            'DISCOVERY', 'USAGE_MONITORING', 'CLASSIFICATION',
-            'RECOMMENDATIONS', 'NOTIFICATIONS', 'TRAINING', 'OTHER'
+            'DISCOVERY', 'USAGE_MONITORING', 'VALUE_ASSESSMENT',
+            'RECOMMENDATIONS', 'NOTIFICATIONS', 'CHAT', 'TRAINING', 'OTHER'
         )
     ),
     CONSTRAINT consents_revoked_after_granted CHECK (
@@ -82,9 +82,11 @@ CREATE TABLE connections (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     provider TEXT NOT NULL,
+    provider_account_id TEXT, -- The account at the provider (e.g. a Gmail address id), not a secret.
     status TEXT NOT NULL,
     scopes JSONB NOT NULL DEFAULT '[]'::JSONB,
     encrypted_token_ref TEXT, -- Reference to encrypted secret storage; never the token itself.
+    expires_at TIMESTAMPTZ, -- When the provider access expires; NULL if unknown or not applicable.
     sync_cursor TEXT,
     last_sync_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -106,6 +108,10 @@ CREATE TABLE connections (
 
 CREATE INDEX connections_by_user_status_idx
     ON connections (user_id, status, last_sync_at DESC);
+-- One live connection per provider account for a user.
+CREATE UNIQUE INDEX connections_provider_account_unique_idx
+    ON connections (user_id, provider, provider_account_id)
+    WHERE provider_account_id IS NOT NULL AND revoked_at IS NULL;
 
 -- Stores canonical merchant names and matching hints used by subscriptions and usage.
 CREATE TABLE merchants (
@@ -182,6 +188,9 @@ CREATE INDEX subscriptions_by_merchant_idx
 
 -- Stores protected evidence references and provenance, not raw email or document contents.
 -- Optional subscription and connection links must belong to the same user.
+-- A receipt sent by the app (POST /v1/evidence/receipts) is one evidence row: its client
+-- idempotency key is unique per user, and content_sha256 lets the backend tell a retry
+-- (same key, same text) from a conflict (same key, different text) without comparing raw text.
 CREATE TABLE evidence (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
@@ -189,7 +198,10 @@ CREATE TABLE evidence (
     connection_id UUID,
     source_type TEXT NOT NULL,
     external_id_hash TEXT, -- Hashed source event ID used to reject duplicate evidence.
+    idempotency_key TEXT, -- Client-chosen key for app uploads; unique per user.
+    content_sha256 TEXT, -- SHA-256 (hex) of the received content, for retry/conflict checks.
     event_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'RECEIVED',
     captured_at TIMESTAMPTZ NOT NULL,
     document_quality TEXT,
     evidence_ref TEXT NOT NULL, -- Protected object reference, not document contents.
@@ -200,6 +212,7 @@ CREATE TABLE evidence (
 
     CONSTRAINT evidence_user_fk
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT evidence_user_id_unique UNIQUE (user_id, id),
     CONSTRAINT evidence_subscription_owner_fk
         FOREIGN KEY (user_id, subscription_id)
         REFERENCES subscriptions(user_id, id)
@@ -210,7 +223,7 @@ CREATE TABLE evidence (
         ON DELETE SET NULL (connection_id),
     CONSTRAINT evidence_source_valid CHECK (
         source_type IN (
-            'EMAIL_RECEIPT', 'DOCUMENT_UPLOAD', 'PROVIDER_API',
+            'EMAIL_RECEIPT', 'DOCUMENT_UPLOAD', 'PASTED_TEXT', 'PROVIDER_API',
             'USER_REPORT', 'ANDROID_USAGE', 'OTHER'
         )
     ),
@@ -219,6 +232,15 @@ CREATE TABLE evidence (
             'RENEWAL_INVOICE', 'TRIAL_NOTICE', 'PRICE_CHANGE',
             'CANCELLATION_NOTICE', 'SUBSCRIPTION_CLAIM', 'USAGE_SUMMARY', 'OTHER'
         )
+    ),
+    CONSTRAINT evidence_status_valid CHECK (
+        status IN ('RECEIVED', 'EXTRACTED', 'NEEDS_REVIEW', 'INVALID', 'REDACTED')
+    ),
+    CONSTRAINT evidence_sha256_format CHECK (
+        content_sha256 IS NULL OR content_sha256 ~ '^[0-9a-f]{64}$'
+    ),
+    CONSTRAINT evidence_idempotency_key_format CHECK (
+        idempotency_key IS NULL OR idempotency_key ~ '^[A-Za-z0-9._:-]{8,100}$'
     ),
     CONSTRAINT evidence_quality_valid CHECK (
         document_quality IS NULL OR document_quality IN ('HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')
@@ -231,7 +253,69 @@ CREATE TABLE evidence (
 CREATE UNIQUE INDEX evidence_external_event_unique_idx
     ON evidence (user_id, source_type, external_id_hash)
     WHERE external_id_hash IS NOT NULL;
+CREATE UNIQUE INDEX evidence_idempotency_key_unique_idx
+    ON evidence (user_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
 CREATE INDEX evidence_by_user_time_idx
     ON evidence (user_id, captured_at DESC);
 CREATE INDEX evidence_by_subscription_idx
     ON evidence (user_id, subscription_id, captured_at DESC);
+
+-- Stores raw evidence text (e.g. a pasted receipt) separately from its provenance row, so it can
+-- be deleted at retention_until or on user request while the evidence row stays for audit.
+-- Minimal data: only what extraction needs (ARCHITECTURE.md §6 schema rules, §13).
+CREATE TABLE evidence_texts (
+    evidence_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,
+    text TEXT NOT NULL,
+    retention_until TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT evidence_texts_owner_fk
+        FOREIGN KEY (user_id, evidence_id)
+        REFERENCES evidence(user_id, id) ON DELETE CASCADE,
+    CONSTRAINT evidence_texts_length CHECK (char_length(text) BETWEEN 1 AND 20000),
+    CONSTRAINT evidence_texts_retention_after_created CHECK (
+        retention_until IS NULL OR retention_until >= created_at
+    )
+);
+
+CREATE INDEX evidence_texts_retention_idx
+    ON evidence_texts (retention_until)
+    WHERE retention_until IS NOT NULL;
+
+-- Stores actual billed amounts for a subscription. This is what the user PAID, separate from
+-- public plan prices (research_findings), which must never overwrite it (ARCHITECTURE.md §6).
+CREATE TABLE subscription_charges (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
+    subscription_id UUID NOT NULL,
+    amount NUMERIC(19, 4) NOT NULL,
+    currency CHAR(3) NOT NULL,
+    charged_at DATE NOT NULL, -- Billing date as stated by the source, in its local calendar.
+    billing_cycle TEXT,
+    evidence_id UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT charges_subscription_owner_fk
+        FOREIGN KEY (user_id, subscription_id)
+        REFERENCES subscriptions(user_id, id) ON DELETE CASCADE,
+    CONSTRAINT charges_evidence_owner_fk
+        FOREIGN KEY (user_id, evidence_id)
+        REFERENCES evidence(user_id, id) ON DELETE SET NULL (evidence_id),
+    CONSTRAINT charges_amount_nonnegative CHECK (amount >= 0),
+    CONSTRAINT charges_currency_format CHECK (currency ~ '^[A-Z]{3}$'),
+    CONSTRAINT charges_billing_cycle_valid CHECK (
+        billing_cycle IS NULL OR billing_cycle IN (
+            'WEEKLY', 'MONTHLY', 'QUARTERLY', 'SEMIANNUAL',
+            'ANNUAL', 'BIENNIAL', 'IRREGULAR', 'UNKNOWN'
+        )
+    )
+);
+
+-- One evidence document supports at most one charge row.
+CREATE UNIQUE INDEX charges_one_per_evidence_idx
+    ON subscription_charges (user_id, evidence_id)
+    WHERE evidence_id IS NOT NULL;
+CREATE INDEX charges_by_subscription_time_idx
+    ON subscription_charges (user_id, subscription_id, charged_at DESC);

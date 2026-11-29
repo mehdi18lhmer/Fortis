@@ -1,5 +1,7 @@
 -- SYNTHETIC TEST FIXTURES ONLY. Never use these rows as real users, prices, labels, or model results.
 -- ON CONFLICT DO NOTHING makes reruns safe and leaves any existing row unchanged.
+-- Apply all V1–V8 migrations first. Reruns do not refresh old fixture values; use a fresh
+-- disposable database to test a changed fixture set. These are not production upserts.
 BEGIN;
 
 INSERT INTO users (id,email,locale,timezone,default_currency) VALUES
@@ -53,47 +55,117 @@ INSERT INTO user_preferences (user_id,declared_interests,context_json,preference
 ('00000000-0000-4000-8000-000000000002','["synthetic:learning"]','{}','preferences-fixture-v1')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO subscription_features (id,user_id,subscription_id,window_start,window_end,monthly_equivalent_price,monthly_usage_hours,weekly_usage,usage_frequency,price_change_indicator,interest_relevance_score,subscription_duration,feature_json,missingness_mask,coverage,feature_version,evidence_refs) VALUES
-('60000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','2026-10-20','2026-11-19',79.990000,8.5000,2.0000,9,'UNCHANGED',0.7000,180,'{"fixture":true}','{"monthly_usage_hours":false}','PARTIAL','features-fixture-v1','["40000000-0000-4000-8000-000000000001"]'),
-('60000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','2026-10-20','2026-11-19',74.958333,NULL,NULL,NULL,'UNKNOWN',0.3000,60,'{"fixture":true}','{"monthly_usage_hours":true,"weekly_usage":true,"usage_frequency":true}','NONE_CONNECTED','features-fixture-v1','["40000000-0000-4000-8000-000000000002"]'),
-('60000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000003','2026-10-01','2026-10-31',52.675000,NULL,NULL,NULL,'UNKNOWN',NULL,NULL,'{"fixture":true}','{"monthly_usage_hours":true,"weekly_usage":true,"usage_frequency":true}','UNKNOWN','features-fixture-v1','["40000000-0000-4000-8000-000000000003"]')
-ON CONFLICT DO NOTHING;
-
-INSERT INTO classification_predictions (
-    id, user_id, subscription_id, feature_snapshot_id, model_version,
-    prediction_status, predicted_class, scores, coverage, abstention_reason, inferred_at
-) VALUES
-('70000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','synthetic-pipeline-fixture-v1','CLASSIFIED','MODERATE_VALUE_USAGE','{"HIGH_VALUE_USAGE":0.2,"MODERATE_VALUE_USAGE":0.6,"LOW_VALUE_USAGE":0.2}','PARTIAL',NULL,'2026-11-20T12:30:00Z'),
-('70000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000002','synthetic-pipeline-fixture-v1','ABSTAINED',NULL,NULL,'NONE_CONNECTED','INSUFFICIENT_USAGE_COVERAGE','2026-11-20T12:31:00Z')
-ON CONFLICT DO NOTHING;
-
-INSERT INTO recommendations (id,user_id,subscription_id,feature_snapshot_id,prediction_id,type,rationale,evidence_refs,status) VALUES
-('80000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','REVIEW','Synthetic fixture: review activity and price with partial device coverage.','["40000000-0000-4000-8000-000000000001"]','PRESENTED'),
-('80000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000002','OTHER','Synthetic fixture: insufficient usage coverage; no class assigned.','["40000000-0000-4000-8000-000000000002"]','DRAFT')
-ON CONFLICT DO NOTHING;
-
-INSERT INTO recommendation_feedback (id,user_id,recommendation_id,helpfulness,corrected_class,user_reported_action,comments) VALUES
-('81000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001',4,NULL,'REVIEWED','Synthetic feedback fixture.')
-ON CONFLICT DO NOTHING;
-
 INSERT INTO service_catalog (id,merchant_id,category,supported_regions,descriptions,source,verified_at,availability_status) VALUES
 ('90000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','Productivity','["MA"]','{"en":"Synthetic catalog entry"}','synthetic-fixture', '2026-11-01T00:00:00Z','AVAILABLE')
 ON CONFLICT DO NOTHING;
-INSERT INTO service_prices (id,service_id,plan_id,amount,currency,billing_cycle,region,source_ref,verified_at) VALUES
-('91000000-0000-4000-8000-000000000001','90000000-0000-4000-8000-000000000001','demo-monthly',39.9900,'MAD','MONTHLY','MA','fixture://synthetic/price-001','2026-11-01T00:00:00Z')
+INSERT INTO research_findings (id,service_id,merchant_id,provider,plan,country,claim_type,claimed_amount,currency,billing_cycle,tax_treatment,claim_json,source_url,source_domain,source_kind,retrieved_at,verified_at,expires_at,status) VALUES
+('91000000-0000-4000-8000-000000000001','90000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','synthetic-cloud','demo-monthly','MA','PLAN_PRICE',39.9900,'MAD','MONTHLY','INCLUDED','{"fixture":true}','https://synthetic-cloud.example/pricing','synthetic-cloud.example','OFFICIAL_PROVIDER','2026-11-01T00:00:00Z','2026-11-01T01:00:00Z','2026-12-01T00:00:00Z','VERIFIED'),
+('91000000-0000-4000-8000-000000000002',NULL,'20000000-0000-4000-8000-000000000001','synthetic-stream',NULL,'MA','COMMUNITY_CONTEXT',NULL,NULL,NULL,'UNKNOWN','{"fixture":true,"note":"context only"}','https://forum.example/t/synthetic-stream','forum.example','COMMUNITY','2026-11-02T00:00:00Z',NULL,'2026-11-16T00:00:00Z','PENDING_VERIFICATION')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO notifications (id,user_id,type,due_at,dedup_key,delivery_status,payload) VALUES
 ('a0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','RENEWAL','2026-12-08T09:00:00Z','synthetic-renewal-001','PENDING','{"fixture":true}')
 ON CONFLICT DO NOTHING;
-INSERT INTO action_approvals (id,user_id,action_type,target_id,status) VALUES
+INSERT INTO action_approvals (id,user_id,action_type,subscription_id,status) VALUES
 ('b0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','CANCEL_SUBSCRIPTION_GUIDANCE','30000000-0000-4000-8000-000000000001','PENDING')
 ON CONFLICT DO NOTHING;
-INSERT INTO agent_runs (id,user_id,task_type,model_version,input_ref,result_status,duration_ms,audit_ref) VALUES
-('c0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','CLASSIFICATION','synthetic-pipeline-fixture-v1','fixture://synthetic/input-001','SUCCEEDED',18,'fixture://synthetic/audit-001')
+INSERT INTO agent_runs (id,user_id,agent_role,request_id,model_id,prompt_version,agent_version,tool_names_json,status,latency_ms,input_ref,audit_ref,input_evidence_id,output_ref) VALUES
+('c0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','DISCOVERY','synthetic-req-001','openai/gpt-oss-120b','discovery-prompt-fixture-v1','discovery-agent-fixture-v1','[]','SUCCEEDED',1070,'fixture://synthetic/input-001','fixture://synthetic/audit-001','40000000-0000-4000-8000-000000000001','fixture://synthetic/discovery-output-001'),
+('c0000000-0000-4000-8000-000000000002',NULL,'RESEARCH','synthetic-req-002','openai/gpt-oss-120b','research-prompt-fixture-v1','research-agent-fixture-v1','["web_search","web_search"]','SUCCEEDED',7150,NULL,'fixture://synthetic/audit-002',NULL,'fixture://synthetic/research-output-002'),
+('c0000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','CHATBOT','synthetic-req-003','openai/gpt-oss-20b','chat-prompt-fixture-v1','chat-agent-fixture-v1','["get_value_assessment"]','SUCCEEDED',460,'fixture://synthetic/chat-input-003','fixture://synthetic/audit-003',NULL,'fixture://synthetic/chat-output-003')
 ON CONFLICT DO NOTHING;
 INSERT INTO outbox_events (id,idempotency_key,event_type,aggregate_id,payload) VALUES
 ('d0000000-0000-4000-8000-000000000001','synthetic-fixture-created-001','SyntheticFixtureCreated','30000000-0000-4000-8000-000000000001','{"fixture":true,"source":"test_data.sql"}')
+ON CONFLICT DO NOTHING;
+
+-- Receipt pasted in the app: evidence row + its raw text (deletable at retention_until).
+INSERT INTO evidence (id,user_id,subscription_id,connection_id,source_type,idempotency_key,content_sha256,event_type,status,captured_at,document_quality,evidence_ref,extraction_version,provenance) VALUES
+('40000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001',NULL,NULL,'PASTED_TEXT','synthetic-app-key-001','925b138999590e1f66b7fbdee152e617e3f4a9a0107af48a0f1c1fad2ec1727c','SUBSCRIPTION_CLAIM','EXTRACTED','2026-11-21T08:00:00Z','MEDIUM','evidence_texts:40000000-0000-4000-8000-000000000004','extractor-fixture-v1','{"fixture":true,"label":"synthetic"}')
+ON CONFLICT DO NOTHING;
+INSERT INTO evidence_texts (evidence_id,user_id,text,retention_until) VALUES
+('40000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','Synthetic receipt: Synthetic Cloud Demo Monthly, 39.99 MAD per month.','2027-02-21T08:00:00Z')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO subscription_charges (id,user_id,subscription_id,amount,currency,charged_at,billing_cycle,evidence_id) VALUES
+('42000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001',79.9900,'MAD','2026-11-12','MONTHLY','40000000-0000-4000-8000-000000000001')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_identity_map (id,user_id,service_id,subscription_id,mapping_source,status) VALUES
+('52000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','com.synthetic.stream','30000000-0000-4000-8000-000000000001','USER_CONFIRMED','ACTIVE')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO questionnaire_responses (id,user_id,subscription_id,importance,satisfaction,affordability,replaceability,purpose,notes,questionnaire_version) VALUES
+('61000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001',3,4,'MANAGEABLE','EASY','PERSONAL','Synthetic answers.','questionnaire-fixture-v1')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO analysis_runs (id,user_id,request_id,as_of,time_zone,run_status,component_versions,created_at,completed_at) VALUES
+('62000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','synthetic-analysis-001','2026-11-20T12:00:00Z','Africa/Casablanca','COMPLETED','{"financial":"fixture-1","usage":"fixture-1","monitoring":"fixture-1"}','2026-11-20T12:00:00Z','2026-11-20T12:00:01Z')
+ON CONFLICT DO NOTHING;
+INSERT INTO analysis_results (id,user_id,analysis_run_id,subscription_id,component,structured_result_json,completeness) VALUES
+('63000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','62000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','FINANCIAL','{"monthly_equivalent":"79.99","currency":"MAD"}','COMPLETE'),
+('63000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','62000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','USAGE','{"coverage":"PARTIAL","active_days":1}','PARTIAL'),
+('63000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','62000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','FINANCIAL','{"monthly_equivalent":"74.96","currency":"MAD"}','COMPLETE')
+ON CONFLICT DO NOTHING;
+
+-- One provisional label (usage partial) and one INSUFFICIENT_EVIDENCE: never a forced low label.
+INSERT INTO value_assessments (id,user_id,subscription_id,analysis_run_id,questionnaire_response_id,level,evidence_quality,usage_missing,policy_version,reasons_json,assessed_at) VALUES
+('7a000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','62000000-0000-4000-8000-000000000001','61000000-0000-4000-8000-000000000001','MODERATE','PARTIAL',false,'value-v1','["LOW_OBSERVED_USAGE","COVERAGE_PARTIAL"]','2026-11-20T12:00:02Z'),
+('7a000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','62000000-0000-4000-8000-000000000001',NULL,'INSUFFICIENT_EVIDENCE','INSUFFICIENT',true,'value-v1','["NO_USAGE","NO_QUESTIONNAIRE"]','2026-11-20T12:00:02Z')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO agent_runs (id,user_id,agent_role,request_id,model_id,prompt_version,agent_version,status,
+                        subscription_id,analysis_run_id,assessment_id,input_ref,output_ref,input_evidence_id) VALUES
+('c0000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','RECOMMENDATION','synthetic-req-004',
+ 'openai/gpt-oss-120b','recommendation-prompt-fixture-v1','recommendation-agent-fixture-v1','SUCCEEDED',
+ '30000000-0000-4000-8000-000000000001','62000000-0000-4000-8000-000000000001','7a000000-0000-4000-8000-000000000001',
+ 'fixture://synthetic/recommendation-input-004','fixture://synthetic/recommendation-output-004',NULL),
+('c0000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','DISCOVERY','synthetic-req-005',
+ 'openai/gpt-oss-120b','discovery-prompt-fixture-v1','discovery-agent-fixture-v1','SUCCEEDED',NULL,NULL,NULL,
+ 'fixture://synthetic/discovery-input-005','fixture://synthetic/discovery-output-005','40000000-0000-4000-8000-000000000004'),
+('c0000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000001','RECOMMENDATION','synthetic-req-006',
+ 'openai/gpt-oss-120b','recommendation-prompt-fixture-v1','recommendation-agent-fixture-v1','FALLBACK_USED',
+ '30000000-0000-4000-8000-000000000002','62000000-0000-4000-8000-000000000001','7a000000-0000-4000-8000-000000000002',
+ 'fixture://synthetic/recommendation-input-006','fixture://synthetic/recommendation-output-006',NULL)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO recommendations (id,user_id,subscription_id,assessment_id,action,explanation,reason_codes,evidence_refs,requires_user_approval,model_version,prompt_version,policy_version,status,agent_run_id) VALUES
+('80000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','7a000000-0000-4000-8000-000000000001','REVIEW','Synthetic fixture: review this plan; usage was observed on one device only.','["LOW_OBSERVED_USAGE","COVERAGE_PARTIAL"]','["40000000-0000-4000-8000-000000000001"]',true,'openai/gpt-oss-120b','recommendation-prompt-fixture-v1','value-v1','PRESENTED','c0000000-0000-4000-8000-000000000004'),
+('80000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','7a000000-0000-4000-8000-000000000002','KEEP','Synthetic fixture: not enough evidence yet; deterministic template, no model used.','["INSUFFICIENT_EVIDENCE"]','["40000000-0000-4000-8000-000000000002"]',true,NULL,NULL,'value-v1','DRAFT','c0000000-0000-4000-8000-000000000006')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO action_approvals (id,user_id,action_type,subscription_id,recommendation_id,status,created_at,decided_at,approval_at) VALUES
+('b0000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','CANCEL_SUBSCRIPTION_GUIDANCE',
+ '30000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','APPROVED',
+ '2026-11-20T14:00:00Z','2026-11-20T14:01:00Z','2026-11-20T14:01:00Z')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO recommendation_feedback (id,user_id,recommendation_id,helpfulness,corrected_value_level,user_reported_action,comments) VALUES
+('81000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001',4,NULL,'REVIEWED','Synthetic feedback fixture.')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO reminders (id,user_id,subscription_id,kind,target_date,lead_days,due_at,state) VALUES
+('a1000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','RENEWAL','2026-12-15',3,'2026-12-12T09:00:00Z','SCHEDULED')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO email_scan_runs (id,user_id,connection_id,trigger,cursor_before,cursor_after,status,messages_seen,started_at,completed_at) VALUES
+('e0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','12000000-0000-4000-8000-000000000001','INITIAL',NULL,'synthetic-cursor-1','COMPLETED',2,'2026-11-20T11:00:00Z','2026-11-20T11:00:05Z')
+ON CONFLICT DO NOTHING;
+INSERT INTO email_message_refs (id,user_id,connection_id,scan_run_id,provider_message_id,received_at,content_sha256,processed_at,outcome) VALUES
+('e1000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','12000000-0000-4000-8000-000000000001','e0000000-0000-4000-8000-000000000001','synthetic:msg-001','2026-11-12T09:59:00Z',NULL,'2026-11-20T11:00:03Z','CANDIDATE_CREATED'),
+('e1000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','12000000-0000-4000-8000-000000000001','e0000000-0000-4000-8000-000000000001','synthetic:msg-002','2026-11-15T09:00:00Z',NULL,'2026-11-20T11:00:04Z','NOT_BILLING')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO discovery_candidates (id,user_id,evidence_id,message_ref_id,proposed_fields_json,unknown_fields,quality,extraction_version,model_id,review_status,reviewed_at,subscription_id,agent_run_id) VALUES
+('e2000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',NULL,'e1000000-0000-4000-8000-000000000001','{"merchant":"Synthetic Stream","plan":"Demo Monthly","amount":"79.99","currency":"MAD","billing_cycle":"MONTHLY","renewal_date":"2026-12-15"}','[]','COMPLETE','extractor-fixture-v1','openai/gpt-oss-120b','CONFIRMED','2026-11-20T11:30:00Z','30000000-0000-4000-8000-000000000001','c0000000-0000-4000-8000-000000000001'),
+('e2000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000004',NULL,'{"merchant":"Synthetic Cloud","plan":"Demo Monthly","amount":"39.99","currency":"MAD","billing_cycle":"MONTHLY"}','["renewal_date"]','PARTIAL','extractor-fixture-v1','openai/gpt-oss-120b','PENDING_USER_REVIEW',NULL,NULL,'c0000000-0000-4000-8000-000000000005')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO chat_sessions (id,user_id,last_message_at,retention_until) VALUES
+('f0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','2026-11-20T13:00:02Z','2027-02-20T13:00:00Z')
+ON CONFLICT DO NOTHING;
+INSERT INTO chat_messages (id,user_id,session_id,role,content,tool_names_json,agent_run_id,created_at) VALUES
+('f1000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','f0000000-0000-4000-8000-000000000001','USER','Synthetic question: should I keep Synthetic Stream?','[]',NULL,'2026-11-20T13:00:00Z'),
+('f1000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','f0000000-0000-4000-8000-000000000001','ASSISTANT','Synthetic answer citing the stored MODERATE assessment.','["get_value_assessment"]','c0000000-0000-4000-8000-000000000003','2026-11-20T13:00:02Z')
 ON CONFLICT DO NOTHING;
 
 COMMIT;

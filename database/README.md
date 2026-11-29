@@ -1,14 +1,14 @@
 # Fortis PostgreSQL database
 
-This directory contains the PostgreSQL system of record described by the root [`ARCHITECTURE.md`](../ARCHITECTURE.md), §§6, 7, 9, 13 and 19. It contains no banking, payment, or browser activity schema. PostgreSQL owns canonical subscription, consent, provenance, usage, feature, recommendation, and workflow records. Spring Boot is expected to enforce authenticated user access and transaction boundaries; the database additionally rejects cross-user references between owned records.
+PostgreSQL is Fortis's canonical store behind Spring Boot. Python receives authorized data and returns analysis; it never connects to this database. The schema follows [ARCHITECTURE.md](../ARCHITECTURE.md) §6 and [ADR 0004](../docs/adr/0004-four-agents-groq-value-policy.md): deterministic value assessments replace the old MLP features and predictions. See [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) for a teammate-friendly explanation.
 
-For a student-friendly overview of the 19 tables and how data moves through them, see [`DATABASE_GUIDE.md`](../DATABASE_GUIDE.md).
+## Migration boundary: fresh database
 
-The SQL targets PostgreSQL 18 and uses built-in `gen_random_uuid()`. Monetary values use `NUMERIC`; currencies are stored as uppercase three-letter codes and original amount, currency, and billing cycle are retained. Timestamps are `TIMESTAMPTZ`, renewal days are `DATE`, and usage is nullable: `NULL` means unknown/unobserved while `0` means a measured zero. The currency check validates the ISO 4217 code shape, not membership in the maintained ISO registry.
+**V1–V7 on this branch replace the initial schema and are intended for a fresh database.** They have different contents/checksums from the earlier six-file MLP baseline. Do not apply this directory over a database containing that earlier schema, and do not repair Flyway checksums to make it appear upgraded. A persistent old-schema database needs its own reviewed migration and data-conversion plan. No such conversion is supplied here.
 
-## Migrations
+`V8__ownership_and_traceability.sql` adds integrity and audit links to the replacement V1–V7 schema without changing those files further. It does not convert the old MLP schema. It validates existing rows: orphaned, cross-user, NULL or ambiguous approval targets, missing legacy decision timestamps, duplicate discoveries, or invalid money require reconciliation before V8. Recognized legacy approval targets are copied to typed links; legacy agent implementation versions are explicitly marked `legacy-unrecorded`. New runs must supply an `agent_version`.
 
-Files follow Flyway's versioned SQL naming convention. Apply once, in version order, with a migration tool such as Flyway (recommended for application environments):
+Use Flyway in application environments so applied versions and checksums are recorded:
 
 ```sh
 flyway -url='jdbc:postgresql://localhost:5432/fortis' \
@@ -16,138 +16,99 @@ flyway -url='jdbc:postgresql://localhost:5432/fortis' \
   -locations='filesystem:database/migrations' migrate
 ```
 
-The same SQL can be applied directly with `psql` to an empty database. `ON_ERROR_STOP` ensures a failing migration halts the sequence:
+The schema is verified on PostgreSQL 17, matching `infra/docker/docker-compose.yml`. It needs no pgvector extension. `gen_random_uuid()`, JSONB, partial indexes, `NULLS NOT DISTINCT`, and column-specific `ON DELETE SET NULL` are used.
+
+| Migration | Records |
+|---|---|
+| V1 | Identity, consent, connections, merchants, subscriptions, evidence, retained pasted receipt text, actual charges |
+| V2 | Device-owned daily usage and explicit service-to-subscription mappings |
+| V3 | Preferences, questionnaires, deterministic analysis runs/results, value assessments |
+| V4 | Recommendations and user feedback |
+| V5 | Curated catalog, proposed/verified research findings, notifications |
+| V6 | Approvals, agent audit runs, outbox, logical reminders |
+| V7 | Email scans/message references, discovery candidates, chat sessions/messages |
+| V8 | Approval targets/timestamps, owner-safe input/output links, abstention, deduplication, deletion fixes, finite money, outbox payload versions |
+
+For a disposable fresh database, apply every file in version order. The test runner below does this and refuses a nonempty public schema. Docker's init directory is used only when its data volume is first initialized; restarting an existing volume does not run new migrations. Use a migration tool for subsequent updates to a compatible schema.
+
+## Repeatable verification
+
+Create a disposable empty database using a PostgreSQL administrator, then run from the repository root:
 
 ```sh
-export PGHOST=localhost PGPORT=5432 PGDATABASE=fortis PGUSER=fortis
-psql -v ON_ERROR_STOP=1 -f database/migrations/V1__core_tables.sql
-psql -v ON_ERROR_STOP=1 -f database/migrations/V2__usage_tables.sql
-psql -v ON_ERROR_STOP=1 -f database/migrations/V3__ml_tables.sql
-psql -v ON_ERROR_STOP=1 -f database/migrations/V4__recommendation_tables.sql
-psql -v ON_ERROR_STOP=1 -f database/migrations/V5__catalog_and_notifications.sql
-psql -v ON_ERROR_STOP=1 -f database/migrations/V6__audit_and_outbox.sql
+createdb fortis_test
+PGDATABASE=fortis_test bash database/tests/run_tests.sh
 ```
 
-Install PostgreSQL 18 using the official packages for your operating system or the official PostgreSQL container image. Create a role and database (run as a PostgreSQL administrator):
+Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in a transaction, loads the synthetic seed twice, checks all 30 tables and unchanged fixture values, and runs rollback-only SQL assertions. Use a new empty database for another full run.
+
+The suite covers cross-user approval/recommendation/run references, mismatched subscriptions and analysis snapshots, approval timestamps, abstention, duplicate evidence/messages/candidates/reminders/outbox keys, payload versions, NaN prices, unknown versus measured-zero usage, seed reruns, proposal states, and source/subscription/account deletion. Tests check the expected constraint where needed so an unrelated fixture error cannot count as a pass.
+
+To rerun just the assertions against an already seeded disposable database:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -d fortis_test -f database/tests/constraints_test.sql
+psql -X -v ON_ERROR_STOP=1 -d fortis_test -f database/tests/traceability_test.sql
+```
+
+## Ownership, approvals and AI traceability
+
+User-owned links use composite foreign keys with `user_id`. Independent owner keys cover optional references where a nullable third column would otherwise bypass a foreign key under PostgreSQL's `MATCH SIMPLE` rules. Scan references also match the connection; assessment references match the subscription and analysis run when those links are supplied. Backend authentication and scoped read/write queries are still required; no row-level security policy is installed.
+
+Approvals target `subscription_id`, `recommendation_id`, or both. Both targets must share the owner and subscription. Deleting a target deletes its dependent approvals. `target_id` is removed by V8.
+
+| Approval status | `decided_at` | `approval_at` |
+|---|---|---|
+| PENDING | NULL | NULL |
+| REJECTED / EXPIRED | Required | NULL |
+| APPROVED / COMPLETED / FAILED | Required | Required, equal to `decided_at` |
+
+A decision cannot predate creation. Completion/failure preserves the original affirmative decision time. These rows record user decisions about guidance; they do not authorize or execute a cancellation/payment action by themselves.
+
+`agent_runs` records the role, model ID, prompt version, implementation version, request ID, called tools, status, latency, and protected input/output/audit references. `ABSTAINED` requires a nonblank `abstention_reason`; other statuses have no abstention reason. Optional input links identify owned evidence, subscription, analysis run, and assessment. Global public-research runs can omit `user_id`, but cannot point to private input rows.
+
+`discovery_candidates.agent_run_id`, `recommendations.agent_run_id`, and `chat_messages.agent_run_id` identify producing calls. Recommendation links must agree with the run's subscription/assessment when supplied; discovery evidence must agree with the run's evidence. Deterministic templates may have no producing LLM run, or reference a `FALLBACK_USED` attempt. Input/output references should identify immutable, retention-controlled snapshots of the full authorized request/response. Foreign keys identify records; they do not freeze mutable records or provision protected storage. Producers must keep duplicated model/prompt/policy metadata consistent and validate role/tool permissions.
+
+Example approval-to-input trace:
 
 ```sql
-CREATE ROLE fortis LOGIN PASSWORD 'replace-with-a-secret';
-CREATE DATABASE fortis OWNER fortis;
+SELECT a.id AS approval_id, a.status, r.id AS recommendation_id,
+       g.agent_role, g.model_id, g.prompt_version, g.agent_version,
+       g.status AS run_status, g.input_ref, g.output_ref,
+       g.analysis_run_id, g.assessment_id
+FROM action_approvals a
+JOIN recommendations r ON (r.user_id, r.id) = (a.user_id, a.recommendation_id)
+LEFT JOIN agent_runs g ON (g.user_id, g.id) = (r.user_id, r.agent_run_id)
+WHERE a.user_id = '00000000-0000-4000-8000-000000000001';
 ```
 
-Supply the password through a local secret mechanism (for example `PGPASSFILE` or a secret manager), never commit it. Do not use the illustrative password above in a deployed environment. Migration files are intentionally ordered as follows:
+## Proposals, retention and money
 
-1. `V1`: users, devices, consents, connections, merchants, subscriptions, evidence.
-2. `V2`: device-owned daily usage.
-3. `V3`: preferences, feature snapshots, classifications.
-4. `V4`: recommendations and feedback.
-5. `V5`: service catalog, prices, notifications.
-6. `V6`: approvals, agent audit runs, transactional outbox.
+Discovery starts in `discovery_candidates` at `PENDING_USER_REVIEW`; a confirmed/corrected candidate requires a review time and a subscription link. Confirmation and canonical subscription changes belong in one backend transaction. Research starts at `PENDING_VERIFICATION`; `VERIFIED` requires a verification timestamp, and consumers must also check `expires_at`, source, plan and country. Community sources are context, never price/tax facts. Actual billed amounts remain in `subscription_charges`; public findings do not overwrite them.
 
-Do not rerun a migration against an already migrated database. Flyway records applied versions and checksums. For a disposable database being managed only with `psql`, drop and recreate that database before replaying all six files.
+Source-dependent discovery candidates are deleted when their evidence, message, or confirmed subscription is deleted. If a candidate has both source links, deletion of either source deletes it. Historical recommendations remain when their subscription/assessment is deleted, with optional links cleared. Deleting scan/agent audit rows clears only the optional message/run reference. Account deletion cascades across owned relational rows. External protected objects and queued outbox work still need explicit backend retention/deletion handling.
 
-## Table guide
+Money uses finite, nonnegative `NUMERIC(19,4)`, never float. Original currency/cycle are retained; currency checks validate three uppercase letters, not ISO registry membership. `usage_daily.observed_seconds = NULL` means unknown; `0` means an explicitly measured zero, interpreted with coverage. Dates are source-local billing dates; event/audit timestamps are `TIMESTAMPTZ`. The existing bounded `evidence_texts` staging table retains pasted receipt text separately for deletion; agent audit rows keep references, never private prompt/document bodies.
 
-| Table | Purpose and ownership |
-|---|---|
-| `users` | Account identity reference, locale, timezone, default currency, lifecycle timestamps. At least one of email or identity reference is required. |
-| `devices` | User-owned client/device public identity and revocation/last-seen timestamps. No private device secret is stored. |
-| `consents` | Per-user source and purpose grant, scoped JSON, policy version, grant/revocation times. |
-| `connections` | User-owned source/provider link and sync status. `encrypted_token_ref` is only an external protected-secret reference; tokens themselves do not belong here. |
-| `merchants` | Shared canonical merchant names, aliases, app package identifiers, and category. |
-| `subscriptions` | User's merchant-plan claim, original monetary amount/currency/cycle, renewal date, lifecycle state, and confidence. |
-| `evidence` | Protected evidence pointer, source/event provenance, extraction metadata, optional subscription and connection links, dedupe hash, and retention deadline. Raw documents/private email bodies are not stored. |
-| `usage_daily` | Per-user, per-device, per-merchant day aggregate with coverage and quality. Nullable seconds preserve unknown versus measured zero. |
-| `user_preferences` | One versioned set of explicitly declared interests and optional user-provided context per user. |
-| `subscription_features` | Immutable feature-window snapshot, including all seven semantic ML features, unit, missingness, coverage, version, and evidence references. |
-| `classification_predictions` | Model-versioned classified or abstained result with scores/coverage/time. Composite keys require the referenced feature snapshot to belong to the same user and subscription. |
-| `recommendations` | User-controlled recommendation draft/status tied to optional subscription, feature snapshot, and prediction; rationale and evidence references are preserved. |
-| `recommendation_feedback` | User-owned rating, correction, and reported action tied to that user's recommendation. A reported cancellation is not a confirmed cancellation. |
-| `service_catalog` | Curated service/category, regions, descriptions, source, verification time, and availability. |
-| `service_prices` | Traceable regional plan price, original currency and billing interval, source reference, and verification time. |
-| `notifications` | User-owned scheduled delivery with dedupe key and delivery state. |
-| `action_approvals` | User approval state for guidance/action workflows; does not execute cancellations or payment actions. |
-| `agent_runs` | Minimal audit metadata for AI/ML workflow execution; `input_ref`/`audit_ref` are protected references, not prompt/document bodies. |
-| `outbox_events` | Durable transactional work item with event type, aggregate, JSON payload, retry and processing metadata. A unique producer-supplied idempotency key prevents duplicate events. |
+## Outbox contract and producer transactions
 
-All user-owned dependent references use composite foreign keys that include `user_id`, preventing a row for one user from pointing at another user's subscription, device, connection, feature snapshot, prediction, or recommendation. Shared catalog/merchant records are global by design. Add authorization checks using the authenticated principal in Spring services and repositories as well; database constraints do not replace read-access authorization or row-level security.
+These are the expected V1 producer contracts. The schema does not install workers or automatically emit business events; the backend currently has in-memory receipt intake. Spring Boot must insert the business change and event in the **same transaction** when those workflows are implemented.
 
-## ER diagram
+| Event type | Business transaction | Stable idempotency key | Version-1 payload fields |
+|---|---|---|---|
+| EvidenceReceived | Store new evidence and protected-content reference | `evidence:<evidence-id>:received` | `user_id`, `evidence_id` |
+| DiscoveryCandidateConfirmed | Confirm review and create/update canonical subscription | `candidate:<candidate-id>:confirmed` | `user_id`, `candidate_id`, `subscription_id` |
+| AnalysisRequested | Insert the unique user/request analysis run | `analysis:<analysis-run-id>:requested` | `user_id`, `analysis_run_id` |
+| ValueAssessmentStored | Store a versioned deterministic assessment | `assessment:<assessment-id>:stored` | `user_id`, `assessment_id`, `subscription_id` |
+| RecommendationValidated | Persist a validator-approved recommendation | `recommendation:<recommendation-id>:validated` | `user_id`, `recommendation_id` |
+| ReminderQueued | Create/queue the unique logical reminder and link its outbox row | `reminder:<reminder-id>:queued` | `user_id`, `reminder_id` |
 
-```mermaid
-erDiagram
-  users ||--o{ devices : owns
-  users ||--o{ consents : grants
-  users ||--o{ connections : authorizes
-  users ||--o{ subscriptions : tracks
-  merchants ||--o{ subscriptions : identifies
-  users ||--o{ evidence : owns
-  subscriptions o|--o{ evidence : supports
-  connections o|--o{ evidence : sourced_from
-  users ||--o{ usage_daily : observes
-  devices ||--o{ usage_daily : measures
-  merchants ||--o{ usage_daily : identifies
-  users ||--o| user_preferences : declares
-  subscriptions ||--o{ subscription_features : snapshots
-  subscription_features ||--o{ classification_predictions : evaluated_as
-  subscriptions ||--o{ classification_predictions : classified_for
-  subscriptions o|--o{ recommendations : informs
-  subscription_features o|--o{ recommendations : grounds
-  classification_predictions o|--o{ recommendations : informs
-  recommendations ||--o{ recommendation_feedback : receives
-  merchants o|--o{ service_catalog : represented_by
-  service_catalog ||--o{ service_prices : priced_by
-  users ||--o{ recommendations : receives
-  users ||--o{ notifications : receives
-  users ||--o{ action_approvals : controls
-  users ||--o{ agent_runs : audits
-  outbox_events {
-    uuid id PK
-    string idempotency_key UK
-  }
-```
+Each event carries `payload_version = 1`; the column rejects nonpositive versions. `event_type` remains extensible (the seed's `SyntheticFixtureCreated` is fixture-only). A worker dispatches by event type/version and rejects unsupported versions without guessing. Payloads contain IDs and safe metadata, never raw receipts, prompts, tokens or documents.
+
+The producer reuses its original event key on retries; changing payload versions must not create a second logical event. Use the uniqueness constraint plus the business identity (for reminders: user/subscription/kind/target date/lead days). Workers claim due events transactionally, increment `retry_count`, reschedule `available_at` on failure, and set `processed_at` after successful processing. Pass a stable key to downstream effects when supported. Processing is at least once with best-effort delivery deduplication; it is not end-to-end exactly once. Deletion/cancellation must suppress obsolete work before any delivery.
 
 ## Synthetic fixtures
 
-`seeds/test_data.sql` is marked synthetic and uses reserved `.test` emails, synthetic merchant names, fixture-only references, and illustrative predictions. It covers two users, several merchants, monthly/annual/weekly cycles, active/trial/possible/cancelled states, evidence references, partial and absent usage, measured zero versus `NULL`, preferences, classified and abstained pipeline rows, recommendations, and catalog/notification/audit examples. Synthetic predictions are plumbing examples and are not model results or evidence of model quality.
+After all migrations, load `database/seeds/test_data.sql` with `psql -X -v ON_ERROR_STOP=1 -f ...`. Reserved `.test` users, synthetic merchants, fixture references and illustrative assessments are not real users, prices or model-quality evidence.
 
-After migrations, load fixtures with:
-
-```sh
-psql -v ON_ERROR_STOP=1 -d fortis -f database/seeds/test_data.sql
-```
-
-Load the seed once per fresh test database. Re-running it intentionally fails on primary/unique constraints instead of silently duplicating fixtures.
-
-## Verification
-
-Check PostgreSQL and the resulting table count:
-
-```sh
-pg_isready -d fortis
-psql -d fortis -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;"
-psql -d fortis -c "SELECT count(*) AS fortis_tables FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name IN ('users','devices','consents','connections','merchants','subscriptions','evidence','usage_daily','recommendations','notifications','action_approvals','agent_runs','user_preferences','subscription_features','classification_predictions','recommendation_feedback','service_catalog','service_prices','outbox_events');"
-```
-
-After loading fixtures, inspect usage nullability and prediction/feature joins:
-
-```sql
-SELECT observed_seconds, coverage FROM usage_daily ORDER BY day, id;
-SELECT p.prediction_status, p.predicted_class, p.abstention_reason,
-       p.user_id = f.user_id AND p.subscription_id = f.subscription_id AS feature_owner_matches
-FROM classification_predictions p
-JOIN subscription_features f ON f.id = p.feature_snapshot_id;
-```
-
-Recommended integration checks: invalid subscription state rejection, cross-user composite-FK rejection, duplicate evidence hash rejection, numeric precision, `NULL` versus zero, valid/invalid prediction-to-feature binding, notification dedupe, and Flyway migration order/checksum validation.
-
-For this revision, all six migrations were applied in order to a fresh disposable PostgreSQL 18.6 cluster. The synthetic seed loaded, and manual SQL checks confirmed 19 tables, matching prediction/feature ownership, measured-zero versus unknown usage, exact monetary storage, invalid state rejection, cross-user evidence rejection, duplicate evidence rejection, mismatched prediction snapshot rejection, service-price uniqueness with a `NULL` interval count, and outbox idempotency-key rejection.
-
-## Deliberate boundaries and limitations
-
-- Currency codes are syntax-checked as three uppercase letters. Enforcing membership in the changing ISO 4217 list requires a controlled reference-data table or application validation.
-- PostgreSQL constraints enforce relational tenant ownership, but row reads still require Spring authorization; no RLS policy is installed by these migrations.
-- `evidence_ref`, token references, source references, and audit references must point to encrypted/controlled storage and be removed by the retention/deletion workflow. This schema does not provision object storage or encrypt external objects.
-- State vocabulary and confidence conventions are schema-level defaults from the architecture and should be versioned with API contracts.
-- The fixture dataset does not establish real classifier accuracy or represent production prices or people.
-- These files create the 19 requested product tables; they do not install pgvector, a backend, OAuth providers, or an ML model.
+The seed uses `ON CONFLICT DO NOTHING`. Rerunning avoids duplicates and leaves existing rows unchanged, including stale or manually changed fixture values. It is not a fixture refresh or a production upsert. To test changed fixture definitions, create a new disposable database. The rerun test compares all table contents and deliberately verifies preservation of an existing changed value.
