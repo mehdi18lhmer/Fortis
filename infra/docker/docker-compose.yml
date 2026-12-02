@@ -10,10 +10,13 @@ services:
       POSTGRES_USER: fortis
       POSTGRES_PASSWORD: fortis
       POSTGRES_DB: fortis
-    ports: ["5432:5432"]
+    # Bound to 127.0.0.1: a local development database must not be reachable from the network.
+    # FORTIS_DB_PORT (in .env) moves it off 5432 when another PostgreSQL already uses that port.
+    ports: ["127.0.0.1:${FORTIS_DB_PORT:-5432}:5432"]
+    # The schema is NOT created here: the Spring Boot backend runs Flyway on startup and applies
+    # database/migrations, recording each version in flyway_schema_history (ARCHITECTURE.md §20).
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ../../database/migrations:/docker-entrypoint-initdb.d:ro
 
   searxng:
     # Private web search for the Research Agent (ADR 0005). No API key; local only.

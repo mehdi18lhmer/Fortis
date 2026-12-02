@@ -5,45 +5,49 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.stereotype.Repository;
-
 /**
- * STEP 4 — A temporary ReceiptRepository that keeps receipts in memory.
+ * STEP 4 — A ReceiptRepository that keeps receipts in memory.
  *
- * TEMPORARY: everything is lost when the app stops. It is replaced by a PostgreSQL (JPA)
- * version on Day 10. It is good enough to build and test the whole flow today.
- *
- * @Repository marks this as a storage bean. Spring creates ONE instance and gives it to anyone
- * who asks for a ReceiptRepository (here: ReceiptService).
+ * It is NO LONGER the app's storage: JdbcReceiptRepository (PostgreSQL) replaced it. That is why
+ * the @Repository annotation was removed — without it Spring does not create this bean, so there
+ * is exactly one ReceiptRepository in the app. It stays because fast unit tests
+ * (ReceiptServiceTest, ReceiptControllerTest) use it: they test the RULES without a database.
  *
  * Why ConcurrentHashMap and not HashMap?
  *   A web server handles many requests at the same time, on different threads. A normal HashMap
  *   can break (lose entries, or worse) when two threads write at once. ConcurrentHashMap is
  *   built for that, and its putIfAbsent() is atomic — exactly what saveIfAbsent() promises.
  */
-@Repository
 public class InMemoryReceiptRepository implements ReceiptRepository {
 
-    /** Receipts by idempotency key: this is what makes "one receipt per key" cheap to check. */
-    private final Map<String, Receipt> byKey = new ConcurrentHashMap<>();
+    /** The key of the "one receipt per (user, idempotency key)" rule. */
+    private record OwnerKey(UUID userId, String idempotencyKey) {
+    }
 
-    /** Receipts by id, for findById(). */
+    private final Map<OwnerKey, Receipt> byKey = new ConcurrentHashMap<>();
     private final Map<UUID, Receipt> byId = new ConcurrentHashMap<>();
+    private final Map<UUID, String> texts = new ConcurrentHashMap<>();
 
     @Override
-    public Receipt saveIfAbsent(Receipt receipt) {
+    public Receipt saveIfAbsent(Receipt receipt, String text) {
         // putIfAbsent returns null if the key was free (our receipt is now stored),
         // or the receipt that was already stored for this key (ours is NOT stored).
-        Receipt existing = byKey.putIfAbsent(receipt.idempotencyKey(), receipt);
+        Receipt existing = byKey.putIfAbsent(new OwnerKey(receipt.userId(), receipt.idempotencyKey()), receipt);
         if (existing != null) {
             return existing;
         }
         byId.put(receipt.id(), receipt);
+        texts.put(receipt.id(), text);
         return receipt;
     }
 
     @Override
-    public Optional<Receipt> findById(UUID id) {
-        return Optional.ofNullable(byId.get(id));
+    public Optional<Receipt> findById(UUID userId, UUID id) {
+        return Optional.ofNullable(byId.get(id)).filter(receipt -> receipt.userId().equals(userId));
+    }
+
+    /** For tests: the stored text of a receipt. */
+    public Optional<String> textOf(UUID id) {
+        return Optional.ofNullable(texts.get(id));
     }
 }

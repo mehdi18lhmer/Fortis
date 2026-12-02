@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.fortis.discovery.DiscoveryAlreadyReviewedException;
+import com.fortis.discovery.DiscoveryNotFoundException;
 import com.fortis.ingestion.IdempotencyKeyConflictException;
+import com.fortis.subscriptions.SubscriptionFields;
 
 /**
  * STEP 6 — One place that turns errors into clear JSON for the whole API (ARCHITECTURE.md §11.3).
@@ -46,6 +49,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     /** "type" values: stable ids the app can rely on. They don't need to be real web pages. */
     static final URI VALIDATION_TYPE = URI.create("https://fortis.app/problems/validation");
     static final URI IDEMPOTENCY_CONFLICT_TYPE = URI.create("https://fortis.app/problems/idempotency-key-conflict");
+    static final URI NOT_FOUND_TYPE = URI.create("https://fortis.app/problems/not-found");
+    static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
 
     /**
      * 400 — the input broke a rule from ReceiptRequest (@NotBlank, @Size, @Pattern).
@@ -81,6 +86,40 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setType(IDEMPOTENCY_CONFLICT_TYPE);
         problem.setTitle("Idempotency key conflict");
+        return problem;
+    }
+
+    /** 404 — no such discovery for this user (DiscoveryReviewService). */
+    @ExceptionHandler(DiscoveryNotFoundException.class)
+    ProblemDetail handleNotFound(DiscoveryNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setType(NOT_FOUND_TYPE);
+        problem.setTitle("Not found");
+        return problem;
+    }
+
+    /** 409 — the discovery was already confirmed, corrected or rejected. */
+    @ExceptionHandler(DiscoveryAlreadyReviewedException.class)
+    ProblemDetail handleAlreadyReviewed(DiscoveryAlreadyReviewedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setType(ALREADY_REVIEWED_TYPE);
+        problem.setTitle("Already reviewed");
+        return problem;
+    }
+
+    /**
+     * 400 — the final subscription fields (proposal + corrections) are not usable, e.g. no
+     * merchant. Same "validation" type and "errors" list as a @Valid failure, so the app handles
+     * both the same way.
+     */
+    @ExceptionHandler(SubscriptionFields.InvalidFieldsException.class)
+    ProblemDetail handleInvalidFields(SubscriptionFields.InvalidFieldsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "One or more fields are invalid.");
+        problem.setType(VALIDATION_TYPE);
+        problem.setTitle("Invalid request");
+        problem.setProperty("errors", ex.problems().stream()
+                .map(p -> Map.of("field", p.field(), "message", p.message()))
+                .toList());
         return problem;
     }
 }
