@@ -7,6 +7,7 @@ import { Icon } from "../../src/components/Icon";
 import { useTabBarSpace } from "../../src/components/TabBar";
 import { Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
+import { AccountSection } from "../../src/features/account-subscriptions/AccountSection";
 import { EmptyState, FilterChips, IconButton, LetterTile, LinkButton, SkyBackground, Tag, TopScrim } from "../../src/components/ui";
 import { categoryLabel, cycleAndRenewal, reviewLabel, tileFor } from "../../src/features/subscriptions/present";
 import { byNextRenewal, byPrice, categoriesOf, isRenewingSoon, matchesQuery, needsReview, totalMonthly } from "../../src/features/subscriptions/selectors";
@@ -67,9 +68,12 @@ export default function Subscriptions() {
         <View style={styles.titleRow}>
           <View style={{ flex: 1, gap: 2 }}>
             <T size={26} weight="bold" tracking={-0.02} accessibilityRole="header">{t("subs.title")}</T>
-            <T size={13} color={colors.ink2}>
-              {t("subs.totals", { month: formatMoney({ amount: monthly, currency: "MAD" }), year: formatMoney({ amount: monthly * 12, currency: "MAD" }) })}
-            </T>
+            {/* An empty on-device list is not a real zero (ARCHITECTURE.md §19.6), so no "0 MAD / month". */}
+            {subscriptions.length > 0 ? (
+              <T size={13} color={colors.ink2}>
+                {t("subs.totals", { month: formatMoney({ amount: monthly, currency: "MAD" }), year: formatMoney({ amount: monthly * 12, currency: "MAD" }) })}
+              </T>
+            ) : null}
           </View>
           <IconButton
             icon="bell"
@@ -78,6 +82,10 @@ export default function Subscriptions() {
             onPress={() => router.push("/alerts")}
           />
         </View>
+
+        {/* Subscriptions held by the Fortis backend (ARCHITECTURE.md §18 step 10). The list below is the
+            on-device one, until the whole app reads from the API. */}
+        <AccountSection />
 
         <View style={styles.search}>
           <Icon name="search" size={20} color={colors.muted} />

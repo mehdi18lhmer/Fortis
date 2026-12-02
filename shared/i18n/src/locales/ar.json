@@ -462,5 +462,107 @@
     "usage": "استخدام الهاتف",
     "turnOn": "تفعيل",
     "goHome": "الذهاب إلى الرئيسية"
+  },
+  "account": {
+    "sectionTitle": "من حسابك في Fortis",
+    "devConnect": "للمطوّرين: الاتصال بخادم Fortis",
+    "loading": "جارٍ تحميل اشتراكاتك…",
+    "emptyTitle": "لم يُعثر على أي اشتراك في المصادر المتصلة",
+    "emptyBody": "عندما تؤكّد إيصالًا مع Fortis، يظهر الاشتراك هنا.",
+    "errorOffline": "تعذّر الوصول إلى Fortis حاليًا.",
+    "errorUnauthorized": "لم يعد تسجيل دخولك إلى Fortis صالحًا.",
+    "errorServer": "حدث خطأ من جهة Fortis.",
+    "refreshFailed": "تعذّر التحديث. نعرض آخر البيانات.",
+    "retry": "أعد المحاولة",
+    "signInAgain": "سجّل الدخول مجددًا",
+    "priceUnknown": "السعر غير معروف",
+    "priceWithCycle": "{{amount}} · {{cycle}}",
+    "priceNoCycle": "{{amount}} · فترة الفوترة غير معروفة",
+    "monthly": "≈ {{amount}} شهريًا",
+    "renewalUnknown": "تاريخ التجديد غير معروف",
+    "renewal": "يتجدد في {{date}} · {{source}}",
+    "basis": {
+      "receipt": "من إيصالك",
+      "user": "أدخلته بنفسك",
+      "estimated": "تقديري",
+      "unrecorded": "المصدر غير مسجّل"
+    },
+    "reminder": "تذكير مبرمج في {{date}}",
+    "evidenceCount": "الإثباتات: {{count}}",
+    "coverage": {
+      "NONE_CONNECTED": "الاستخدام: لا يوجد جهاز متصل",
+      "UNKNOWN": "الاستخدام: لم يُقَس بعد"
+    },
+    "state": {
+      "LIKELY": "من إيصال أكّدته",
+      "CONFIRMED_BILLING": "الفوترة مؤكدة",
+      "TRIAL": "فترة تجريبية",
+      "PAYMENT_FAILED": "فشل الدفع",
+      "PAUSED": "متوقف مؤقتًا",
+      "CANCELLATION_REQUESTED": "طُلب الإلغاء ولم يُؤكَّد بعد",
+      "OTHER": "الحالة غير واضحة بعد"
+    },
+    "cycle": {
+      "WEEKLY": "أسبوعيًا",
+      "MONTHLY": "شهريًا",
+      "QUARTERLY": "كل 3 أشهر",
+      "SEMIANNUAL": "كل 6 أشهر",
+      "ANNUAL": "سنويًا",
+      "BIENNIAL": "كل سنتين",
+      "IRREGULAR": "غير منتظم"
+    },
+    "action": {
+      "ADD_PRICE": "الخطوة التالية: أضف السعر من إيصال",
+      "ADD_RENEWAL_DATE": "الخطوة التالية: أضف تاريخ التجديد",
+      "CONFIRM_RENEWAL_DATE": "الخطوة التالية: أكّد تاريخ التجديد لنتمكن من تذكيرك",
+      "REMINDER_SET": "لا شيء مطلوب: سنذكّرك قبل التجديد",
+      "NOTHING_TO_DO": "لا شيء مطلوب حاليًا"
+    },
+    "detailTitle": "الاشتراك",
+    "evidenceTitle": "الإثباتات",
+    "evidenceSource": {
+      "PASTED_TEXT": "إيصال ملصوق",
+      "EMAIL_RECEIPT": "إيصال بالبريد الإلكتروني",
+      "DOCUMENT_UPLOAD": "مستند مرفوع",
+      "OTHER": "مصدر آخر"
+    },
+    "quoteField": {
+      "merchant": "التاجر",
+      "plan": "الباقة",
+      "amount": "المبلغ",
+      "currency": "العملة",
+      "billingCycle": "فترة الفوترة",
+      "renewalDate": "تاريخ التجديد"
+    },
+    "noQuotes": "لا توجد مقتطفات داعمة محفوظة.",
+    "valueTitle": "تقييم القيمة",
+    "value": {
+      "pending": "بانتظار مراجعة الفريق، لا يُعرض بعد",
+      "notYet": "لم يُجرَ بعد",
+      "provisional": "مؤقت، دون بيانات استخدام",
+      "level": {
+        "HIGH": "قيمة جيدة بالنسبة لك",
+        "MODERATE": "يستحق مراجعة سريعة",
+        "LOW": "قيمة قليلة مقارنة بسعره",
+        "INSUFFICIENT_EVIDENCE": "لا توجد معلومات كافية بعد"
+      }
+    },
+    "notFound": "لم يُعثر على هذا الاشتراك.",
+    "dev": {
+      "title": "خادم Fortis (للتطوير)",
+      "intro": "للتطوير فقط. اتصل بخادم Fortis المحلي باستخدام مستخدم التطوير من ملف ‎.env في المستودع.",
+      "url": "عنوان الخادم",
+      "userId": "معرّف المستخدم",
+      "password": "كلمة المرور",
+      "hint": "محاكي iOS: ‏http://localhost:8080 · محاكي Android: ‏http://10.0.2.2:8080 · الهاتف: عنوان حاسوبك على الشبكة",
+      "save": "اختبار وحفظ",
+      "testing": "جارٍ التحقق…",
+      "signOut": "قطع الاتصال",
+      "signedInAs": "متصل باسم {{user}}",
+      "errorUnauthorized": "معرّف المستخدم أو كلمة المرور غير صحيحة.",
+      "errorOffline": "لا رد من {{url}}. هل الخادم يعمل؟",
+      "errorServer": "ردّ الخادم بخطأ ({{status}}).",
+      "missing": "املأ الحقول الثلاثة."
+    }
   }
 }

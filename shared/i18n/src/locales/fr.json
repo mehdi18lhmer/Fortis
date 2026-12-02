@@ -462,5 +462,107 @@
     "usage": "Utilisation du téléphone",
     "turnOn": "Activer",
     "goHome": "Aller à l’accueil"
+  },
+  "account": {
+    "sectionTitle": "Depuis votre compte Fortis",
+    "devConnect": "Développeur : se connecter au backend Fortis",
+    "loading": "Chargement de vos abonnements…",
+    "emptyTitle": "Aucun abonnement découvert dans vos sources connectées",
+    "emptyBody": "Quand vous confirmez un reçu avec Fortis, l'abonnement apparaît ici.",
+    "errorOffline": "Impossible de joindre Fortis pour le moment.",
+    "errorUnauthorized": "Votre connexion à Fortis n'est plus valide.",
+    "errorServer": "Un problème est survenu du côté de Fortis.",
+    "refreshFailed": "Actualisation impossible. Affichage des dernières données.",
+    "retry": "Réessayer",
+    "signInAgain": "Se reconnecter",
+    "priceUnknown": "Prix inconnu",
+    "priceWithCycle": "{{amount}} · {{cycle}}",
+    "priceNoCycle": "{{amount}} · période de facturation inconnue",
+    "monthly": "≈ {{amount}} par mois",
+    "renewalUnknown": "Date de renouvellement inconnue",
+    "renewal": "Renouvellement le {{date}} · {{source}}",
+    "basis": {
+      "receipt": "d'après votre reçu",
+      "user": "saisie par vous",
+      "estimated": "estimée",
+      "unrecorded": "source non enregistrée"
+    },
+    "reminder": "Rappel prévu le {{date}}",
+    "evidenceCount": "Preuves : {{count}}",
+    "coverage": {
+      "NONE_CONNECTED": "Utilisation : aucun appareil connecté",
+      "UNKNOWN": "Utilisation : pas encore mesurée"
+    },
+    "state": {
+      "LIKELY": "D'après un reçu que vous avez confirmé",
+      "CONFIRMED_BILLING": "Facturation confirmée",
+      "TRIAL": "Essai",
+      "PAYMENT_FAILED": "Paiement échoué",
+      "PAUSED": "En pause",
+      "CANCELLATION_REQUESTED": "Résiliation demandée, pas encore confirmée",
+      "OTHER": "Statut pas encore clair"
+    },
+    "cycle": {
+      "WEEKLY": "chaque semaine",
+      "MONTHLY": "chaque mois",
+      "QUARTERLY": "tous les 3 mois",
+      "SEMIANNUAL": "tous les 6 mois",
+      "ANNUAL": "chaque année",
+      "BIENNIAL": "tous les 2 ans",
+      "IRREGULAR": "irrégulier"
+    },
+    "action": {
+      "ADD_PRICE": "Prochaine étape : ajouter le prix depuis un reçu",
+      "ADD_RENEWAL_DATE": "Prochaine étape : ajouter la date de renouvellement",
+      "CONFIRM_RENEWAL_DATE": "Prochaine étape : confirmer la date de renouvellement pour être rappelé",
+      "REMINDER_SET": "Rien à faire : nous vous rappellerons avant le renouvellement",
+      "NOTHING_TO_DO": "Rien à faire pour le moment"
+    },
+    "detailTitle": "Abonnement",
+    "evidenceTitle": "Preuves",
+    "evidenceSource": {
+      "PASTED_TEXT": "Reçu collé",
+      "EMAIL_RECEIPT": "Reçu par e-mail",
+      "DOCUMENT_UPLOAD": "Document importé",
+      "OTHER": "Autre source"
+    },
+    "quoteField": {
+      "merchant": "Marchand",
+      "plan": "Offre",
+      "amount": "Montant",
+      "currency": "Devise",
+      "billingCycle": "Période de facturation",
+      "renewalDate": "Date de renouvellement"
+    },
+    "noQuotes": "Aucun extrait justificatif enregistré.",
+    "valueTitle": "Évaluation de la valeur",
+    "value": {
+      "pending": "En attente de validation par l'équipe, pas encore affichée",
+      "notYet": "Pas encore faite",
+      "provisional": "provisoire, sans données d'utilisation",
+      "level": {
+        "HIGH": "Bonne valeur pour vous",
+        "MODERATE": "Mérite un petit examen",
+        "LOW": "Peu de valeur pour son prix",
+        "INSUFFICIENT_EVIDENCE": "Pas encore assez d'informations"
+      }
+    },
+    "notFound": "Cet abonnement est introuvable.",
+    "dev": {
+      "title": "Backend Fortis (développement)",
+      "intro": "Développement uniquement. Connectez-vous à votre backend Fortis local avec l'utilisateur de test du fichier .env du dépôt.",
+      "url": "Adresse du serveur",
+      "userId": "Identifiant utilisateur",
+      "password": "Mot de passe",
+      "hint": "Simulateur iOS : http://localhost:8080 · Émulateur Android : http://10.0.2.2:8080 · téléphone : l'adresse réseau de votre ordinateur",
+      "save": "Tester et enregistrer",
+      "testing": "Vérification…",
+      "signOut": "Déconnecter",
+      "signedInAs": "Connecté en tant que {{user}}",
+      "errorUnauthorized": "Identifiant ou mot de passe incorrect.",
+      "errorOffline": "Aucune réponse de {{url}}. Le backend est-il lancé ?",
+      "errorServer": "Le serveur a répondu par une erreur ({{status}}).",
+      "missing": "Remplissez les trois champs."
+    }
   }
 }

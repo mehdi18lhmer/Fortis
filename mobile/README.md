@@ -23,14 +23,17 @@ app/                         Expo Router routes
 src/
   theme.ts                   design tokens (colours, gradients, radii, shadows, fonts)
   components/                Text, Icon (design SVG paths), Tap, Motion, TabBar, ui primitives
-  features/subscriptions/    store, selectors, receipt parser, presentation (test fixtures in __fixtures__)
+  features/subscriptions/    on-device store, selectors, receipt parser, presentation (test fixtures in __fixtures__)
+  features/account-subscriptions/  cards from the Fortis API: endpoints, honest labels (labels.ts), section + card
+  api/                       client.ts (fetch + typed errors), session.tsx (SecureStore), useRemote.ts (4 screen states)
   lib/format.ts              locale-aware money and date formatting
 ```
 
 ## Notes
 
-- **No demo data.** The app starts empty and holds only what you add, in memory (resets on relaunch).
-- **Sign-up, log-in, Gmail and the forwarding address need the Fortis backend**, which isn't built yet. Until then those actions show "Not available yet" instead of pretending.
+- **No demo data.** The app starts empty. The on-device list holds only what you add, in memory (resets on relaunch).
+- **Fortis backend (first slice, ARCHITECTURE.md §18 step 10).** The Subscriptions tab has a **"From your Fortis account"** section that reads `GET /v1/subscriptions` from `backend/core`, and each card opens a detail screen (`app/account-subscription/[id].tsx`) with the evidence quotes and value check. Cards say unknown as unknown, show where a renewal date came from, and never show a value label the team has not approved.
+- **Sign-in to the backend is development-only for now** (`app/dev/backend.tsx`, HTTP Basic with the dev fixture user, stored in SecureStore). Open it from the Subscriptions tab ("Developer: connect to the Fortis backend") or with `exp://<host>/--/dev/backend`. Server address: `http://localhost:8080` on the iOS simulator, `http://10.0.2.2:8080` on the Android emulator, your computer's network address on a phone. `EXPO_PUBLIC_API_URL` sets the default. The real sign-up/log-in (OIDC, §20), Gmail and the forwarding address still show "Not available yet".
 - **Receipt extraction** (`receipt.ts`) is a local stand-in for the AI layer. Nothing is saved until the customer confirms.
 - **Languages:** Arabic (RTL), French and English. Strings live in `shared/i18n`, and the device language picks one.
 - **Motion** respects the OS "Reduce Motion" setting.
