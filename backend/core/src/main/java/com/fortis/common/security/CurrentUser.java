@@ -22,29 +22,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class CurrentUser {
 
-    /**
-     * TODO (you) — STEP 2: return the id of the logged-in user.
-     *
-     * Plan:
-     *   1. Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-     *   2. Refuse when nobody is really logged in — throw
-     *      new AuthenticationCredentialsNotFoundException("No logged-in user") if:
-     *        auth == null                                  (no login at all)
-     *        || !auth.isAuthenticated()                    (login attempt, password not checked)
-     *        || auth instanceof AnonymousAuthenticationToken  (Spring's "anonymous" placeholder)
-     *   3. The username IS the user's UUID: return UUID.fromString(auth.getName());
-     *      But UUID.fromString throws IllegalArgumentException for "admin" — catch it and throw
-     *      AuthenticationCredentialsNotFoundException instead: a principal that is not a Fortis
-     *      user must never get any data.
-     *
-     * Why an AuthenticationException? Spring Security turns it into 401 Unauthorized for us.
-     *
-     * Test it with: ./mvnw test -Dtest=CurrentUserTest
-     *
-     * @throws AuthenticationCredentialsNotFoundException if nobody is logged in, or if the
-     *         username is not a UUID
-     */
     public UUID id() {
-        throw new UnsupportedOperationException("TODO step 2: implement CurrentUser.id");
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            throw new AuthenticationCredentialsNotFoundException("No logged-in user");
+        }
+        try {
+            UUID id = UUID.fromString(auth.getName());
+            if (id.toString().equalsIgnoreCase(auth.getName())) {
+                return id;
+            }
+        } catch (IllegalArgumentException ex) {
+            throw new AuthenticationCredentialsNotFoundException("Invalid Fortis principal", ex);
+        }
+        throw new AuthenticationCredentialsNotFoundException("Invalid Fortis principal");
     }
 }
