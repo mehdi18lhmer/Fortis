@@ -462,5 +462,107 @@
     "usage": "Phone usage",
     "turnOn": "Turn on",
     "goHome": "Go to Home"
+  },
+  "account": {
+    "sectionTitle": "From your Fortis account",
+    "devConnect": "Developer: connect to the Fortis backend",
+    "loading": "Loading your subscriptions…",
+    "emptyTitle": "No subscriptions discovered from your connected sources",
+    "emptyBody": "When you confirm a receipt with Fortis, the subscription appears here.",
+    "errorOffline": "Can't reach Fortis right now.",
+    "errorUnauthorized": "Your Fortis sign-in is no longer valid.",
+    "errorServer": "Something went wrong on the Fortis side.",
+    "refreshFailed": "Couldn't refresh. Showing the last data.",
+    "retry": "Try again",
+    "signInAgain": "Sign in again",
+    "priceUnknown": "Price unknown",
+    "priceWithCycle": "{{amount}} · {{cycle}}",
+    "priceNoCycle": "{{amount}} · billing period unknown",
+    "monthly": "≈ {{amount}} per month",
+    "renewalUnknown": "Renewal date unknown",
+    "renewal": "Renews {{date}} · {{source}}",
+    "basis": {
+      "receipt": "from your receipt",
+      "user": "you entered it",
+      "estimated": "estimated",
+      "unrecorded": "source not recorded"
+    },
+    "reminder": "Reminder planned for {{date}}",
+    "evidenceCount": "Evidence: {{count}}",
+    "coverage": {
+      "NONE_CONNECTED": "Usage: no device connected",
+      "UNKNOWN": "Usage: not measured yet"
+    },
+    "state": {
+      "LIKELY": "From a receipt you confirmed",
+      "CONFIRMED_BILLING": "Billing confirmed",
+      "TRIAL": "Trial",
+      "PAYMENT_FAILED": "Payment failed",
+      "PAUSED": "Paused",
+      "CANCELLATION_REQUESTED": "Cancellation requested, not confirmed yet",
+      "OTHER": "Status not clear yet"
+    },
+    "cycle": {
+      "WEEKLY": "weekly",
+      "MONTHLY": "monthly",
+      "QUARTERLY": "every 3 months",
+      "SEMIANNUAL": "every 6 months",
+      "ANNUAL": "yearly",
+      "BIENNIAL": "every 2 years",
+      "IRREGULAR": "irregular"
+    },
+    "action": {
+      "ADD_PRICE": "Next step: add the price from a receipt",
+      "ADD_RENEWAL_DATE": "Next step: add the renewal date",
+      "CONFIRM_RENEWAL_DATE": "Next step: confirm the renewal date so we can remind you",
+      "REMINDER_SET": "Nothing to do: we'll remind you before it renews",
+      "NOTHING_TO_DO": "Nothing to do right now"
+    },
+    "detailTitle": "Subscription",
+    "evidenceTitle": "Evidence",
+    "evidenceSource": {
+      "PASTED_TEXT": "Pasted receipt",
+      "EMAIL_RECEIPT": "Email receipt",
+      "DOCUMENT_UPLOAD": "Uploaded document",
+      "OTHER": "Other source"
+    },
+    "quoteField": {
+      "merchant": "Merchant",
+      "plan": "Plan",
+      "amount": "Amount",
+      "currency": "Currency",
+      "billingCycle": "Billing period",
+      "renewalDate": "Renewal date"
+    },
+    "noQuotes": "No supporting quotes stored.",
+    "valueTitle": "Value check",
+    "value": {
+      "pending": "Waiting for team review, not shown yet",
+      "notYet": "Not done yet",
+      "provisional": "provisional, no usage data",
+      "level": {
+        "HIGH": "Good value for you",
+        "MODERATE": "Worth a quick review",
+        "LOW": "Little value for its cost",
+        "INSUFFICIENT_EVIDENCE": "Not enough information yet"
+      }
+    },
+    "notFound": "This subscription was not found.",
+    "dev": {
+      "title": "Fortis backend (development)",
+      "intro": "Development only. Connect to your local Fortis backend with the dev user from the repository .env file.",
+      "url": "Server address",
+      "userId": "User id",
+      "password": "Password",
+      "hint": "iOS simulator: http://localhost:8080 · Android emulator: http://10.0.2.2:8080 · phone: your computer's network address",
+      "save": "Test and save",
+      "testing": "Checking…",
+      "signOut": "Disconnect",
+      "signedInAs": "Connected as {{user}}",
+      "errorUnauthorized": "Wrong user id or password.",
+      "errorOffline": "No answer from {{url}}. Is the backend running?",
+      "errorServer": "The server answered with an error ({{status}}).",
+      "missing": "Fill in all three fields."
+    }
   }
 }

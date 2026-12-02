@@ -10,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { ApiSessionProvider } from "../src/api/session";
 import { LaunchIntro } from "../src/components/LaunchIntro";
 import { AccountProvider } from "../src/features/account/store";
 import { SubscriptionsProvider } from "../src/features/subscriptions/store";
@@ -40,57 +41,60 @@ export default function RootLayout() {
 
   return (
     <View style={[styles.root, { direction: isRtlLanguage(language) ? "rtl" : "ltr" }]}>
-      <AccountProvider>
-        <SubscriptionsProvider>
-          <StatusBar style="dark" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen
-              name="onboarding"
-              options={{
-                animation: "fade",
-                contentStyle: { backgroundColor: colors.white },
+      <ApiSessionProvider>
+        <AccountProvider>
+          <SubscriptionsProvider>
+            <StatusBar style="dark" />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.canvas },
               }}
-            />
-            <Stack.Screen name="(setup)/language" options={{ animation: "slide_from_right" }} />
-            <Stack.Screen
-              name="sign-up"
-              options={{ animation: "slide_from_right" }}
-            />
-            <Stack.Screen name="verify" />
-            <Stack.Screen name="(setup)/interests" />
-            <Stack.Screen name="connect" />
-            <Stack.Screen name="(setup)/all-set" options={{ animation: "fade", gestureEnabled: false }} />
-            <Stack.Screen name="connect-gmail" />
-            <Stack.Screen name="app-usage" />
-            <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
-            <Stack.Screen name="subscription/[id]" />
-            <Stack.Screen name="alerts" />
-            <Stack.Screen
-              name="add-receipt"
-              options={{
-                presentation: "fullScreenModal",
-                animation: "slide_from_bottom",
-              }}
-            />
-            <Stack.Screen
-              name="choose-plan/[id]"
-              options={{
-                presentation: "formSheet",
-                sheetAllowedDetents: "fitToContents",
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 28,
-                contentStyle: { backgroundColor: colors.white },
-              }}
-            />
-          </Stack>
-        </SubscriptionsProvider>
-      </AccountProvider>
+            >
+              <Stack.Screen name="index" />
+              <Stack.Screen
+                name="onboarding"
+                options={{
+                  animation: "fade",
+                  contentStyle: { backgroundColor: colors.white },
+                }}
+              />
+              <Stack.Screen name="(setup)/language" options={{ animation: "slide_from_right" }} />
+              <Stack.Screen
+                name="sign-up"
+                options={{ animation: "slide_from_right" }}
+              />
+              <Stack.Screen name="verify" />
+              <Stack.Screen name="(setup)/interests" />
+              <Stack.Screen name="connect" />
+              <Stack.Screen name="(setup)/all-set" options={{ animation: "fade", gestureEnabled: false }} />
+              <Stack.Screen name="connect-gmail" />
+              <Stack.Screen name="app-usage" />
+              <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+              <Stack.Screen name="subscription/[id]" />
+              <Stack.Screen name="account-subscription/[id]" />
+              <Stack.Screen name="alerts" />
+              <Stack.Screen
+                name="add-receipt"
+                options={{
+                  presentation: "fullScreenModal",
+                  animation: "slide_from_bottom",
+                }}
+              />
+              <Stack.Screen
+                name="choose-plan/[id]"
+                options={{
+                  presentation: "formSheet",
+                  sheetAllowedDetents: "fitToContents",
+                  sheetGrabberVisible: true,
+                  sheetCornerRadius: 28,
+                  contentStyle: { backgroundColor: colors.white },
+                }}
+              />
+            </Stack>
+          </SubscriptionsProvider>
+        </AccountProvider>
+      </ApiSessionProvider>
       {intro ? <LaunchIntro onDone={endIntro} /> : null}
     </View>
   );
