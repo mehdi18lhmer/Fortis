@@ -41,26 +41,13 @@ public record ValueAssessmentView(
                 NOT_ASSESSED_YET);
     }
 
-    /**
-     * TODO (you) — STEP C1: the draft gate.
-     *
-     * Plan:
-     *   1. boolean approved = approvedVersions.contains(row.policyVersion());
-     *   2. If NOT approved, return a view that HIDES the label:
-     *        level = null, evidenceQuality = null, provisional = false, reasons = List.of(),
-     *        withheldReason = POLICY_NOT_APPROVED
-     *      but still shows: subscriptionId, usageMissing, policyVersion, policyApproved = false, assessedAt.
-     *   3. If approved, show everything:
-     *        provisional = !"INSUFFICIENT_EVIDENCE".equals(row.level()) && "PARTIAL".equals(row.evidenceQuality())
-     *        (the same rule as the Python policy's `provisional` property)
-     *        withheldReason = null, policyApproved = true, reasons = row.reasons().
-     *
-     * Why hide the reasons too? Codes like STRONG_DECLARED_VALUE or LOW_DECLARED_VALUE are the label
-     * in other words. Showing them would show the unapproved label anyway.
-     *
-     * Test it with: ./mvnw test -Dtest=ValueAssessmentViewTest
-     */
     public static ValueAssessmentView from(ValueAssessmentRepository.Latest row, Set<String> approvedVersions) {
-        throw new UnsupportedOperationException("TODO step C1: implement ValueAssessmentView.from");
+        if (!approvedVersions.contains(row.policyVersion())) {
+            return new ValueAssessmentView(row.subscriptionId(), null, null, row.usageMissing(), false,
+                    row.policyVersion(), false, List.of(), row.assessedAt(), POLICY_NOT_APPROVED);
+        }
+        boolean provisional = !"INSUFFICIENT_EVIDENCE".equals(row.level()) && "PARTIAL".equals(row.evidenceQuality());
+        return new ValueAssessmentView(row.subscriptionId(), row.level(), row.evidenceQuality(), row.usageMissing(),
+                provisional, row.policyVersion(), true, row.reasons(), row.assessedAt(), null);
     }
 }

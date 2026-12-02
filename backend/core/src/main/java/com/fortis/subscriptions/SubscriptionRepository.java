@@ -26,6 +26,14 @@ public class SubscriptionRepository {
         this.jdbc = jdbc;
     }
 
+    /** Serializes receipt reconciliation for a user, including the first insert. */
+    public void lockForReconciliation(UUID userId) {
+        jdbc.sql("SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE")
+                .param("userId", userId)
+                .query(UUID.class)
+                .single();
+    }
+
     /**
      * The user's existing, still-active subscription for this merchant, if any.
      * "Reconcile" = a second Canva receipt updates the Canva subscription instead of creating a

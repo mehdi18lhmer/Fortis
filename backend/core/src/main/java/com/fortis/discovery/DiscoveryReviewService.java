@@ -52,40 +52,29 @@ public class DiscoveryReviewService {
         return candidates.findPending(userId);
     }
 
-    /**
-     * TODO (you) — STEP 4: confirm a discovery and create/update the subscription, all in ONE
-     * transaction.
-     *
-     * @Transactional means: Spring opens a database transaction before this method and COMMITS it
-     * when the method returns normally. If ANY exception escapes, it ROLLS BACK every write made
-     * inside — so we never end with a subscription whose candidate still says PENDING, or a
-     * candidate that says CONFIRMED with no subscription. All or nothing.
-     *
-     * Plan (every tool you need is already a field of this class):
-     *   1. DiscoveryCandidate c = candidates.lockForReview(userId, candidateId)
-     *          .orElseThrow(DiscoveryNotFoundException::new);              // 404, also for another user's id
-     *   2. if (!c.isPending()) throw new DiscoveryAlreadyReviewedException(); // 409 (double tap)
-     *   3. Map<String, String> merged = corrections.applyTo(c.fields());
-     *      boolean corrected = !merged.equals(c.fields());
-     *   4. SubscriptionFields f = SubscriptionFields.from(merged, corrections.renewalDate() != null);
-     *      // throws 400 if unusable. The second argument says WHO gave the renewal date: the user
-     *      // (USER_PROVIDED) or the receipt (STATED_ON_EVIDENCE). Step A's reminders need it.
-     *   5. UUID merchantId = merchants.findOrCreate(f.merchant());
-     *   6. Instant now = clock.instant();
-     *      Reconcile: look for subscriptions.findActiveByMerchant(userId, merchantId).
-     *        found     -> subscriptions.updateFromEvidence(userId, thatId, f, now); use thatId
-     *        not found -> UUID newId = subscriptions.insert(userId, merchantId, f, now); use newId
-     *   7. evidence.linkSubscription(userId, c.evidenceId(), subscriptionId);
-     *   8. String status = corrected ? DiscoveryCandidate.CORRECTED : DiscoveryCandidate.CONFIRMED;
-     *      candidates.markReviewed(userId, c.id(), status, subscriptionId, now);
-     *   9. requestAnalysis(userId, c.id());   // step A: costs + reminders for the new data
-     *  10. return new ConfirmResult(subscriptionId, status);
-     *
-     * Test it with: ./mvnw test -Dtest=DiscoveryReviewIntegrationTest
-     */
     @Transactional
     public ConfirmResult confirm(UUID userId, UUID candidateId, DiscoveryCorrections corrections) {
-        throw new UnsupportedOperationException("TODO step 4: implement DiscoveryReviewService.confirm");
+        DiscoveryCandidate candidate = candidates.lockForReview(userId, candidateId)
+                .orElseThrow(DiscoveryNotFoundException::new);
+        if (!candidate.isPending()) {
+            throw new DiscoveryAlreadyReviewedException();
+        }
+        Map<String, String> merged = corrections.applyTo(candidate.fields());
+        SubscriptionFields fields = SubscriptionFields.from(merged, corrections.renewalDate() != null);
+        subscriptions.lockForReconciliation(userId);
+        UUID merchantId = merchants.findOrCreate(fields.merchant());
+        Instant now = clock.instant();
+        UUID subscriptionId = subscriptions.findActiveByMerchant(userId, merchantId)
+                .map(id -> {
+                    subscriptions.updateFromEvidence(userId, id, fields, now);
+                    return id;
+                })
+                .orElseGet(() -> subscriptions.insert(userId, merchantId, fields, now));
+        evidence.linkSubscription(userId, candidate.evidenceId(), subscriptionId);
+        String status = merged.equals(candidate.fields()) ? DiscoveryCandidate.CONFIRMED : DiscoveryCandidate.CORRECTED;
+        candidates.markReviewed(userId, candidate.id(), status, subscriptionId, now);
+        requestAnalysis(userId, candidate.id());
+        return new ConfirmResult(subscriptionId, status);
     }
 
     /**

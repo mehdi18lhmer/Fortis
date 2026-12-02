@@ -27,33 +27,33 @@ public class RecommendationTemplates {
     public static final String REVIEW = "REVIEW";
     public static final String TEMPLATE_REASON = "DETERMINISTIC_TEMPLATE";
 
-    /**
-     * TODO (you) — STEP B1: build the suggestion for one assessment.
-     *
-     * Action, by a.level():
-     *   INSUFFICIENT_EVIDENCE -> KEEP     (no change suggested: we do not know enough)
-     *   HIGH                  -> KEEP
-     *   MODERATE              -> REVIEW
-     *   LOW                   -> REVIEW   (NEVER a cancellation)
-     *
-     * Explanation: start with the sentence for the level, then add the optional sentences, in
-     * this order, each separated by one space:
-     *   1. level sentence (use the constants below: INSUFFICIENT, HIGH, MODERATE, LOW)
-     *   2. if INSUFFICIENT_EVIDENCE and the reasons contain QUESTIONNAIRE_MISSING or
-     *      QUESTIONNAIRE_INCOMPLETE -> ASK_QUESTIONS
-     *   3. if the reasons contain COST_UNAVAILABLE -> COST_UNKNOWN
-     *      else if costSentence(a) is not null -> costSentence(a)
-     *   4. if a.provisional() -> PROVISIONAL
-     *   (Tip: collect the sentences in a List<String>, then String.join(" ", list).)
-     *
-     * Reason codes: a copy of a.reasons() with TEMPLATE_REASON added at the end.
-     *
-     * Return new RecommendationDraft(action, explanation, reasonCodes).
-     *
-     * Test it with: ./mvnw test -Dtest=RecommendationTemplatesTest
-     */
     public RecommendationDraft draft(ValueAssessResponse.Assessment a) {
-        throw new UnsupportedOperationException("TODO step B1: implement RecommendationTemplates.draft");
+        String sentence = switch (a.level()) {
+            case "HIGH" -> HIGH;
+            case "MODERATE" -> MODERATE;
+            case "LOW" -> LOW;
+            default -> INSUFFICIENT;
+        };
+        String action = switch (a.level()) {
+            case "MODERATE", "LOW" -> REVIEW;
+            default -> KEEP;
+        };
+        List<String> sentences = new ArrayList<>();
+        sentences.add(sentence);
+        if ("INSUFFICIENT_EVIDENCE".equals(a.level()) && (a.reasons().contains("QUESTIONNAIRE_MISSING")
+                || a.reasons().contains("QUESTIONNAIRE_INCOMPLETE"))) {
+            sentences.add(ASK_QUESTIONS);
+        }
+        String cost = a.reasons().contains("COST_UNAVAILABLE") ? COST_UNKNOWN : costSentence(a);
+        if (cost != null) {
+            sentences.add(cost);
+        }
+        if (a.provisional()) {
+            sentences.add(PROVISIONAL);
+        }
+        List<String> reasons = new ArrayList<>(a.reasons());
+        reasons.add(TEMPLATE_REASON);
+        return new RecommendationDraft(action, String.join(" ", sentences), reasons);
     }
 
     // --- the sentences (already written; keep them short, factual and calm) ---------------------
