@@ -6,6 +6,8 @@ Implemented now:
 - ``POST /v1/discovery/extract`` — one receipt text in, the Discovery Agent's checked proposal out.
 - ``POST /v1/analysis/run`` — one user's authorized prices + renewal schedules in, the deterministic
   Financial Analyzer and Monitoring Engine results out (``analysis_wire.py``). No LLM.
+- ``POST /v1/value/assess`` — prices + questionnaire answers in, the DRAFT Value Assessment Policy's
+  levels out (``value_wire.py``). No LLM.
 
 Nothing is stored here: Spring Boot owns all data (§19 invariant 3).
 
@@ -37,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fortis_ai.agents import discovery as discovery_agent
 from fortis_ai.api.analysis_wire import AnalysisRunRequest, AnalysisRunResponse, to_response
+from fortis_ai.api.value_wire import ValueAssessRequest, ValueAssessResponse, assess
 from fortis_ai.config import MissingCredentialError, load_env
 from fortis_ai.orchestration.analysis import run_analysis
 
@@ -140,5 +143,16 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
         result = run_analysis(domain_request)  # deterministic; an unexpected error is a bug -> 500
         log.info("analysis request_id=%s status=%s", request.request_id, result.status.value)
         return to_response(result)
+
+    @app.post("/v1/value/assess", response_model=ValueAssessResponse, dependencies=[Depends(require_service_token)])
+    def value_assess(request: ValueAssessRequest) -> ValueAssessResponse:
+        try:
+            response = assess(request)
+        except ValueError:
+            # The typed schema refused an input (e.g. importance 7). Its message names a field,
+            # but only a stable code goes out.
+            raise HTTPException(status_code=422, detail="INVALID_VALUE_REQUEST") from None
+        log.info("value request_id=%s items=%d", request.request_id, len(response.assessments))
+        return response
 
     return app

@@ -59,4 +59,17 @@ final class AnalysisFixtures {
                 new AnalysisRunResponse.Monitoring("SUCCEEDED", "monitoring-v1", List.of(), candidates, statuses, superseded),
                 List.of());
     }
+
+    /** A value-policy answer echoing the request: the same level for every item, as the DRAFT policy. */
+    static ValueAssessResponse valueResponse(ValueAssessRequest request, String level) {
+        var assessments = request.items().stream().map(item -> new ValueAssessResponse.Assessment(
+                item.subscriptionId(), level,
+                "INSUFFICIENT_EVIDENCE".equals(level) ? "INSUFFICIENT" : "PARTIAL", true,
+                !"INSUFFICIENT_EVIDENCE".equals(level), "value-v1-draft", "DRAFT",
+                item.questionnaire() == null ? List.of("POLICY_DRAFT", "QUESTIONNAIRE_MISSING", "USAGE_MISSING")
+                        : List.of("POLICY_DRAFT", "USAGE_MISSING", "STRONG_DECLARED_VALUE"),
+                new ValueAssessResponse.Financial("COMPUTED", "MAD", "MONTHLY", "110.00"))).toList();
+        return new ValueAssessResponse(AnalysisRunRequest.SCHEMA_VERSION, request.requestId(), "value-v1-draft",
+                "DRAFT", assessments);
+    }
 }

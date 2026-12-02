@@ -58,8 +58,8 @@ public class AnalysisWorker {
             UUID userId = UUID.fromString(String.valueOf(event.payload().get("userId")));
             AnalysisService.Outcome outcome = analysis.run(userId, "analysis:" + event.id());
             outbox.markProcessed(event.id());
-            log.info("analysis event={} outcome={} queued={} cancelled={}", event.id(), outcome.status(),
-                    outcome.remindersQueued(), outcome.remindersCancelled());
+            log.info("analysis event={} outcome={} queued={} cancelled={} assessed={}", event.id(), outcome.status(),
+                    outcome.remindersQueued(), outcome.remindersCancelled(), outcome.assessments());
         } catch (AiServiceException e) {
             retry(event, e.code());
         } catch (RuntimeException e) {

@@ -151,4 +151,13 @@ public class SubscriptionRepository {
                         java.util.List.of((UUID[]) rs.getArray("evidence_ids").getArray())))
                 .list();
     }
+
+    /** True if this subscription exists AND belongs to this user. */
+    public boolean existsForUser(UUID userId, UUID subscriptionId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM subscriptions WHERE id = :id AND user_id = :userId)")
+                .param("id", subscriptionId)
+                .param("userId", userId)
+                .query(Boolean.class)
+                .single();
+    }
 }

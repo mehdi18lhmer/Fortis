@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fortis.common.ai.AiServiceException;
+import com.fortis.questionnaire.QuestionnaireRepository;
+import com.fortis.recommendations.RecommendationService;
 import com.fortis.reminders.ReminderRepository;
 import com.fortis.reminders.ReminderService;
 import com.fortis.subscriptions.SubscriptionRepository;
@@ -27,9 +29,11 @@ import com.fortis.users.UserRepository;
  *
  *   read (user's subscriptions + reminder history)
  *     -> build request -> Python POST /v1/analysis/run          (NO transaction: it is a slow call)
+ *     -> STEP B: prices + latest answers -> Python POST /v1/value/assess   (no transaction either)
  *     -> ONE transaction: analysis_runs + analysis_results
  *                         + each due reminder AND its outbox event
  *                         + cancel the queued reminders that are no longer right
+ *                         + STEP B: one value_assessments row + one template recommendation per subscription
  *
  * Same shape as DiscoveryService: the HTTP call is outside the transaction, the writes are inside.
  */
@@ -45,10 +49,16 @@ public class AnalysisService {
     private final UserRepository users;
     private final TransactionTemplate transaction;
     private final Clock clock;
+    private final ValueClient valueClient;
+    private final QuestionnaireRepository questionnaires;
+    private final ValueAssessmentRepository assessments;
+    private final RecommendationService recommendations;
 
     public AnalysisService(SubscriptionRepository subscriptions, ReminderRepository reminders,
             ReminderService reminderService, AnalysisRunRepository runs, AnalysisRequestBuilder builder,
-            AnalysisClient client, UserRepository users, TransactionTemplate transaction, Clock clock) {
+            AnalysisClient client, UserRepository users, TransactionTemplate transaction, Clock clock,
+            ValueClient valueClient, QuestionnaireRepository questionnaires, ValueAssessmentRepository assessments,
+            RecommendationService recommendations) {
         this.subscriptions = subscriptions;
         this.reminders = reminders;
         this.reminderService = reminderService;
@@ -58,12 +68,16 @@ public class AnalysisService {
         this.users = users;
         this.transaction = transaction;
         this.clock = clock;
+        this.valueClient = valueClient;
+        this.questionnaires = questionnaires;
+        this.assessments = assessments;
+        this.recommendations = recommendations;
     }
 
     /** What happened (for logs and tests). */
-    public record Outcome(String status, int remindersQueued, int remindersCancelled) {
-        static final Outcome ALREADY_DONE = new Outcome("ALREADY_DONE", 0, 0);
-        static final Outcome NOTHING_TO_ANALYZE = new Outcome("NOTHING_TO_ANALYZE", 0, 0);
+    public record Outcome(String status, int remindersQueued, int remindersCancelled, int assessments) {
+        static final Outcome ALREADY_DONE = new Outcome("ALREADY_DONE", 0, 0, 0);
+        static final Outcome NOTHING_TO_ANALYZE = new Outcome("NOTHING_TO_ANALYZE", 0, 0, 0);
     }
 
     /** Runs with "today" in the user's own time zone. */
@@ -88,6 +102,13 @@ public class AnalysisService {
         AnalysisRunRequest request = builder.build(userId, requestId, asOf, zone, subs, reminders.history(userId));
 
         AnalysisRunResponse response = client.run(request); // slow: outside any transaction
+
+        // STEP B: the value policy, with each subscription's raw price and its latest answers.
+        Map<UUID, QuestionnaireRepository.Stored> answers = new LinkedHashMap<>();
+        for (ForAnalysis s : subs) {
+            questionnaires.latest(userId, s.id()).ifPresent(q -> answers.put(s.id(), q));
+        }
+        ValueAssessResponse value = valueClient.assess(valueRequest(requestId, subs, answers));
 
         // Only act on subscriptions WE sent. Python cannot make us touch anything else.
         Set<String> sent = subs.stream().map(s -> s.id().toString()).collect(Collectors.toSet());
@@ -114,8 +135,46 @@ public class AnalysisService {
                     cancelled++;
                 }
             }
-            return new Outcome(response.status(), queued, cancelled);
+            int assessed = storeValue(userId, runId, value, subs, answers, now);
+            return new Outcome(response.status(), queued, cancelled, assessed);
         });
+    }
+
+    /** STEP B: the value request — raw prices (same as for the Financial Analyzer) + answers, never notes. */
+    private static ValueAssessRequest valueRequest(String requestId, List<ForAnalysis> subs,
+            Map<UUID, QuestionnaireRepository.Stored> answers) {
+        List<ValueAssessRequest.Item> items = new ArrayList<>();
+        for (ForAnalysis s : subs) {
+            AnalysisRunRequest.Price p = AnalysisRequestBuilder.price(s);
+            QuestionnaireRepository.Stored q = answers.get(s.id());
+            items.add(new ValueAssessRequest.Item(
+                    s.id().toString(),
+                    new ValueAssessRequest.Price(p.amount(), p.currency(), p.billingCycle()),
+                    q == null ? null : new ValueAssessRequest.Questionnaire(
+                            q.id().toString(), q.questionnaireVersion(), q.answers().importance(),
+                            q.answers().satisfaction(), q.answers().affordability(), q.answers().replaceability(),
+                            q.answers().purpose())));
+        }
+        return new ValueAssessRequest(AnalysisRunRequest.SCHEMA_VERSION, "value:" + requestId, items);
+    }
+
+    /** STEP B: one assessment + one template recommendation per subscription we sent. */
+    private int storeValue(UUID userId, UUID runId, ValueAssessResponse value, List<ForAnalysis> subs,
+            Map<UUID, QuestionnaireRepository.Stored> answers, Instant now) {
+        Map<String, ForAnalysis> byId = new LinkedHashMap<>();
+        subs.forEach(s -> byId.put(s.id().toString(), s));
+        int stored = 0;
+        for (ValueAssessResponse.Assessment a : value.assessments()) {
+            ForAnalysis s = byId.get(a.subscriptionId());
+            if (s == null) {
+                continue; // not a subscription we sent: ignore
+            }
+            QuestionnaireRepository.Stored q = answers.get(s.id());
+            UUID assessmentId = assessments.insert(userId, s.id(), runId, q == null ? null : q.id(), a, now);
+            recommendations.recordForAssessment(userId, s.id(), assessmentId, a, s.evidenceIds(), now);
+            stored++;
+        }
+        return stored;
     }
 
     private static Map<String, String> versions(AnalysisRunResponse r) {

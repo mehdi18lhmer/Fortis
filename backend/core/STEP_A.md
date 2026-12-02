@@ -34,7 +34,7 @@ Config renamed: `fortis.discovery.worker.enabled` → `fortis.workers.enabled` (
 | A1 | `analysis/AnalysisRequestBuilder.schedule()` — only send a renewal date we can prove | `./mvnw test -Dtest=AnalysisRequestBuilderTest` |
 | A2 | `reminders/ReminderService.queueDue()` — reminder + outbox event in one transaction | `./mvnw test -Dtest=ReminderServiceIntegrationTest` |
 
-Do them **after** TODOs 1–4 from `STEPS_1-4.md`. With all 6 done, `./mvnw test` shows **114 tests, 0 failures**.
+Do them **after** TODOs 1–4 from `STEPS_1-4.md`. The next step continues in `STEP_B.md` (2 more TODOs; with all 8 done: **135 tests, 0 failures**).
 
 ## Decisions and known limits
 

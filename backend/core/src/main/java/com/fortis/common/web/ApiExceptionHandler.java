@@ -20,6 +20,7 @@ import com.fortis.discovery.DiscoveryAlreadyReviewedException;
 import com.fortis.discovery.DiscoveryNotFoundException;
 import com.fortis.ingestion.IdempotencyKeyConflictException;
 import com.fortis.subscriptions.SubscriptionFields;
+import com.fortis.subscriptions.SubscriptionNotFoundException;
 
 /**
  * STEP 6 — One place that turns errors into clear JSON for the whole API (ARCHITECTURE.md §11.3).
@@ -89,9 +90,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 404 — no such discovery for this user (DiscoveryReviewService). */
-    @ExceptionHandler(DiscoveryNotFoundException.class)
-    ProblemDetail handleNotFound(DiscoveryNotFoundException ex) {
+    /** 404 — no such discovery / subscription for this user. */
+    @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class})
+    ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
         problem.setTitle("Not found");

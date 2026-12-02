@@ -45,6 +45,9 @@ class AnalysisServiceIntegrationTest {
     @MockitoBean
     private AnalysisClient client;
 
+    @MockitoBean
+    private ValueClient valueClient;
+
     @Autowired
     private AnalysisService analysis;
 
@@ -66,6 +69,11 @@ class AnalysisServiceIntegrationTest {
     void setUp() {
         jdbc.sql("UPDATE outbox_events SET processed_at = now() WHERE processed_at IS NULL").update();
         user = TestUsers.create(jdbc);
+        valuePolicyAnswers("INSUFFICIENT_EVIDENCE");
+    }
+
+    private void valuePolicyAnswers(String level) {
+        doAnswer(call -> AnalysisFixtures.valueResponse(call.getArgument(0), level)).when(valueClient).assess(any());
     }
 
     /**
@@ -233,5 +241,85 @@ class AnalysisServiceIntegrationTest {
                 .param("u", user).query(Integer.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT count(*) FROM outbox_events WHERE event_type = 'ANALYSIS_REQUESTED' AND aggregate_id = :u")
                 .param("u", pastOnly).query(Integer.class).single()).isZero();
+    }
+
+    // ---- STEP B: value assessment + template recommendation ---------------------------------
+
+    @Test
+    void eachSubscriptionGetsAnAssessmentAndADraftTemplateRecommendation() {
+        UUID sub = subscription(jdbc, user, RENEWAL, "STATED_ON_EVIDENCE");
+        engineAnswers(false);
+
+        var outcome = analysis.run(user, "analysis:value-1", AS_OF, ZONE);
+
+        assertThat(outcome.assessments()).isEqualTo(1);
+        var assessment = jdbc.sql("""
+                        SELECT id, level, evidence_quality, usage_missing, policy_version, reasons_json::text AS reasons,
+                               analysis_run_id IS NOT NULL AS has_run
+                          FROM value_assessments WHERE user_id = :u AND subscription_id = :s""")
+                .param("u", user).param("s", sub).query().singleRow();
+        assertThat(assessment).containsEntry("level", "INSUFFICIENT_EVIDENCE").containsEntry("usage_missing", true)
+                .containsEntry("policy_version", "value-v1-draft").containsEntry("has_run", true);
+        var recommendation = jdbc.sql("""
+                        SELECT action, status, explanation, model_version, requires_user_approval, assessment_id,
+                               jsonb_array_length(evidence_refs) AS evidence
+                          FROM recommendations WHERE user_id = :u AND subscription_id = :s""")
+                .param("u", user).param("s", sub).query().singleRow();
+        assertThat(recommendation).containsEntry("action", "KEEP")
+                .containsEntry("status", "DRAFT") // the policy is a DRAFT: not shown to users
+                .containsEntry("requires_user_approval", true)
+                .containsEntry("assessment_id", assessment.get("id"))
+                .containsEntry("evidence", 1);
+        assertThat(recommendation.get("model_version")).isNull(); // no LLM wrote it
+        assertThat((String) recommendation.get("explanation")).contains("Answer a few short questions");
+    }
+
+    @Test
+    void theLatestAnswersAreSentButNeverTheNotes() {
+        UUID sub = subscription(jdbc, user, RENEWAL, "STATED_ON_EVIDENCE");
+        UUID answers = jdbc.sql("""
+                        INSERT INTO questionnaire_responses (user_id, subscription_id, importance, satisfaction,
+                                                             affordability, replaceability, notes, questionnaire_version)
+                        VALUES (:u, :s, 5, 4, 'MANAGEABLE', 'HARD', 'private synthetic note', 'questionnaire-v1')
+                        RETURNING id""")
+                .param("u", user).param("s", sub).query(UUID.class).single();
+        engineAnswers(false);
+        valuePolicyAnswers("HIGH");
+
+        analysis.run(user, "analysis:value-2", AS_OF, ZONE);
+
+        ArgumentCaptor<ValueAssessRequest> sent = ArgumentCaptor.forClass(ValueAssessRequest.class);
+        verify(valueClient).assess(sent.capture());
+        var item = sent.getValue().items().getFirst();
+        assertThat(item.questionnaire().importance()).isEqualTo(5);
+        assertThat(item.questionnaire().responseId()).isEqualTo(answers.toString());
+        assertThat(sent.getValue().toString()).doesNotContain("private synthetic note");
+        assertThat(jdbc.sql("SELECT questionnaire_response_id FROM value_assessments WHERE user_id = :u")
+                .param("u", user).query(UUID.class).single()).isEqualTo(answers);
+    }
+
+    @Test
+    void aNewAssessmentExpiresTheOlderOpenRecommendation() {
+        subscription(jdbc, user, RENEWAL, "STATED_ON_EVIDENCE");
+        engineAnswers(false);
+        analysis.run(user, "analysis:value-3a", AS_OF, ZONE);
+        valuePolicyAnswers("HIGH");
+
+        analysis.run(user, "analysis:value-3b", AS_OF, ZONE);
+
+        assertThat(jdbc.sql("SELECT action || ':' || status FROM recommendations WHERE user_id = :u ORDER BY created_at, status")
+                .param("u", user).query(String.class).list()).containsExactlyInAnyOrder("KEEP:EXPIRED", "KEEP:DRAFT");
+        assertThat(count("SELECT count(*) FROM value_assessments WHERE user_id = :u")).isEqualTo(2);
+    }
+
+    @Test
+    void ifTheValuePolicyIsDownNothingOfTheRunIsWritten() {
+        subscription(jdbc, user, RENEWAL, "STATED_ON_EVIDENCE");
+        engineAnswers(true);
+        doThrow(new AiServiceException("AI_HTTP_503")).when(valueClient).assess(any());
+
+        assertThatThrownBy(() -> analysis.run(user, "analysis:value-4", AS_OF, ZONE)).isInstanceOf(AiServiceException.class);
+        assertThat(count("SELECT count(*) FROM analysis_runs WHERE user_id = :u")).isZero();
+        assertThat(count("SELECT count(*) FROM reminders WHERE user_id = :u")).isZero(); // retried later as a whole
     }
 }
