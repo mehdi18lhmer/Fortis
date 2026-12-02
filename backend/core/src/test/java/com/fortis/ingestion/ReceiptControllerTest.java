@@ -24,6 +24,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.fortis.common.ClockConfig;
+import com.fortis.common.outbox.InMemoryOutbox;
+import com.fortis.common.security.CurrentUser;
+import com.fortis.common.security.NoLoginUsersConfig;
+import com.fortis.common.security.SecurityConfig;
+import com.fortis.support.TestUsers;
 
 /**
  * STEP 7 — Tests the whole HTTP behaviour of POST /v1/evidence/receipts.
@@ -33,16 +38,23 @@ import com.fortis.common.ClockConfig;
  * ones: these tests run the true flow controller -> service -> in-memory repository.
  * MockMvc sends fake HTTP requests without opening a real port.
  *
+ * No database here: these are the FAST tests of the HTTP rules. The same endpoint against a real
+ * PostgreSQL is tested in ReceiptIntakeIntegrationTest.
+ * Every request is sent "as" USER (TestUsers.as) — except the tests that check 401.
+ *
  * The repository is shared by all tests in this class, so every test uses its own unique key
  * (newKey()). Otherwise one test's receipt could cause a 409 in another test.
  */
 @WebMvcTest(ReceiptController.class)
-@Import({ReceiptService.class, InMemoryReceiptRepository.class, ClockConfig.class})
+@Import({ReceiptService.class, InMemoryReceiptRepository.class, InMemoryOutbox.class, ClockConfig.class,
+        SecurityConfig.class, NoLoginUsersConfig.class, CurrentUser.class})
 class ReceiptControllerTest {
 
     private static final String URL = "/v1/evidence/receipts";
     private static final String UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
     private static final String ISO_INSTANT_PATTERN = "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$";
+
+    private static final UUID USER = UUID.fromString("00000000-0000-4000-8000-0000000000aa");
 
     @Autowired
     private MockMvc mvc;
@@ -56,7 +68,7 @@ class ReceiptControllerTest {
     }
 
     private ResultActions send(String body) throws Exception {
-        return mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post(URL).with(TestUsers.as(USER)).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     // ---- Step 3: a new receipt -> 201 Created ---------------------------------------------
@@ -181,7 +193,7 @@ class ReceiptControllerTest {
 
     @Test
     void unsupportedMethodReturns405ProblemDetail() throws Exception {
-        mvc.perform(get(URL))
+        mvc.perform(get(URL).with(TestUsers.as(USER)))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(405))
@@ -191,7 +203,32 @@ class ReceiptControllerTest {
 
     @Test
     void wrongContentTypeIsRejectedWith415() throws Exception {
-        mvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content("Canva Pro 110 MAD"))
+        mvc.perform(post(URL).with(TestUsers.as(USER)).contentType(MediaType.TEXT_PLAIN).content("Canva Pro 110 MAD"))
                 .andExpect(status().isUnsupportedMediaType());
+    }
+
+    // ---- Step 2: security -------------------------------------------------------------------
+
+    @Test
+    void withoutLoginTheAnswerIs401AndNothingIsSaved() throws Exception {
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json(newKey(), "Canva Pro 110 MAD")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void wrongPasswordIs401() throws Exception {
+        mvc.perform(post(URL).with(org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.httpBasic(USER.toString(), "wrong-password"))
+                .contentType(MediaType.APPLICATION_JSON).content(json(newKey(), "Canva Pro 110 MAD")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aLoggedInPrincipalThatIsNotAFortisUserIs401() throws Exception {
+        // CurrentUser refuses a username that is not a user UUID.
+        mvc.perform(post(URL).with(org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.user("admin"))
+                .contentType(MediaType.APPLICATION_JSON).content(json(newKey(), "Canva Pro 110 MAD")))
+                .andExpect(status().isUnauthorized());
     }
 }
