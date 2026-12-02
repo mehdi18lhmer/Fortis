@@ -4,7 +4,10 @@ Implemented now:
 
 - ``GET  /v1/health`` — status and versions only, no user data, no authentication.
 - ``POST /v1/discovery/extract`` — one receipt text in, the Discovery Agent's checked proposal out.
-  Nothing is stored here: Spring Boot owns all data (§19 invariant 3).
+- ``POST /v1/analysis/run`` — one user's authorized prices + renewal schedules in, the deterministic
+  Financial Analyzer and Monitoring Engine results out (``analysis_wire.py``). No LLM.
+
+Nothing is stored here: Spring Boot owns all data (§19 invariant 3).
 
 Service-to-service authentication: every call except health must carry
 ``X-Fortis-Service-Token`` equal to ``FORTIS_AI_SERVICE_TOKEN`` (repository-root ``.env``).
@@ -27,11 +30,15 @@ import os
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from fortis_ai.agents import discovery as discovery_agent
+from fortis_ai.api.analysis_wire import AnalysisRunRequest, AnalysisRunResponse, to_response
 from fortis_ai.config import MissingCredentialError, load_env
+from fortis_ai.orchestration.analysis import run_analysis
 
 SCHEMA_VERSION = "ai-api-v1"
 TOKEN_HEADER = "X-Fortis-Service-Token"
@@ -90,6 +97,13 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
     extract = extractor or discovery_agent.discover
     app = FastAPI(title="Fortis AI (private)", docs_url=None, redoc_url=None, openapi_url=None)
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:
+        # FastAPI's default 422 body echoes the rejected INPUT (it could be a receipt). Send only
+        # where the problem is and its type, never the value.
+        where = [{"loc": [str(part) for part in e.get("loc", ())], "type": e.get("type")} for e in error.errors()]
+        return JSONResponse(status_code=422, content={"detail": "INVALID_REQUEST", "errors": where[:20]})
+
     @app.get("/v1/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "schema_version": SCHEMA_VERSION, "discovery_agent_version": discovery_agent.AGENT_VERSION}
@@ -114,5 +128,17 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
             agent=AgentOut(model_id=result.model, prompt_version=discovery_agent.PROMPT_VERSION,
                            agent_version=discovery_agent.AGENT_VERSION, latency_ms=result.latency_ms),
         )
+
+    @app.post("/v1/analysis/run", response_model=AnalysisRunResponse, dependencies=[Depends(require_service_token)])
+    def analysis_run(request: AnalysisRunRequest) -> AnalysisRunResponse:
+        try:
+            domain_request = request.to_domain()
+        except ValueError:
+            # The analyzers' own validation (bad zone, conflicting schedules, …). Their messages can
+            # contain input values, so only a stable code goes out (orchestration.py docstring).
+            raise HTTPException(status_code=422, detail="INVALID_ANALYSIS_REQUEST") from None
+        result = run_analysis(domain_request)  # deterministic; an unexpected error is a bug -> 500
+        log.info("analysis request_id=%s status=%s", request.request_id, result.status.value)
+        return to_response(result)
 
     return app

@@ -137,6 +137,14 @@ class DiscoveryReviewIntegrationTest {
         assertThat(candidateRow.get("reviewed_at")).isNotNull();
         assertThat(jdbc.sql("SELECT subscription_id FROM evidence WHERE id = :e")
                 .param("e", candidateRow.get("evidence_id")).query(UUID.class).single()).isEqualTo(subscriptionId);
+        // Step A: the date came from the receipt, and an analysis was requested in the same transaction.
+        assertThat(jdbc.sql("SELECT next_renewal_basis FROM subscriptions WHERE id = :id")
+                .param("id", subscriptionId).query(String.class).single()).isEqualTo("STATED_ON_EVIDENCE");
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM outbox_events
+                         WHERE event_type = 'ANALYSIS_REQUESTED' AND idempotency_key = :k AND aggregate_id = :u""")
+                .param("k", "analysis:candidate-confirmed:" + candidateId).param("u", user)
+                .query(Integer.class).single()).isEqualTo(1);
     }
 
     @Test
@@ -187,6 +195,9 @@ class DiscoveryReviewIntegrationTest {
         var sub = subscription(UUID.fromString(JsonPath.read(body, "$.subscriptionId")));
         assertThat(sub).containsEntry("plan", "Pro");
         assertThat(sub.get("next_renewal").toString()).isEqualTo("2027-01-05");
+        assertThat(jdbc.sql("SELECT next_renewal_basis FROM subscriptions WHERE id = :id")
+                .param("id", UUID.fromString(JsonPath.read(body, "$.subscriptionId"))).query(String.class).single())
+                .isEqualTo("USER_PROVIDED"); // the user typed the date
     }
 
     @Test
@@ -207,6 +218,9 @@ class DiscoveryReviewIntegrationTest {
         confirm(user, candidateId, null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("merchant"));
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox_events WHERE idempotency_key = :k")
+                .param("k", "analysis:candidate-confirmed:" + candidateId).query(Integer.class).single())
+                .isZero(); // rolled back together with the failed confirm
         // The failed confirm rolled back: still pending, no subscription.
         assertThat(jdbc.sql("SELECT review_status FROM discovery_candidates WHERE id = :id")
                 .param("id", candidateId).query(String.class).single()).isEqualTo("PENDING_USER_REVIEW");

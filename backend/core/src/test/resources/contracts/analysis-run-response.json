@@ -1,0 +1,137 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "analysis:contract-1",
+  "status": "COMPLETED",
+  "orchestrator_version": "orchestrator-v1",
+  "as_of": "2026-12-18",
+  "time_zone": "Africa/Casablanca",
+  "financial": {
+    "status": "SUCCEEDED",
+    "component_version": "financial-v1",
+    "errors": [],
+    "items": [
+      {
+        "subscription_id": "sub-canva",
+        "status": "COMPUTED",
+        "original_amount": "110.00",
+        "currency": "MAD",
+        "billing_cycle": "MONTHLY",
+        "monthly_equivalent": "110.00",
+        "monthly_equivalent_display": "110.00",
+        "annual_equivalent": "1320.00",
+        "annual_equivalent_display": "1320.00",
+        "assumption": "Billed monthly: monthly equivalent = amount; annual equivalent = amount x 12.",
+        "error_code": null
+      },
+      {
+        "subscription_id": "sub-cloud",
+        "status": "COMPUTED",
+        "original_amount": "1200.00",
+        "currency": "MAD",
+        "billing_cycle": "YEARLY",
+        "monthly_equivalent": "100.00",
+        "monthly_equivalent_display": "100.00",
+        "annual_equivalent": "1200.00",
+        "annual_equivalent_display": "1200.00",
+        "assumption": "Billed yearly: monthly equivalent = amount / 12; annual equivalent = amount.",
+        "error_code": null
+      },
+      {
+        "subscription_id": "sub-unknown",
+        "status": "UNKNOWN_AMOUNT",
+        "original_amount": null,
+        "currency": null,
+        "billing_cycle": "UNKNOWN",
+        "monthly_equivalent": null,
+        "monthly_equivalent_display": null,
+        "annual_equivalent": null,
+        "annual_equivalent_display": null,
+        "assumption": "Amount unknown: no monthly or annual equivalent is computed.",
+        "error_code": null
+      }
+    ],
+    "totals": [
+      {
+        "currency": "MAD",
+        "monthly_total": "210.00",
+        "monthly_total_display": "210.00",
+        "annual_total": "2520.00",
+        "annual_total_display": "2520.00",
+        "subscription_count": 2
+      }
+    ],
+    "excluded_unknown": 1,
+    "totals_complete": false
+  },
+  "monitoring": {
+    "status": "SUCCEEDED",
+    "component_version": "monitoring-v1",
+    "errors": [],
+    "candidates": [
+      {
+        "subscription_id": "sub-canva",
+        "kind": "RENEWAL_UPCOMING",
+        "target_date": "2026-12-21",
+        "lead_days": 3,
+        "fire_on": "2026-12-18",
+        "notify_on": "2026-12-18",
+        "days_until": 3,
+        "is_catch_up": false,
+        "date_basis": "STATED_ON_EVIDENCE",
+        "flags": [
+          "BILLING_DATE_ZONE_UNKNOWN",
+          "OLDER_LEADS_SKIPPED",
+          "TARGET_DATE_CHANGED"
+        ],
+        "dedup_key": "monitoring-v1|user-0001|sub-canva|RENEWAL_UPCOMING|2026-12-21|3"
+      }
+    ],
+    "statuses": [
+      {
+        "subscription_id": "sub-canva",
+        "kind": "RENEWAL_UPCOMING",
+        "outcome": "CANDIDATE_DUE",
+        "target_date": "2026-12-21",
+        "date_basis": "STATED_ON_EVIDENCE",
+        "flags": [
+          "BILLING_DATE_ZONE_UNKNOWN",
+          "OLDER_LEADS_SKIPPED",
+          "TARGET_DATE_CHANGED"
+        ],
+        "next_check_on": null
+      },
+      {
+        "subscription_id": "sub-cloud",
+        "kind": "RENEWAL_UPCOMING",
+        "outcome": "NO_DATE",
+        "target_date": null,
+        "date_basis": "UNKNOWN",
+        "flags": [],
+        "next_check_on": null
+      },
+      {
+        "subscription_id": "sub-unknown",
+        "kind": "RENEWAL_UPCOMING",
+        "outcome": "NO_DATE",
+        "target_date": null,
+        "date_basis": "UNKNOWN",
+        "flags": [],
+        "next_check_on": null
+      }
+    ],
+    "superseded": [
+      {
+        "subscription_id": "sub-canva",
+        "kind": "RENEWAL_UPCOMING",
+        "target_date": "2026-12-28",
+        "lead_days": 7,
+        "delivery_status": "QUEUED",
+        "reason": "TARGET_DATE_CHANGED"
+      }
+    ]
+  },
+  "notes": [
+    "FINANCIAL_TOTALS_EXCLUDE_UNKNOWN_PRICES",
+    "SUBSCRIPTION_SCHEDULED_WITH_UNUSABLE_PRICE"
+  ]
+}

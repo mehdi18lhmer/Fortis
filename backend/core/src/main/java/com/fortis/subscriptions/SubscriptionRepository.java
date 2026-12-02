@@ -49,9 +49,10 @@ public class SubscriptionRepository {
     public UUID insert(UUID userId, UUID merchantId, SubscriptionFields f, Instant now) {
         return jdbc.sql("""
                         INSERT INTO subscriptions (user_id, merchant_id, plan, amount, currency, billing_cycle,
-                                                   next_renewal, state, last_verified_at, created_at, updated_at)
+                                                   next_renewal, next_renewal_basis, state, last_verified_at,
+                                                   created_at, updated_at)
                         VALUES (:userId, :merchantId, :plan, :amount, :currency, :cycle,
-                                :renewal, :state, :now, :now, :now)
+                                :renewal, :basis, :state, :now, :now, :now)
                         RETURNING id
                         """)
                 .param("userId", userId)
@@ -61,6 +62,7 @@ public class SubscriptionRepository {
                 .param("currency", f.currency())
                 .param("cycle", f.billingCycle())
                 .param("renewal", f.renewalDate())
+                .param("basis", f.renewalDateBasis())
                 .param("state", INITIAL_STATE)
                 .param("now", now.atOffset(ZoneOffset.UTC))
                 .query(UUID.class)
@@ -73,7 +75,8 @@ public class SubscriptionRepository {
      * renewal date on a new receipt must not erase a known one.
      *
      * Amount and currency always change TOGETHER (both from the new evidence or both kept), so a
-     * row can never mix a new amount with an old currency.
+     * row can never mix a new amount with an old currency. The renewal date and its basis change
+     * together too, for the same reason.
      *
      * LIMITATION (first slice): an OLDER receipt confirmed later can overwrite newer values. A
      * later version should compare the evidence dates.
@@ -85,6 +88,7 @@ public class SubscriptionRepository {
                                amount = CASE WHEN CAST(:amount AS numeric) IS NULL THEN amount ELSE :amount END,
                                currency = CASE WHEN CAST(:amount AS numeric) IS NULL THEN currency ELSE :currency END,
                                billing_cycle = COALESCE(:cycle, billing_cycle),
+                               next_renewal_basis = CASE WHEN CAST(:renewal AS date) IS NULL THEN next_renewal_basis ELSE :basis END,
                                next_renewal = COALESCE(:renewal, next_renewal),
                                last_verified_at = :now,
                                updated_at = :now
@@ -95,9 +99,56 @@ public class SubscriptionRepository {
                 .param("currency", f.currency())
                 .param("cycle", f.billingCycle())
                 .param("renewal", f.renewalDate())
+                .param("basis", f.renewalDateBasis())
                 .param("now", now.atOffset(ZoneOffset.UTC))
                 .param("id", subscriptionId)
                 .param("userId", userId)
                 .update();
+    }
+
+    /**
+     * Everything the analysis needs about one subscription (ARCHITECTURE.md §7.1 snapshot, minimal).
+     *
+     * @param evidenceIds the evidence rows that support it (sent as evidence_refs: ids only, never text)
+     */
+    public record ForAnalysis(
+            UUID id,
+            java.math.BigDecimal amount,
+            String currency,
+            String billingCycle,
+            String state,
+            java.time.LocalDate nextRenewal,
+            String nextRenewalBasis,
+            java.util.List<UUID> evidenceIds) {
+    }
+
+    /**
+     * The user's subscriptions that can still renew (not cancelled/expired), oldest first.
+     * Only THIS user's rows: the analysis request is built from them, so nothing of another
+     * user can ever reach the Python service.
+     */
+    public java.util.List<ForAnalysis> findForAnalysis(UUID userId) {
+        return jdbc.sql("""
+                        SELECT s.id, s.amount, s.currency, s.billing_cycle, s.state, s.next_renewal,
+                               s.next_renewal_basis,
+                               ARRAY(SELECT e.id FROM evidence e
+                                      WHERE e.user_id = s.user_id AND e.subscription_id = s.id
+                                      ORDER BY e.captured_at, e.id) AS evidence_ids
+                          FROM subscriptions s
+                         WHERE s.user_id = :userId
+                           AND s.state NOT IN ('CANCELLED_CONFIRMED', 'EXPIRED')
+                         ORDER BY s.created_at, s.id
+                        """)
+                .param("userId", userId)
+                .query((rs, n) -> new ForAnalysis(
+                        rs.getObject("id", UUID.class),
+                        rs.getBigDecimal("amount"),
+                        rs.getString("currency"),
+                        rs.getString("billing_cycle"),
+                        rs.getString("state"),
+                        rs.getObject("next_renewal", java.time.LocalDate.class),
+                        rs.getString("next_renewal_basis"),
+                        java.util.List.of((UUID[]) rs.getArray("evidence_ids").getArray())))
+                .list();
     }
 }

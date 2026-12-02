@@ -34,7 +34,7 @@ Each one is a method that throws `UnsupportedOperationException("TODO …")`. It
 | 3 | `discovery/ExtractionValidator.validate()` | `./mvnw test -Dtest=ExtractionValidatorTest` | Pure Java logic, no database. |
 | 4 | `discovery/DiscoveryReviewService.confirm()` | `./mvnw test -Dtest=DiscoveryReviewIntegrationTest` | Ties it all together in one `@Transactional`. |
 
-When all 4 are done, `./mvnw test` must show **87 tests, 0 failures**. Right now 45 fail, only because of these TODOs.
+**Update (Step A):** the plan for TODO 4 gained two lines. It now calls `SubscriptionFields.from(merged, corrections.renewalDate() != null)` and `requestAnalysis(userId, c.id())`. See its comment. The next step continues in `STEP_A.md`, which has 2 more TODOs. With all 6 done, `./mvnw test` must show **114 tests, 0 failures**.
 
 ## Running the tests (Docker via Colima)
 
@@ -78,4 +78,4 @@ curl -u "…same…" -X POST http://127.0.0.1:8080/v1/discoveries/<id>/confirm \
 - **Unknown merchants are created in the shared `merchants` table** from the name the user confirmed. Later this should be curated.
 - **Reconcile is "one active subscription per merchant".** An older receipt confirmed later can overwrite newer values; comparing evidence dates is future work.
 - **Service-to-service auth is a shared token header.** A real deployment also needs a private network and mTLS (§11.2).
-- **Not done yet (§18 steps 6+):** analysis/renewal reminders, value assessment, `GET /v1/subscriptions`, the Expo card, Docker images for the backend and AI service.
+- **Not done yet (§18 steps 8+):** value assessment, `GET /v1/subscriptions`, the Expo card, Docker images for the backend and AI service.

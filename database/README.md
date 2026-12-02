@@ -28,6 +28,7 @@ The schema is verified on PostgreSQL 17, matching `infra/docker/docker-compose.y
 | V6 | Approvals, agent audit runs, outbox, logical reminders |
 | V7 | Email scans/message references, discovery candidates, chat sessions/messages |
 | V8 | Approval targets/timestamps, owner-safe input/output links, abstention, deduplication, deletion fixes, finite money, outbox payload versions |
+| V9 | `subscriptions.next_renewal_basis`: where the renewal date came from (evidence, user, estimate). NULL = not recorded, so no reminder |
 
 For a disposable fresh database, apply every file in version order. The test runner below does this and refuses a nonempty public schema. **The Spring Boot backend applies these migrations with Flyway when it starts** (`backend/core/pom.xml` copies this directory into the jar as `classpath:db/migration`), so the local Docker database starts empty and gets its schema on the first backend run. The backend's Testcontainers tests apply the same files to a throw-away PostgreSQL 17 on every test run.
 

@@ -23,6 +23,10 @@ import com.fortis.discovery.DiscoveryFields;
  * @param currency     optional, but only together with amount
  * @param billingCycle optional, one of DiscoveryFields.BILLING_CYCLES
  * @param renewalDate  optional
+ * @param renewalDateBasis where renewalDate came from: STATED_ON_EVIDENCE (read from the receipt)
+ *                     or USER_PROVIDED (the user typed or corrected it); null when there is no date.
+ *                     Stored in subscriptions.next_renewal_basis (V9). The Monitoring Engine only
+ *                     plans reminders for dates with a known basis.
  */
 public record SubscriptionFields(
         String merchant,
@@ -30,7 +34,11 @@ public record SubscriptionFields(
         BigDecimal amount,
         String currency,
         String billingCycle,
-        LocalDate renewalDate) {
+        LocalDate renewalDate,
+        String renewalDateBasis) {
+
+    public static final String STATED_ON_EVIDENCE = "STATED_ON_EVIDENCE";
+    public static final String USER_PROVIDED = "USER_PROVIDED";
 
     private static final Pattern CURRENCY = Pattern.compile("^[A-Z]{3}$");
 
@@ -53,12 +61,21 @@ public record SubscriptionFields(
     }
 
     /**
+     * Same as {@link #from(Map, boolean)} for a renewal date that was read from the evidence.
+     */
+    public static SubscriptionFields from(Map<String, String> values) {
+        return from(values, false);
+    }
+
+    /**
      * Parses and checks the fields. Collects ALL problems first, so the app can show every bad
      * field at once instead of one per try.
      *
+     * @param renewalDateFromUser true if the user typed or corrected the renewal date (then its
+     *                            basis is USER_PROVIDED, otherwise STATED_ON_EVIDENCE)
      * @throws InvalidFieldsException if any field is unusable
      */
-    public static SubscriptionFields from(Map<String, String> values) {
+    public static SubscriptionFields from(Map<String, String> values, boolean renewalDateFromUser) {
         List<FieldProblem> problems = new ArrayList<>();
 
         String merchant = blankToNull(values.get(DiscoveryFields.MERCHANT));
@@ -113,7 +130,8 @@ public record SubscriptionFields(
         if (!problems.isEmpty()) {
             throw new InvalidFieldsException(problems);
         }
-        return new SubscriptionFields(merchant, plan, amount, currency, cycle, renewal);
+        String basis = renewal == null ? null : renewalDateFromUser ? USER_PROVIDED : STATED_ON_EVIDENCE;
+        return new SubscriptionFields(merchant, plan, amount, currency, cycle, renewal, basis);
     }
 
     private static String blankToNull(String s) {
