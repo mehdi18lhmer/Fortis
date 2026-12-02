@@ -57,6 +57,19 @@ public class JdbcOutbox implements Outbox {
     }
 
     /**
+     * Like {@link #add}, but returns the event's id — the new one, or the existing one if an
+     * event with this idempotency key was already there. Used when another row must point to the
+     * event (reminders.outbox_event_id).
+     */
+    public UUID addReturningId(OutboxEvent.New event) {
+        add(event);
+        return jdbc.sql("SELECT id FROM outbox_events WHERE idempotency_key = :key")
+                .param("key", event.idempotencyKey())
+                .query(UUID.class)
+                .single();
+    }
+
+    /**
      * Takes up to {@code limit} due events of one type for this worker, using a LEASE.
      *
      * Why a lease and not "SELECT ... FOR UPDATE" kept open during the work?
@@ -129,6 +142,22 @@ public class JdbcOutbox implements Outbox {
                 .param("now", utcNow())
                 .param("id", id)
                 .update();
+    }
+
+    /**
+     * Shared retry rule for workers: wait FIRST_BACKOFF, then twice as long each time
+     * (30 s, 60 s, 120 s …), and give up after {@code maxAttempts} failures.
+     *
+     * @return true if this was the last attempt (the event is now given up)
+     */
+    public boolean failWithBackoff(OutboxEvent event, String code, int maxAttempts, Duration firstBackoff) {
+        int attempt = event.retryCount() + 1;
+        if (attempt >= maxAttempts) {
+            giveUp(event.id(), code);
+            return true;
+        }
+        markFailed(event.id(), code, clock.instant().plus(firstBackoff.multipliedBy(1L << (attempt - 1))));
+        return false;
     }
 
     private OutboxEvent mapRow(ResultSet rs, int rowNum) throws SQLException {

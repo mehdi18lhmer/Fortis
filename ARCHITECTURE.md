@@ -193,7 +193,7 @@ flowchart TB
 | Recommendation validators | Deterministic Python | Reject recommendations whose claims lack supporting evidence | No |
 | Orchestrator | Spring Boot workflow | Order operations, retries, approval gates, persistence, audit | No |
 
-**Status (2026-11-26):** the Financial Analyzer, Usage Analyzer, Monitoring Engine and Analysis Coordinator exist in `ai/service/` (merged in PR #398, see [ADR 0003](docs/adr/0003-python-deterministic-analyzers.md)). Everything else in this table is planned.
+**Status:** the Financial Analyzer, Usage Analyzer, Monitoring Engine and Analysis Coordinator exist in `ai/service/` (merged in PR #398, see [ADR 0003](docs/adr/0003-python-deterministic-analyzers.md)). Milestone 5 now has an internal questionnaire/value-policy draft in `fortis_ai/schemas/value.py` and `fortis_ai/policies/value.py`; its rubric is awaiting team review and is not approved for user-facing labels. The remaining components are planned or partial as described below.
 
 ### 3.1 Discovery Agent
 
@@ -898,7 +898,7 @@ Milestones M1–M4 (Financial Analyzer, Usage Analyzer, Monitoring Engine, Analy
 
 | Milestone | Scope |
 |---|---|
-| **M5** | Questionnaire + Value Assessment Policy and tests |
+| **M5** | Internal questionnaire + `value-v1-draft` policy and tests implemented; rubric approval and user-facing integration pending |
 | **M6** | Discovery extraction against fixture emails, while the backend builds Gmail OAuth |
 | **M7** | Verified official-price research for a limited set of supported services |
 | **M8** | Recommendation Agent + validators; Chatbot with tool use |

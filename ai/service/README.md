@@ -15,6 +15,9 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `fortis_ai/analyzers/monitoring.py` | 3 | Monitoring Engine: `evaluate_monitoring()`, `dedup_key()` and their result types |
 | `fortis_ai/schemas/orchestration.py` | 4 | Analysis request: `AnalysisRequest`, `PriceInput`, `UsageInput`, `MonitoringInput` |
 | `fortis_ai/orchestration/analysis.py` | 4 | In-process analysis coordinator: `run_analysis()` and its result types |
+| `fortis_ai/schemas/value.py` | 5 (draft) | Validated, immutable questionnaire, assessment request and evidence snapshot types |
+| `fortis_ai/policies/value.py` | 5 (draft) | Pure `assess_value()` policy; returns a draft label, input provenance and reason codes |
+| `tests/test_value.py` | 5 (draft) | Questionnaire validation, all four levels, coverage, missing data, boundaries and deterministic results |
 | `fortis_ai/schemas/errors.py` | review | Structured, safe error details: `ErrorReason`, `RecordRef`, `MAX_RECORD_REFS` |
 | `fortis_ai/schemas/time_zones.py` | review | Canonical IANA zone names from the pinned `tzdata` package |
 | `fortis_ai/schemas/readonly.py` | review | `ReadOnlyDict`, the read-only mapping used inside frozen results |
@@ -27,6 +30,57 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `tests/test_agents_config.py`, `tests/test_research_agent.py`, `tests/test_searxng_search.py` | agents | Unit tests with fake Groq/Exa/SearXNG (no keys, no network) |
 
 The analyzers are pure Python: their only runtime dependency is the pinned `tzdata` package (the IANA time-zone database, maintained by the CPython core team). The agent layer needs the optional `agents` extra (`openai`, `exa-py`). No FastAPI, monitoring collectors, or notification delivery yet.
+
+## Milestone 5: questionnaire and draft value policy
+
+`assess_value(ValueAssessmentRequest(...))` is an in-process, deterministic function. It consumes the existing Financial/Usage Analyzer outputs and explicit questionnaire answers. It does not call an LLM, read the clock, access PostgreSQL, or change subscriptions. It adds no dependency. Backend/private HTTP and mobile questionnaire integration belong to later integration work.
+
+**Rubric status: draft for review, not approved for user-facing labels.** Results carry `policy_version = "value-v1-draft"`, `policy_status = "DRAFT"`, and a `POLICY_DRAFT` reason. The team must approve/version the rubric before labels are shown to users (ARCHITECTURE.md §9.4). These rules are conservative product-policy proposals, not learned classifications or calibrated probabilities.
+
+`QuestionnaireResponse` matches the database vocabulary:
+
+- `importance` and `satisfaction`: strict integers 1–5, or `None` for unanswered; booleans and numeric strings are rejected.
+- `affordability`: `COMFORTABLE`, `MANAGEABLE`, `STRETCH`, `UNAFFORDABLE`.
+- `replaceability`: `EASY`, `MODERATE`, `HARD`.
+- Optional `purpose`: `PERSONAL`, `HOUSEHOLD`, `WORK`, `STUDY`, `OTHER`; optional notes up to 2,000 characters.
+- Subscription ID, questionnaire version, and optional persisted response ID preserve provenance. The response must match the subscription being assessed.
+
+Purpose is contextual and is retained in the evidence snapshot; it does not change the draft rules. Notes are not scored and are excluded from the response snapshot and object repr. They must not be logged or passed to a model by later integrations. All unanswered fields remain `None`.
+
+| Draft result | Rule |
+|---|---|
+| `INSUFFICIENT_EVIDENCE` | No computed monthly cost, or any of importance/satisfaction/affordability/replaceability unanswered |
+| `HIGH` | Importance ≥4, satisfaction ≥4, affordability comfortable/manageable |
+| `LOW` | Importance ≤2, satisfaction ≤2, affordability stretch/unaffordable, easy replacement, **and** verified observed-zero usage under the full-window conditions below |
+| `MODERATE` | Remaining cases with sufficient cost/questionnaire inputs, including weak declared value without adequate zero-usage evidence |
+
+A zero qualifies only when the Usage Analyzer reports an exact zero with zero lower/upper bounds, an explicit coverage policy, `ADEQUATE_FOR_WINDOW`, 100% full-day coverage, observations in the window's timezone, and a window of at least 28 days. Every reported device relevant to the window must separately have adequate, full-day coverage in the window's timezone; a complete device cannot mask gaps on another. Devices revoked on/before the window start or first monitored after its end are historical context and do not invalidate current sources. An adequacy policy allowing 80% coverage does not make the remaining 20% known. Missing, partial, stale, revoked, short-window or timezone-mismatched observations on relevant sources cannot produce LOW. One observed second also blocks LOW. Observed zero on connected devices never overrides strong user-declared value, including shared/household use.
+
+`evidence_quality = COMPLETE` means the cost and four required answers are available and that observed window meets those same coverage/window conditions. It never means every device or all personal usage was seen. Without those usage conditions, a HIGH/MODERATE result is `PARTIAL` and `provisional = True`. Missing required cost/answers returns `INSUFFICIENT`. `usage_missing` is true only when there are no observations; a partial zero is observed but remains inadequate evidence for LOW.
+
+Results preserve the original decimal price/currency/cycle, questionnaire version/response ID/scored answers, usage analyzer and coverage-policy versions, window, service mapping, per-device qualification facts, coverage limitations and event references. Unknown totals stay `None`; different currencies are not combined, and absolute currency-dependent price thresholds are not invented. Usage `service_id` and subscription ID remain separate: callers must supply the canonical mapping explicitly. Spring Boot must authenticate, scope and authorize all input records; these Python checks do not establish ownership or consent. Typed usage outputs must come from the Usage Analyzer, not be fabricated from unvalidated client JSON.
+
+Synthetic example, without usage:
+
+```python
+from fortis_ai.analyzers.financial import monthly_equivalent
+from fortis_ai.policies.value import assess_value
+from fortis_ai.schemas.value import QuestionnaireResponse, ValueAssessmentRequest
+
+result = assess_value(ValueAssessmentRequest(
+    subscription_id="synthetic-subscription",
+    financial=monthly_equivalent("79.99", "MAD", "MONTHLY"),
+    questionnaire=QuestionnaireResponse(
+        subscription_id="synthetic-subscription", questionnaire_version="questionnaire-v1",
+        importance=5, satisfaction=4, affordability="MANAGEABLE", replaceability="HARD",
+    ),
+))
+assert result.level == "HIGH"
+assert result.usage_missing and result.provisional
+assert result.policy_status == "DRAFT"
+```
+
+Run `python -m pytest tests/test_value.py` from `ai/service`, or `python -m pytest` for the full service suite. The existing analyzer JSON boundary is still undecided; `Decimal`, `Fraction` and date fields need explicit wire encoding when private HTTP is implemented. Do not change the stored policy level through an LLM or turn LOW into automatic cancellation.
 
 ## Agents: setup and run
 
