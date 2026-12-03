@@ -1,0 +1,36 @@
+{
+  "name": "fortis",
+  "private": true,
+  "description": "Fortis — subscription intelligence app (not a bank). See ARCHITECTURE.md.",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "infra:up": "docker compose --env-file .env -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose --env-file .env -f infra/docker/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "turbo": "^2.11.7",
+    "typescript": "^5.9.0",
+    "vitest": "^5.0.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ],
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.0": "7.1.2",
+      "node-forge@<1.4.1": "1.4.4",
+      "ws@>=7.0.0 <7.5.14": "7.5.14",
+      "ws@>=8.0.0 <8.23.0": "8.23.1",
+      "vite@>=8.3.0 <8.3.3": "8.3.3"
+    }
+  }
+}

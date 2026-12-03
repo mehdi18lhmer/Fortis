@@ -1,15 +1,27 @@
-# Local tools and machine files
-.gstack/
-.DS_Store
+node_modules/
+dist/
+.next/
+.expo/
+.turbo/
+coverage/
 *.log
-
-# Local secrets and future generated dependencies/build caches
 .env
 .env.*
 !.env.example
-node_modules/
-.next/
-.expo/
+.DS_Store
+.gstack/
 *.tsbuildinfo
+next-env.d.ts
 
-# The existing website in apps/website/dist/ is intentionally tracked.
+# Python (ai/service, ai/training)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/

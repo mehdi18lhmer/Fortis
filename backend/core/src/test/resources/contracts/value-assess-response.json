@@ -1,0 +1,48 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "value:contract-1",
+  "policy_version": "value-v1-draft",
+  "policy_status": "DRAFT",
+  "assessments": [
+    {
+      "subscription_id": "sub-high",
+      "level": "HIGH",
+      "evidence_quality": "PARTIAL",
+      "usage_missing": true,
+      "provisional": true,
+      "policy_version": "value-v1-draft",
+      "policy_status": "DRAFT",
+      "reasons": [
+        "POLICY_DRAFT",
+        "USAGE_MISSING",
+        "STRONG_DECLARED_VALUE"
+      ],
+      "financial": {
+        "status": "COMPUTED",
+        "currency": "MAD",
+        "billing_cycle": "MONTHLY",
+        "monthly_equivalent_display": "79.99"
+      }
+    },
+    {
+      "subscription_id": "sub-noanswers",
+      "level": "INSUFFICIENT_EVIDENCE",
+      "evidence_quality": "INSUFFICIENT",
+      "usage_missing": true,
+      "provisional": false,
+      "policy_version": "value-v1-draft",
+      "policy_status": "DRAFT",
+      "reasons": [
+        "POLICY_DRAFT",
+        "QUESTIONNAIRE_MISSING",
+        "USAGE_MISSING"
+      ],
+      "financial": {
+        "status": "COMPUTED",
+        "currency": "MAD",
+        "billing_cycle": "YEARLY",
+        "monthly_equivalent_display": "100.00"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# SearXNG for Fortis (ADR 0005): a private, local instance used only by the Research Agent.
+# Started by infra/docker/docker-compose.yml. Reachable only from this machine (127.0.0.1:8888).
+# The secret key comes from SEARXNG_SECRET in the repository-root .env, never from this file.
+use_default_settings: true
+
+general:
+  instance_name: "Fortis research search"
+
+server:
+  # Our own backend calls this instance, so the bot limiter would block it.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  safe_search: 1
+  # JSON is what the Research Agent reads; HTML stays for checking results in a browser.
+  formats:
+    - html
+    - json

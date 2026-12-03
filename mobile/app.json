@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Fortis",
+    "slug": "fortis",
+    "scheme": "fortis",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "ma.fortis.app",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "ma.fortis.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      "expo-image",
+      "expo-asset",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "supportsRTL": true
+    },
+    "icon": "./assets/images/icon.png",
+    "web": {
+      "favicon": "./assets/images/favicon.png"
+    }
+  }
+}
