@@ -177,3 +177,40 @@ export interface ApiQuestionnaire {
   /** null = never answered. */
   answeredAt: string | null;
 }
+
+// ---- Consent (POST / DELETE / GET /v1/consents; Java: ConsentRequest, ConsentView) ----------------
+
+/** Sources a user can consent to. (The database also knows CATALOG and OTHER; the API refuses them.) */
+export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API";
+
+/** What Fortis may do with the data. TRAINING is refused until an approved purpose exists (§20). */
+export type ApiConsentPurpose =
+  | "DISCOVERY" | "USAGE_MONITORING" | "VALUE_ASSESSMENT" | "RECOMMENDATIONS" | "NOTIFICATIONS" | "CHAT";
+
+/** Body of POST /v1/consents. `policyVersion` = the consent text the user saw (from GET /v1/consents). */
+export interface ApiConsentRequest {
+  sourceType: ApiConsentSource;
+  purpose: ApiConsentPurpose;
+  /** Optional details of what is allowed; a JSON object (empty = the whole source). */
+  scope?: Record<string, unknown>;
+  policyVersion: string;
+}
+
+/** 201 = new consent, 200 = the same consent was already active. A revoked consent is kept as history. */
+export interface ApiConsent {
+  id: string;
+  sourceType: ApiConsentSource;
+  purpose: ApiConsentPurpose;
+  scope: Record<string, unknown>;
+  policyVersion: string;
+  grantedAt: string;
+  /** null while active. */
+  revokedAt: string | null;
+  active: boolean;
+}
+
+/** GET /v1/consents: the consent text version to show, and the user's consents (newest first). */
+export interface ApiConsentList {
+  policyVersion: string;
+  consents: ApiConsent[];
+}

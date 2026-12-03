@@ -689,8 +689,9 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/auth/...` | Auth/session flow selected by backend team |
 | `GET /v1/me` | Own profile, locale, timezone, currency |
 | `PUT /v1/me/preferences` | User-declared interests and optional context |
-| `POST /v1/consents` | Grant explicit source/purpose consent |
-| `DELETE /v1/consents/{id}` | Revoke consent |
+| `POST /v1/consents` | Grant explicit source/purpose consent; only for the current consent text (`policy_version`), else 409. Same terms again = no change; new terms revoke the old consent |
+| `DELETE /v1/consents/{id}` | Revoke consent (row kept as history; repeat = no change) |
+| `GET /v1/consents` | Current consent-text version + the user's consents, active and revoked |
 | `POST /v1/connections/email/start` | Begin approved OAuth connection |
 | `GET /v1/connections/email/callback` | OAuth callback handled securely |
 | `GET /v1/connections` | Status and scopes of connections |

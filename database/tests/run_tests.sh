@@ -12,10 +12,12 @@ if [[ "$existing_relations" != 0 ]]; then
     exit 1
 fi
 
-for migration in "$database_dir"/migrations/V*.sql; do
-    echo "Applying ${migration##*/}"
-    psql "${psql_args[@]}" -q -1 -f "$migration"
-done
+# Apply in VERSION order, like Flyway: V1, V2, ..., V9, V10. A plain glob sorts alphabetically,
+# which puts V10__ before V1__ ("0" sorts before "_").
+while IFS= read -r name; do
+    echo "Applying $name"
+    psql "${psql_args[@]}" -q -1 -f "$database_dir/migrations/$name"
+done < <(cd "$database_dir/migrations" && ls V*__*.sql | sort -t _ -k1.2,1n)
 
 psql "${psql_args[@]}" -q -f "$database_dir/seeds/test_data.sql"
 psql "${psql_args[@]}" -q -f "$database_dir/tests/seed_rerun_test.sql"

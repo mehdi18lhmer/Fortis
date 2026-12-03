@@ -27,6 +27,16 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Consent (V10): one ACTIVE consent per user, source and purpose; scope is a JSON object.
+SELECT pg_temp.expect_rejected('a second active consent for the same source and purpose', $sql$
+    INSERT INTO consents (user_id, source_type, purpose, scope_json, policy_version)
+    VALUES ('00000000-0000-4000-8000-000000000001', 'EMAIL_RECEIPT', 'DISCOVERY', '{}', 'synthetic-policy-v1')
+$sql$, 'consents_one_active_idx');
+SELECT pg_temp.expect_rejected('consent scope must be a JSON object', $sql$
+    INSERT INTO consents (user_id, source_type, purpose, scope_json, policy_version)
+    VALUES ('00000000-0000-4000-8000-000000000001', 'DOCUMENT_UPLOAD', 'DISCOVERY', '[]', 'synthetic-policy-v1')
+$sql$, 'consents_scope_object');
+
 -- Ownership: one user's row can never point at another user's row.
 SELECT pg_temp.expect_rejected('evidence cannot point at another user''s subscription', $sql$
     INSERT INTO evidence (user_id, subscription_id, source_type, event_type, captured_at, evidence_ref)
