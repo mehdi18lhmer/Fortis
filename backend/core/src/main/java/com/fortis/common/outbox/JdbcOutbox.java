@@ -1,0 +1,177 @@
+package com.fortis.common.outbox;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * PostgreSQL implementation of the outbox (table outbox_events).
+ *
+ * JdbcClient is Spring's small, modern way to run SQL: you write the SQL yourself, give named
+ * parameters (:name), and map the rows. No hidden queries — what you read is what runs.
+ */
+@Repository
+public class JdbcOutbox implements Outbox {
+
+    private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {
+    };
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+    private final Clock clock;
+
+    public JdbcOutbox(JdbcClient jdbc, JsonMapper json, Clock clock) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.clock = clock;
+    }
+
+    @Override
+    public void add(OutboxEvent.New event) {
+        // ON CONFLICT ... DO NOTHING: a second event with the same idempotency key is ignored.
+        // CAST(... AS jsonb): we send the JSON as text and PostgreSQL turns it into JSONB.
+        jdbc.sql("""
+                        INSERT INTO outbox_events (idempotency_key, event_type, aggregate_id, payload, available_at)
+                        VALUES (:key, :type, :aggregateId, CAST(:payload AS jsonb), :now)
+                        ON CONFLICT (idempotency_key) DO NOTHING
+                        """)
+                .param("key", event.idempotencyKey())
+                .param("type", event.eventType())
+                .param("aggregateId", event.aggregateId())
+                .param("payload", json.writeValueAsString(event.payload()))
+                .param("now", utcNow())
+                .update();
+    }
+
+    /**
+     * Like {@link #add}, but returns the event's id — the new one, or the existing one if an
+     * event with this idempotency key was already there. Used when another row must point to the
+     * event (reminders.outbox_event_id).
+     */
+    public UUID addReturningId(OutboxEvent.New event) {
+        add(event);
+        return jdbc.sql("SELECT id FROM outbox_events WHERE idempotency_key = :key")
+                .param("key", event.idempotencyKey())
+                .query(UUID.class)
+                .single();
+    }
+
+    /**
+     * Takes up to {@code limit} due events of one type for this worker, using a LEASE.
+     *
+     * Why a lease and not "SELECT ... FOR UPDATE" kept open during the work?
+     *   The work is an HTTP call that can take seconds. Holding a database transaction (and its
+     *   row locks) open that long is bad. Instead we move available_at into the future by
+     *   {@code lease}: other workers will not see the row until then. When the work finishes we
+     *   mark it processed. If this worker crashes, the lease simply runs out and another worker
+     *   retries the event. Nothing is lost.
+     *
+     * FOR UPDATE SKIP LOCKED: if two workers claim at the same time, each one skips the rows the
+     * other is claiming, so the same event is never given to both.
+     */
+    public List<OutboxEvent> claimDue(String eventType, int limit, Duration lease) {
+        OffsetDateTime now = utcNow();
+        return jdbc.sql("""
+                        UPDATE outbox_events
+                           SET available_at = :leaseUntil
+                         WHERE id IN (
+                               SELECT id FROM outbox_events
+                                WHERE processed_at IS NULL
+                                  AND event_type = :type
+                                  AND available_at <= :now
+                                ORDER BY available_at, created_at
+                                LIMIT :limit
+                                FOR UPDATE SKIP LOCKED)
+                        RETURNING id, idempotency_key, event_type, aggregate_id, payload::text AS payload,
+                                  payload_version, retry_count
+                        """)
+                .param("leaseUntil", now.plus(lease))
+                .param("type", eventType)
+                .param("now", now)
+                .param("limit", limit)
+                .query(this::mapRow)
+                .list();
+    }
+
+    /** The work succeeded: this event is done forever. */
+    public void markProcessed(UUID id) {
+        jdbc.sql("UPDATE outbox_events SET processed_at = :now, error_status = NULL WHERE id = :id")
+                .param("now", utcNow())
+                .param("id", id)
+                .update();
+    }
+
+    /**
+     * The work failed but may succeed later (Python down, timeout...): try again at {@code retryAt}.
+     * errorStatus is a short CODE like "AI_UNAVAILABLE" — never an exception message, which could
+     * contain personal data.
+     */
+    public void markFailed(UUID id, String errorStatus, Instant retryAt) {
+        jdbc.sql("""
+                        UPDATE outbox_events
+                           SET retry_count = retry_count + 1, error_status = :error, available_at = :retryAt
+                         WHERE id = :id
+                        """)
+                .param("error", errorStatus)
+                .param("retryAt", retryAt.atOffset(ZoneOffset.UTC))
+                .param("id", id)
+                .update();
+    }
+
+    /** Too many failures: stop retrying. The row stays (with its error code) for a human to look at. */
+    public void giveUp(UUID id, String errorStatus) {
+        jdbc.sql("""
+                        UPDATE outbox_events
+                           SET retry_count = retry_count + 1, error_status = :error, processed_at = :now
+                         WHERE id = :id
+                        """)
+                .param("error", errorStatus)
+                .param("now", utcNow())
+                .param("id", id)
+                .update();
+    }
+
+    /**
+     * Shared retry rule for workers: wait FIRST_BACKOFF, then twice as long each time
+     * (30 s, 60 s, 120 s …), and give up after {@code maxAttempts} failures.
+     *
+     * @return true if this was the last attempt (the event is now given up)
+     */
+    public boolean failWithBackoff(OutboxEvent event, String code, int maxAttempts, Duration firstBackoff) {
+        int attempt = event.retryCount() + 1;
+        if (attempt >= maxAttempts) {
+            giveUp(event.id(), code);
+            return true;
+        }
+        markFailed(event.id(), code, clock.instant().plus(firstBackoff.multipliedBy(1L << (attempt - 1))));
+        return false;
+    }
+
+    private OutboxEvent mapRow(ResultSet rs, int rowNum) throws SQLException {
+        return new OutboxEvent(
+                rs.getObject("id", UUID.class),
+                rs.getString("idempotency_key"),
+                rs.getString("event_type"),
+                rs.getObject("aggregate_id", UUID.class),
+                json.readValue(rs.getString("payload"), MAP),
+                rs.getInt("payload_version"),
+                rs.getInt("retry_count"));
+    }
+
+    private OffsetDateTime utcNow() {
+        return OffsetDateTime.now(clock);
+    }
+}
