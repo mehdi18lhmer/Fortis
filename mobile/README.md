@@ -1,0 +1,42 @@
+# Fortis Mobile
+
+React Native + Expo (SDK 57) + Expo Router + TypeScript ([ARCHITECTURE.md §2.2, §4](../ARCHITECTURE.md)).
+
+It implements the **"Fortis App — UI UX"** design: a subscription tracker with 4 tabs (Home, Subs, Insights, Profile) and a centre **Add receipt** button.
+
+```bash
+pnpm --filter @fortis/mobile dev     # Expo dev server (press i / a for a simulator)
+pnpm --filter @fortis/mobile test    # unit tests: receipt parsing + selectors
+```
+
+## Layout
+
+```
+app/                         Expo Router routes
+  onboarding.tsx             3 swipeable intro pages
+  connect.tsx                connect sources (also opened from Profile)
+  (tabs)/                    Home · Subs · Insights · Profile + custom notched tab bar
+  subscription/[id].tsx      subscription detail
+  add-receipt.tsx            paste / upload / forward, then confirm & save
+  alerts.tsx                 alerts + reminder timing
+  choose-plan/[id].tsx       form sheet: which plan do you have?
+src/
+  theme.ts                   design tokens (colours, gradients, radii, shadows, fonts)
+  components/                Text, Icon (design SVG paths), Tap, Motion, TabBar, ui primitives
+  features/subscriptions/    on-device store, selectors, receipt parser, presentation (test fixtures in __fixtures__)
+  features/account-subscriptions/  Fortis API: endpoints (api.ts), honest labels (labels.ts), review/questionnaire logic (review.ts), section + card
+  api/                       client.ts (fetch + typed errors), session.tsx (SecureStore), useRemote.ts (4 screen states)
+  lib/format.ts              locale-aware money and date formatting
+```
+
+## Notes
+
+- **No demo data.** The app starts empty. The on-device list holds only what you add, in memory (resets on relaunch).
+- **Fortis backend (first slice, ARCHITECTURE.md §18 step 10).** The Subscriptions tab has a **"From your Fortis account"** section that reads `GET /v1/subscriptions` from `backend/core`, and each card opens a detail screen (`app/account-subscription/[id].tsx`) with the evidence quotes and value check. Cards say unknown as unknown, show where a renewal date came from, and never show a value label the team has not approved.
+- **Receipt → review → confirm (connected to the backend).** "Add receipt" sends the pasted text to Fortis (`POST /v1/evidence/receipts`, with an idempotency key so a retry is never a second receipt). `receipt-status/[id]` waits while the Discovery Agent reads it, then `review-discovery/[id]` shows each proposed field with the receipt words that support it. The user fixes anything wrong and confirms, or says it is not a subscription. Pending proposals are listed in `discoveries` ("To review" on the Subscriptions tab). `questionnaire/[id]` collects the 4 answers the value check needs (from the subscription detail). Without a backend connection, "Add receipt" keeps the on-device flow.
+- **Sign-in to the backend is development-only for now** (`app/dev/backend.tsx`, HTTP Basic with the dev fixture user, stored in SecureStore). Open it from the Subscriptions tab ("Developer: connect to the Fortis backend") or with `exp://<host>/--/dev/backend`. Server address: `http://localhost:8080` on the iOS simulator, `http://10.0.2.2:8080` on the Android emulator, your computer's network address on a phone. `EXPO_PUBLIC_API_URL` sets the default. The real sign-up/log-in (OIDC, §20), Gmail and the forwarding address still show "Not available yet".
+- **Receipt extraction** (`receipt.ts`) is a local stand-in for the AI layer. Nothing is saved until the customer confirms.
+- **Languages:** Arabic (RTL), French and English. Strings live in `shared/i18n`, and the device language picks one.
+- **Motion** respects the OS "Reduce Motion" setting.
+
+Run `npx expo install --check` after upgrading Expo to keep native versions aligned.

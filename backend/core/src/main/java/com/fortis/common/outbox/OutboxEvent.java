@@ -1,0 +1,47 @@
+package com.fortis.common.outbox;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * One row of the outbox_events table (database/migrations V6 + V8): "some work to do later".
+ *
+ * @param id              server id of the row
+ * @param idempotencyKey  stable key chosen by the producer; the table refuses a second row with
+ *                        the same key, so producing the same event twice is harmless
+ * @param eventType       what happened, e.g. EVIDENCE_RECEIVED (see EventTypes)
+ * @param aggregateId     the main thing the event is about, e.g. the evidence id
+ * @param payload         small JSON object with the ids the worker needs — NEVER raw receipt text
+ * @param payloadVersion  version of the payload shape, so old rows can still be read after a change
+ * @param retryCount      how many times processing already failed
+ */
+public record OutboxEvent(
+        UUID id,
+        String idempotencyKey,
+        String eventType,
+        UUID aggregateId,
+        Map<String, Object> payload,
+        int payloadVersion,
+        int retryCount) {
+
+    /** Event type names, in one place so a typo cannot create a new, never-processed type. */
+    public static final class EventTypes {
+        /** A receipt was saved; the Discovery worker should extract it (ARCHITECTURE.md §5 EvidenceReceived). */
+        public static final String EVIDENCE_RECEIVED = "EVIDENCE_RECEIVED";
+        /** Run the deterministic analysis for one user (after a confirm, or the daily check). */
+        public static final String ANALYSIS_REQUESTED = "ANALYSIS_REQUESTED";
+        /**
+         * A reminder is due and should be delivered (push/email). NOTE: no delivery worker exists
+         * yet (notifications/ module, later); these events wait in the outbox until it does. That
+         * worker must check reminders.state first: a CANCELLED reminder must not be sent.
+         */
+        public static final String REMINDER_DUE = "REMINDER_DUE";
+
+        private EventTypes() {
+        }
+    }
+
+    /** What a producer passes to Outbox.add(): the row before the database gives it an id. */
+    public record New(String idempotencyKey, String eventType, UUID aggregateId, Map<String, Object> payload) {
+    }
+}

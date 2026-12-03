@@ -1,0 +1,102 @@
+package com.fortis.ingestion;
+
+import java.time.Clock;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fortis.common.outbox.Outbox;
+import com.fortis.common.outbox.OutboxEvent;
+
+/**
+ * STEP 3 + STEP 5 — The business rules for receiving a receipt.
+ *
+ * The 3 layers and their jobs:
+ *   Controller  = HTTP only: read the request, call the service, choose the status code.
+ *   Service     = the RULES (this class): what is a new receipt, what is a retry, what is a conflict.
+ *   Repository  = storage only: save and find.
+ * Because the rules live here and nowhere else, the same rules apply if receipts later also
+ * arrive by email forwarding or a Gmail sync, not only through this HTTP endpoint.
+ *
+ * @Service marks this as a business-logic bean; Spring creates one instance.
+ */
+@Service
+public class ReceiptService {
+
+    private final ReceiptRepository repository;
+    private final Outbox outbox;
+    private final Clock clock;
+
+    /**
+     * CONSTRUCTOR INJECTION: Spring sees this constructor and passes in the beans it needs
+     * (the repository, the outbox and the Clock from ClockConfig). We never write "new" for them.
+     * The fields are final, so they can never change after the service is built.
+     */
+    public ReceiptService(ReceiptRepository repository, Outbox outbox, Clock clock) {
+        this.repository = repository;
+        this.outbox = outbox;
+        this.clock = clock;
+    }
+
+    /**
+     * The result of receiving a receipt.
+     *
+     * @param receipt the stored receipt (new, or the one saved earlier with the same key)
+     * @param created true = this call created it (HTTP 201); false = it was a retry (HTTP 200)
+     */
+    public record IntakeResult(Receipt receipt, boolean created) {
+    }
+
+    /**
+     * STEP 5 — IDEMPOTENCY: receiving the same receipt twice must not create two receipts.
+     *
+     * Phones lose network and retry. Without this, one receipt could become two subscriptions
+     * and two reminders (ARCHITECTURE.md §19: duplicate event => single record).
+     *
+     *   1st time with a key          -> save it + outbox event, created = true -> 201 Created
+     *   same key + same text again   -> return the FIRST receipt               -> 200 OK (same receiptId)
+     *   same key + different text    -> IdempotencyKeyConflictException        -> 409 Conflict
+     *
+     * The key is unique PER USER (done: the Day 20 TODO). Two users may pick the same key.
+     * "Same text" is checked with the SHA-256 fingerprint, not by reading the old text back.
+     *
+     * @Transactional: the receipt AND its outbox event are saved in ONE transaction. If anything
+     * fails (an exception), PostgreSQL rolls BOTH back — no receipt that the worker never sees,
+     * and no worker event for a receipt that was not saved.
+     *
+     * @param userId the logged-in user (from CurrentUser in the controller — never from the request)
+     */
+    @Transactional
+    public IntakeResult receive(UUID userId, ReceiptRequest request) {
+        Receipt candidate = Receipt.newReceipt(userId, request.idempotencyKey(), request.text(), clock.instant());
+
+        // One atomic call: either our candidate is saved, or we get the receipt that already
+        // had this (user, key). Two parallel requests can never both be "created".
+        Receipt stored = repository.saveIfAbsent(candidate, request.text());
+
+        if (stored.id().equals(candidate.id())) {
+            // A new receipt: ask the Discovery worker to extract it (ARCHITECTURE.md §8.1).
+            outbox.add(new OutboxEvent.New(
+                    "evidence-received:" + stored.id(), // stable key: adding it twice is harmless
+                    OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
+                    stored.id(),
+                    // Only ids in the payload — never the receipt text (personal data).
+                    Map.of("evidenceId", stored.id().toString(), "userId", userId.toString())));
+            return new IntakeResult(stored, true);
+        }
+        if (stored.contentSha256().equals(candidate.contentSha256())) {
+            return new IntakeResult(stored, false); // a retry of the same receipt
+        }
+        throw new IdempotencyKeyConflictException(); // same key, different receipt
+    }
+
+    /**
+     * One of THIS user's receipts, e.g. to see if the Discovery worker has read it yet
+     * (status RECEIVED -> EXTRACTED / NEEDS_REVIEW / INVALID). Another user's id finds nothing.
+     */
+    public java.util.Optional<Receipt> find(UUID userId, UUID receiptId) {
+        return repository.findById(userId, receiptId);
+    }
+}

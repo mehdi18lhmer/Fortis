@@ -1,40 +1,33 @@
-# Fortis — website and app architecture
+# Fortis
 
-This folder now contains the **architecture structure only**, following `Document of archecture.png`. The architecture folders contain documentation. `apps/website` contains the existing static website; no new application code has been written.
+**Subscription intelligence — not a bank.** Fortis finds your subscriptions from the receipts and sources you choose, tracks renewals and costs, and explains what to keep, review, or replace.
 
-## Existing website
+👉 Read **[ARCHITECTURE.md](ARCHITECTURE.md)** first. It is the source of truth.
 
-The complete existing website is organized under `apps/website`:
+## Repository layout
 
-- `apps/website/dist/index.html` — landing page
-- `apps/website/dist/assets/` — styles, scripts and photos
-- `apps/website/reference-images/` — original supplied website images
-- `apps/website/README.md` — website documentation and preview instructions
-- `.openai/hosting.json` — hosting configuration, now pointing to `apps/website/dist`
-
-Only file locations have changed. Website content, design and functionality are preserved. The platform architecture PNG remains at the repository root.
-
-## Planned organization
-
-```text
-apps/
-  website/          Existing static website, assets and reference images
-  customer-web/     Customer web banking
-  mobile/           Customer mobile banking
-  admin/            Administration portal
-  fraud-analyst/    Fraud review portal
-  support/          Customer support portal
-  operations/       Operations portal
-services/           Banking, gateway, fraud and event-processing boundaries
-packages/           Shared contracts, UI, tokens and technical utilities
-infra/              Edge, data, events, storage, monitoring and deployment plans
-docs/architecture/  System mapping, open decisions and future implementation order
-tests/              Reserved verification structure
-scripts/            Reserved future tooling
+```
+mobile/                Expo (React Native) app — the product
+backend/core/          Spring Boot modular monolith — the only system of record (§5)
+ai/service/            Python analyzers: financial, usage, monitoring, coordinator (ADR 0003)
+database/              PostgreSQL migrations (§6)
+shared/
+  contracts/           Shared TypeScript types
+  i18n/                Arabic (RTL), French, English
+infra/                 Local PostgreSQL + SearXNG web search (Docker)
+docs/                  ADRs + archived neobank architecture (history only)
 ```
 
-Start with [the architecture map](docs/architecture/README.md). It lists all backend domains and their responsibilities, following the supplied diagram.
+## Getting started
 
-**No new dependencies, application code, database setup, container configuration or cloud resources are included.**
+```bash
+pnpm install
+pnpm --filter @fortis/mobile dev   # Expo app
+pnpm test                          # TypeScript tests
+pnpm infra:up                      # local PostgreSQL + SearXNG (needs Docker and .env)
 
-The [diagram coverage map](docs/architecture/COVERAGE.md) shows how each major PNG block is represented. [Flows and ownership](docs/architecture/FLOWS.md) explains interactions, and [the review record](docs/architecture/REVIEW.md) records what has been checked.
+cd ai/service && python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[test]" && python -m pytest   # Python analyzer tests
+```
+
+The app has **no demo data**: it starts empty. Sign-up, log-in, Gmail and the forwarding address need the Fortis backend and say "Not available yet" until it exists.

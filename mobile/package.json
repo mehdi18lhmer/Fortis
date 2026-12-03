@@ -1,0 +1,58 @@
+{
+  "name": "@fortis/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "expo lint"
+  },
+  "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo/metro-runtime": "~57.0.18",
+    "@expo/vector-icons": "^15.0.2",
+    "@fortis/contracts": "workspace:*",
+    "@fortis/i18n": "workspace:*",
+    "@react-three/fiber": "^9.8.2",
+    "expo": "~57.0.33",
+    "expo-asset": "~57.0.21",
+    "expo-clipboard": "~57.0.2",
+    "expo-constants": "~57.0.24",
+    "expo-document-picker": "~57.0.3",
+    "expo-file-system": "~57.0.7",
+    "expo-font": "~57.0.4",
+    "expo-gl": "~57.0.3",
+    "expo-haptics": "~57.0.3",
+    "expo-image": "~57.0.5",
+    "expo-linear-gradient": "~57.0.2",
+    "expo-linking": "~57.0.14",
+    "expo-localization": "~57.0.2",
+    "expo-router": "~57.0.31",
+    "expo-secure-store": "~57.0.4",
+    "expo-splash-screen": "~57.0.11",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-svg": "15.15.4",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/three": "0.170.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~57.0.2"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "@types/react"
+      ]
+    }
+  }
+}
