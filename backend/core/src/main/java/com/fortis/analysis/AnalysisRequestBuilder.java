@@ -74,25 +74,15 @@ public class AnalysisRequestBuilder {
         };
     }
 
-    /**
-     * TODO (you) — STEP A1: one subscription's renewal facts for the Monitoring Engine.
-     *
-     * The engine trusts what we send, so this is where we must be careful. Rules:
-     *
-     *   1. Start from s.nextRenewal() and s.nextRenewalBasis() (V9 column).
-     *   2. If the date is null, OR the basis is null (not recorded: rows from before V9), the date
-     *      is UNKNOWN: send nextRenewalOn = null and renewalDateBasis = UNKNOWN.
-     *   3. If the basis is SubscriptionFields.STATED_ON_EVIDENCE but s.evidenceIds() is empty, we
-     *      cannot prove it — treat it as UNKNOWN too (the engine would refuse it anyway).
-     *   4. evidenceRefs = the evidence ids as strings (s.evidenceIds() mapped with UUID::toString).
-     *      Send them in every case; they are ids only, never text.
-     *   5. return new AnalysisRunRequest.Schedule(s.id().toString(), s.state(), date, basis, evidenceRefs);
-     *
-     * Remember: date null <=> basis "UNKNOWN". The engine refuses anything else.
-     *
-     * Test it with: ./mvnw test -Dtest=AnalysisRequestBuilderTest
-     */
     static AnalysisRunRequest.Schedule schedule(ForAnalysis s) {
-        throw new UnsupportedOperationException("TODO step A1: implement AnalysisRequestBuilder.schedule");
+        LocalDate date = s.nextRenewal();
+        String basis = s.nextRenewalBasis();
+        List<String> evidenceRefs = s.evidenceIds().stream().map(UUID::toString).toList();
+        if (date == null || basis == null
+                || (SubscriptionFields.STATED_ON_EVIDENCE.equals(basis) && evidenceRefs.isEmpty())) {
+            date = null;
+            basis = UNKNOWN;
+        }
+        return new AnalysisRunRequest.Schedule(s.id().toString(), s.state(), date, basis, evidenceRefs);
     }
 }

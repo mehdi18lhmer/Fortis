@@ -27,73 +27,33 @@ public class RecommendationTemplates {
     public static final String REVIEW = "REVIEW";
     public static final String TEMPLATE_REASON = "DETERMINISTIC_TEMPLATE";
 
-    /**
-     * TODO (you) — STEP B1: build the suggestion for one assessment.
-     *
-     * Action, by a.level():
-     *   INSUFFICIENT_EVIDENCE -> KEEP     (no change suggested: we do not know enough)
-     *   HIGH                  -> KEEP
-     *   MODERATE              -> REVIEW
-     *   LOW                   -> REVIEW   (NEVER a cancellation)
-     *
-     * Explanation: start with the sentence for the level, then add the optional sentences, in
-     * this order, each separated by one space:
-     *   1. level sentence (use the constants below: INSUFFICIENT, HIGH, MODERATE, LOW)
-     *   2. if INSUFFICIENT_EVIDENCE and the reasons contain QUESTIONNAIRE_MISSING or
-     *      QUESTIONNAIRE_INCOMPLETE -> ASK_QUESTIONS
-     *   3. if the reasons contain COST_UNAVAILABLE -> COST_UNKNOWN
-     *      else if costSentence(a) is not null -> costSentence(a)
-     *   4. if a.provisional() -> PROVISIONAL
-     *   (Tip: collect the sentences in a List<String>, then String.join(" ", list).)
-     *
-     * Reason codes: a copy of a.reasons() with TEMPLATE_REASON added at the end.
-     *
-     * Return new RecommendationDraft(action, explanation, reasonCodes).
-     *
-     * Test it with: ./mvnw test -Dtest=RecommendationTemplatesTest
-     */
     public RecommendationDraft draft(ValueAssessResponse.Assessment a) {
-        List<String> reasons = a.reasons() == null ? List.of() : a.reasons();
-
-        // 1. One safe action and one opening sentence per level. LOW is REVIEW, never a cancellation.
-        //    An unknown level is refused: better no suggestion than a wrong one.
-        String action;
-        String levelSentence;
-        switch (a.level()) {
-            case "INSUFFICIENT_EVIDENCE" -> { action = KEEP; levelSentence = INSUFFICIENT; }
-            case "HIGH" -> { action = KEEP; levelSentence = HIGH; }
-            case "MODERATE" -> { action = REVIEW; levelSentence = MODERATE; }
-            case "LOW" -> { action = REVIEW; levelSentence = LOW; }
-            default -> throw new IllegalArgumentException("Unknown value level: " + a.level());
-        }
-
+        String sentence = switch (a.level()) {
+            case "HIGH" -> HIGH;
+            case "MODERATE" -> MODERATE;
+            case "LOW" -> LOW;
+            default -> INSUFFICIENT;
+        };
+        String action = switch (a.level()) {
+            case "MODERATE", "LOW" -> REVIEW;
+            default -> KEEP;
+        };
         List<String> sentences = new ArrayList<>();
-        sentences.add(levelSentence);
-
-        // 2. Not enough evidence because the questions were not answered -> tell the user how to fix it.
-        if ("INSUFFICIENT_EVIDENCE".equals(a.level())
-                && (reasons.contains("QUESTIONNAIRE_MISSING") || reasons.contains("QUESTIONNAIRE_INCOMPLETE"))) {
+        sentences.add(sentence);
+        if ("INSUFFICIENT_EVIDENCE".equals(a.level()) && (a.reasons().contains("QUESTIONNAIRE_MISSING")
+                || a.reasons().contains("QUESTIONNAIRE_INCOMPLETE"))) {
             sentences.add(ASK_QUESTIONS);
         }
-
-        // 3. The cost: say honestly when it is unknown (never show it as 0).
-        String cost = costSentence(a);
-        if (reasons.contains("COST_UNAVAILABLE")) {
-            sentences.add(COST_UNKNOWN);
-        } else if (cost != null) {
+        String cost = a.reasons().contains("COST_UNAVAILABLE") ? COST_UNKNOWN : costSentence(a);
+        if (cost != null) {
             sentences.add(cost);
         }
-
-        // 4. Provisional = no usage data was used; the user must know that.
         if (a.provisional()) {
             sentences.add(PROVISIONAL);
         }
-
-        // Reason codes: the policy's reasons, plus a marker that a template (not an LLM) wrote this.
-        List<String> reasonCodes = new ArrayList<>(reasons);
-        reasonCodes.add(TEMPLATE_REASON);
-
-        return new RecommendationDraft(action, String.join(" ", sentences), List.copyOf(reasonCodes));
+        List<String> reasons = new ArrayList<>(a.reasons());
+        reasons.add(TEMPLATE_REASON);
+        return new RecommendationDraft(action, String.join(" ", sentences), reasons);
     }
 
     // --- the sentences (already written; keep them short, factual and calm) ---------------------

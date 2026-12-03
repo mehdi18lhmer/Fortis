@@ -17,6 +17,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -259,6 +262,31 @@ class DiscoveryReviewIntegrationTest {
         assertThat(jdbc.sql("SELECT count(*) FROM subscriptions WHERE user_id = :u").param("u", user)
                 .query(Integer.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT count(*) FROM merchants WHERE lower(normalized_name) = 'canva'")
+                .query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentConfirmationsForTheSameMerchantShareOneSubscription() throws Exception {
+        UUID first = candidate(canvaFields());
+        UUID second = candidate(CANVA_RECEIPT + "\nSecond receipt.", canvaFields());
+        var start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var firstResult = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return confirm(user, first, null).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+            });
+            var secondResult = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return confirm(user, second, null).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+            });
+            String firstSubscription = JsonPath.read(firstResult.get(10, TimeUnit.SECONDS), "$.subscriptionId");
+            String secondSubscription = JsonPath.read(secondResult.get(10, TimeUnit.SECONDS), "$.subscriptionId");
+            assertThat(secondSubscription).isEqualTo(firstSubscription);
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM subscriptions WHERE user_id = :u").param("u", user)
                 .query(Integer.class).single()).isEqualTo(1);
     }
 

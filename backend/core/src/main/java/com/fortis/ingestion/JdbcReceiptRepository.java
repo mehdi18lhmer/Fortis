@@ -37,47 +37,45 @@ public class JdbcReceiptRepository implements ReceiptRepository {
         this.textRetention = textRetention;
     }
 
-    /**
-     * TODO (you) — STEP 1: save the receipt in PostgreSQL, atomically, one receipt per (user, key).
-     *
-     * The in-memory version used map.putIfAbsent(). In SQL the atomic "insert if absent" is:
-     *
-     *     INSERT INTO evidence (...) VALUES (...)
-     *     ON CONFLICT (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-     *
-     * The "WHERE idempotency_key IS NOT NULL" part must be there because the unique index
-     * evidence_idempotency_key_unique_idx is a PARTIAL index with that same condition.
-     *
-     * Plan:
-     *   1. INSERT the evidence row with ON CONFLICT DO NOTHING. Use .update(): it returns how many
-     *      rows were inserted — 1 = ours was saved, 0 = the key was already used by this user.
-     *      Columns and values:
-     *        id = receipt.id()                 user_id = receipt.userId()
-     *        source_type = 'PASTED_TEXT'       idempotency_key = receipt.idempotencyKey()
-     *        content_sha256 = receipt.contentSha256()
-     *        event_type = 'OTHER'              (we do not know yet what kind of receipt it is)
-     *        status = receipt.status().name()
-     *        captured_at = receipt.receivedAt().atOffset(ZoneOffset.UTC)
-     *        evidence_ref = "evidence_texts:" + receipt.id()   (where the protected text lives)
-     *        provenance = CAST('{"channel":"app_paste"}' AS jsonb)
-     *   2. If 1 row was inserted: INSERT INTO evidence_texts (evidence_id, user_id, text,
-     *      retention_until) with retention_until = receivedAt + textRetention. Return receipt.
-     *   3. If 0 rows: return the receipt that already exists — a SELECT on evidence
-     *      WHERE user_id = ... AND idempotency_key = ... mapped with this::mapRow, then .single().
-     *
-     * Why is this safe when two requests arrive together? PostgreSQL makes the second INSERT WAIT
-     * until the first one's transaction commits, then the second sees the conflict and does
-     * nothing (0 rows). Its SELECT then finds the first receipt. Exactly one is created.
-     *
-     * @Transactional: both INSERTs commit together or not at all — never an evidence row without
-     * its text. (ReceiptService also opens a transaction; this one simply joins it.)
-     *
-     * Test it with: ./mvnw test -Dtest=JdbcReceiptRepositoryTest
-     */
     @Override
     @Transactional
     public Receipt saveIfAbsent(Receipt receipt, String text) {
-        throw new UnsupportedOperationException("TODO step 1: implement JdbcReceiptRepository.saveIfAbsent");
+        int inserted = jdbc.sql("""
+                        INSERT INTO evidence (id, user_id, source_type, idempotency_key, content_sha256,
+                                              event_type, status, captured_at, evidence_ref, provenance)
+                        VALUES (:id, :userId, 'PASTED_TEXT', :key, :sha256, 'OTHER', :status,
+                                :capturedAt, :ref, '{"channel":"app_paste"}'::jsonb)
+                        ON CONFLICT (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+                        """)
+                .param("id", receipt.id())
+                .param("userId", receipt.userId())
+                .param("key", receipt.idempotencyKey())
+                .param("sha256", receipt.contentSha256())
+                .param("status", receipt.status().name())
+                .param("capturedAt", receipt.receivedAt().atOffset(ZoneOffset.UTC))
+                .param("ref", "evidence_texts:" + receipt.id())
+                .update();
+        if (inserted == 0) {
+            return jdbc.sql("""
+                            SELECT id, user_id, idempotency_key, content_sha256, status, captured_at
+                              FROM evidence
+                             WHERE user_id = :userId AND idempotency_key = :key
+                            """)
+                    .param("userId", receipt.userId())
+                    .param("key", receipt.idempotencyKey())
+                    .query(this::mapRow)
+                    .single();
+        }
+        jdbc.sql("""
+                        INSERT INTO evidence_texts (evidence_id, user_id, text, retention_until)
+                        VALUES (:id, :userId, :text, :retentionUntil)
+                        """)
+                .param("id", receipt.id())
+                .param("userId", receipt.userId())
+                .param("text", text)
+                .param("retentionUntil", retentionUntil(receipt))
+                .update();
+        return receipt;
     }
 
     @Override

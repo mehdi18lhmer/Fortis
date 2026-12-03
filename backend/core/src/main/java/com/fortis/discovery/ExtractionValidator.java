@@ -65,32 +65,29 @@ public class ExtractionValidator {
             Quality quality) {
     }
 
-    /**
-     * TODO (you) — STEP 3: keep only the grounded, well-formed fields.
-     *
-     * Plan:
-     *   1. Create a LinkedHashMap for fields, one for quotes, and an ArrayList for unknownFields.
-     *   2. For each name in DiscoveryFields.ALL (in that order):
-     *        ExtractedField f = proposed == null ? null : proposed.get(name);
-     *        keep it ONLY IF f != null
-     *                    AND isGrounded(f.quote(), evidenceText)
-     *                    AND valueIsValid(name, f.value(), f.quote());
-     *        keep  -> fields.put(name, f.value().strip()); quotes.put(name, f.quote().strip());
-     *        else  -> unknownFields.add(name);
-     *   3. Pairing rule: amount and currency go TOGETHER (the database CHECK
-     *      subscriptions_amount_has_currency demands it, and "110" without a currency is
-     *      meaningless). If exactly one of the two is known, remove it from fields and quotes and
-     *      add it to unknownFields.
-     *      Then sort unknownFields in DiscoveryFields.ALL order:
-     *        unknownFields.sort(Comparator.comparingInt(DiscoveryFields.ALL::indexOf));
-     *   4. Quality: merchant unknown -> AMBIGUOUS; else no unknown fields -> COMPLETE; else PARTIAL.
-     *   5. Return new ValidatedExtraction(fields, quotes, unknownFields, quality).
-     *
-     * The two helpers below are already written for you.
-     * Test it with: ./mvnw test -Dtest=ExtractionValidatorTest
-     */
     public ValidatedExtraction validate(Map<String, ExtractedField> proposed, String evidenceText) {
-        throw new UnsupportedOperationException("TODO step 3: implement ExtractionValidator.validate");
+        Map<String, String> fields = new LinkedHashMap<>();
+        Map<String, String> quotes = new LinkedHashMap<>();
+        for (String name : DiscoveryFields.ALL) {
+            ExtractedField field = proposed == null ? null : proposed.get(name);
+            if (field != null && isGrounded(field.quote(), evidenceText)
+                    && valueIsValid(name, field.value(), field.quote())) {
+                fields.put(name, field.value().strip());
+                quotes.put(name, field.quote().strip());
+            }
+        }
+        if (fields.containsKey(DiscoveryFields.AMOUNT) != fields.containsKey(DiscoveryFields.CURRENCY)) {
+            fields.remove(DiscoveryFields.AMOUNT);
+            fields.remove(DiscoveryFields.CURRENCY);
+            quotes.remove(DiscoveryFields.AMOUNT);
+            quotes.remove(DiscoveryFields.CURRENCY);
+        }
+        List<String> unknownFields = DiscoveryFields.ALL.stream().filter(name -> !fields.containsKey(name)).toList();
+        Quality quality = Quality.AMBIGUOUS;
+        if (fields.containsKey(DiscoveryFields.MERCHANT)) {
+            quality = unknownFields.isEmpty() ? Quality.COMPLETE : Quality.PARTIAL;
+        }
+        return new ValidatedExtraction(fields, quotes, unknownFields, quality);
     }
 
     // ---------------------------------------------------------------------------------------

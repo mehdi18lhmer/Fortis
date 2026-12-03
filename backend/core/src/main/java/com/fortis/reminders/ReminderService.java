@@ -46,56 +46,21 @@ public class ReminderService {
         this.clock = clock;
     }
 
-    /**
-     * TODO (you) — STEP A2: queue one due reminder AND its outbox event (same transaction).
-     *
-     * Plan (every tool is a field of this class or a helper below):
-     *   1. String kind = ReminderRepository.dbKind(candidate.kind());
-     *      UUID subscriptionId = UUID.fromString(candidate.subscriptionId());
-     *   2. Instant dueAt = dueAt(candidate.notifyOn(), zone);
-     *   3. Optional<UUID> inserted = reminders.insertIfAbsent(userId, subscriptionId, kind,
-     *          candidate.targetDate(), candidate.leadDays(), dueAt);
-     *      If it is empty, the reminder ALREADY EXISTS (a rerun, or two workers at once):
-     *      return false and add NO event. This is what makes a rerun harmless.
-     *   4. UUID reminderId = inserted.get();
-     *      UUID eventId = outbox.addReturningId(new OutboxEvent.New(
-     *              "reminder-due:" + reminderId,                    // stable key
-     *              OutboxEvent.EventTypes.REMINDER_DUE,
-     *              reminderId,
-     *              Map.of("reminderId", reminderId.toString(), "userId", userId.toString())));
-     *      (Ids only in the payload — never the merchant name or amount.)
-     *   5. reminders.linkOutboxEvent(userId, reminderId, eventId);
-     *   6. return true.
-     *
-     * Test it with: ./mvnw test -Dtest=ReminderServiceIntegrationTest
-     *
-     * @return true if a new reminder was queued, false if it already existed
-     */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean queueDue(UUID userId, AnalysisRunResponse.Candidate candidate, ZoneId zone) {
-        // 1. Engine names -> database values.
         String kind = ReminderRepository.dbKind(candidate.kind());
         UUID subscriptionId = UUID.fromString(candidate.subscriptionId());
-
-        // 2. Deliver at 09:00 in the user's time zone (or now, if that moment has passed).
-        Instant dueAt = dueAt(candidate.notifyOn(), zone);
-
-        // 3. Insert unless the same reminder already exists (ON CONFLICT DO NOTHING).
         Optional<UUID> inserted = reminders.insertIfAbsent(userId, subscriptionId, kind,
-                candidate.targetDate(), candidate.leadDays(), dueAt);
+                candidate.targetDate(), candidate.leadDays(), dueAt(candidate.notifyOn(), zone));
         if (inserted.isEmpty()) {
-            return false; // a rerun: the reminder and its event already exist, add nothing
+            return false;
         }
-
-        // 4. The "to-do" for the future delivery worker. Ids only: no merchant name, no amount.
         UUID reminderId = inserted.get();
         UUID eventId = outbox.addReturningId(new OutboxEvent.New(
                 "reminder-due:" + reminderId,
                 OutboxEvent.EventTypes.REMINDER_DUE,
                 reminderId,
                 Map.of("reminderId", reminderId.toString(), "userId", userId.toString())));
-
-        // 5. Remember which event will deliver this reminder.
         reminders.linkOutboxEvent(userId, reminderId, eventId);
         return true;
     }
