@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.fortis.consent.ConsentNotFoundException;
+import com.fortis.consent.ConsentPolicyOutdatedException;
+import com.fortis.consent.InvalidConsentScopeException;
 import com.fortis.discovery.DiscoveryAlreadyReviewedException;
 import com.fortis.discovery.DiscoveryNotFoundException;
 import com.fortis.ingestion.IdempotencyKeyConflictException;
@@ -53,6 +56,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI IDEMPOTENCY_CONFLICT_TYPE = URI.create("https://fortis.app/problems/idempotency-key-conflict");
     static final URI NOT_FOUND_TYPE = URI.create("https://fortis.app/problems/not-found");
     static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
+    static final URI CONSENT_POLICY_OUTDATED_TYPE = URI.create("https://fortis.app/problems/consent-policy-outdated");
 
     /**
      * 400 — the input broke a rule from ReceiptRequest (@NotBlank, @Size, @Pattern).
@@ -91,9 +95,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 404 — no such discovery / subscription / receipt for this user. */
+    /** 404 — no such discovery / subscription / receipt / consent for this user. */
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
-            ReceiptNotFoundException.class})
+            ReceiptNotFoundException.class, ConsentNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
@@ -123,6 +127,29 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setProperty("errors", ex.problems().stream()
                 .map(p -> Map.of("field", p.field(), "message", p.message()))
                 .toList());
+        return problem;
+    }
+
+    /**
+     * 409 — the user agreed to an older consent text. "currentPolicyVersion" tells the app which
+     * text to show before asking again.
+     */
+    @ExceptionHandler(ConsentPolicyOutdatedException.class)
+    ProblemDetail handleConsentPolicyOutdated(ConsentPolicyOutdatedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setType(CONSENT_POLICY_OUTDATED_TYPE);
+        problem.setTitle("Consent text changed");
+        problem.setProperty("currentPolicyVersion", ex.currentPolicyVersion());
+        return problem;
+    }
+
+    /** 400 — the consent scope is too large. Same "validation" shape as a @Valid failure. */
+    @ExceptionHandler(InvalidConsentScopeException.class)
+    ProblemDetail handleInvalidConsentScope(InvalidConsentScopeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "One or more fields are invalid.");
+        problem.setType(VALIDATION_TYPE);
+        problem.setTitle("Invalid request");
+        problem.setProperty("errors", List.of(Map.of("field", "scope", "message", ex.getMessage())));
         return problem;
     }
 }
