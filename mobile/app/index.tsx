@@ -1,7 +1,8 @@
 import { Redirect } from "expo-router";
-// a redirect is a function send the user to another screen okay nouh 
-// Every launch starts with onboarding until accounts exist (identity module, ARCHITECTURE.md §5).
-// so every app should have a onboarding okay
+import { useApiSession } from "../src/api/session";
+
 export default function Index() {
-  return <Redirect href="/onboarding" />;
+  const { status, session } = useApiSession();
+  if (status === "loading") return null;
+  return <Redirect href={session?.kind === "oidc" ? "/home" : "/onboarding"} />;
 }

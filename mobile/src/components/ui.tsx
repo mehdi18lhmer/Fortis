@@ -138,9 +138,9 @@ export function PrimaryButton({ label, onPress, icon, disabled, style, size = "l
   );
 }
 
-export function SecondaryButton({ label, onPress, style, icon }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; icon?: IconName }) {
+export function SecondaryButton({ label, onPress, style, icon, disabled }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; icon?: IconName; disabled?: boolean }) {
   return (
-    <Tap onPress={onPress} style={[styles.secondaryButton, style]} accessibilityLabel={label}>
+    <Tap onPress={onPress} disabled={disabled} style={[styles.secondaryButton, style]} accessibilityLabel={label}>
       {icon ? <Icon name={icon} size={18} color={colors.ink} /> : null}
       <T size={15} weight="semibold" numberOfLines={1}>
         {label}

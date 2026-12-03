@@ -17,7 +17,7 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 /**
  * STEP 2 — The ONE fixture user for local development (ARCHITECTURE.md §18 step 2).
  *
- * @Profile("dev") = these beans exist ONLY when the app runs with the "dev" profile:
+ * @Profile("dev & !oidc") = these beans exist ONLY when the app runs with the "dev" profile:
  *   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
  * In any other profile there is no fixture user, so nobody can log in with it in production.
  *
@@ -30,7 +30,7 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
  * user_id used in every SQL query.
  */
 @Configuration
-@Profile("dev")
+@Profile("dev & !oidc")
 public class DevUserConfig {
 
     /** Fixed id, so the same dev user (and their data) comes back after every restart. */
