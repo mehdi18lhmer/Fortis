@@ -19,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.fortis.discovery.DiscoveryAlreadyReviewedException;
 import com.fortis.discovery.DiscoveryNotFoundException;
 import com.fortis.ingestion.IdempotencyKeyConflictException;
+import com.fortis.ingestion.ReceiptNotFoundException;
 import com.fortis.subscriptions.SubscriptionFields;
 import com.fortis.subscriptions.SubscriptionNotFoundException;
 
@@ -90,8 +91,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 404 — no such discovery / subscription for this user. */
-    @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class})
+    /** 404 — no such discovery / subscription / receipt for this user. */
+    @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
+            ReceiptNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);

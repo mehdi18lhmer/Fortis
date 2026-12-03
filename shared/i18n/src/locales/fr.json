@@ -328,7 +328,10 @@
     "bubble": "Pas d’inquiétude, je ne regarde pas votre mot de passe !",
     "foriPeek": "Fori se cache les yeux pendant que vous tapez votre mot de passe",
     "foriWave": "Fori fait coucou",
-    "unavailableBody": "Les comptes nécessitent le serveur Fortis, qui n’est pas encore connecté."
+    "unavailableBody": "Les comptes nécessitent le serveur Fortis, qui n’est pas encore connecté.",
+    "devHint": "Ceci est une version de développement. Vous pouvez vous connecter avec le compte développeur de votre backend Fortis local, ou continuer sans compte (les abonnements restent sur ce téléphone).",
+    "devLogin": "Connexion développeur",
+    "devSkip": "Continuer sans compte"
   },
   "verify": {
     "titleEmail": "Vérifiez vos e-mails",
@@ -563,6 +566,100 @@
       "errorOffline": "Aucune réponse de {{url}}. Le backend est-il lancé ?",
       "errorServer": "Le serveur a répondu par une erreur ({{status}}).",
       "missing": "Remplissez les trois champs."
+    },
+    "send": {
+      "button": "Envoyer à Fortis",
+      "sending": "Envoi…",
+      "note": "Fortis le lit et vous montre ce qu'il a trouvé. Rien ne devient un abonnement avant votre confirmation."
+    },
+    "wait": {
+      "title": "Lecture de votre reçu",
+      "body": "Fortis le lit. Cela prend généralement quelques secondes.",
+      "notReceiptTitle": "Cela ne ressemble pas à un reçu d'abonnement",
+      "notReceiptBody": "Aucun abonnement n'a été enregistré. Vous pouvez essayer un autre reçu.",
+      "timeoutTitle": "Lecture en cours",
+      "timeoutBody": "Cela prend plus de temps que d'habitude. Quand ce sera prêt, vous le trouverez dans « À vérifier ».",
+      "another": "Essayer un autre reçu",
+      "close": "Fermer"
+    },
+    "review": {
+      "title": "Est-ce correct ?",
+      "intro": "Fortis a lu ceci dans votre reçu. Vérifiez, corrigez si besoin, puis confirmez.",
+      "fromReceipt": "D'après votre reçu : « {{quote}} »",
+      "notFound": "Fortis ne l'a pas trouvé",
+      "optional": "facultatif",
+      "field": {
+        "merchant": "Marchand",
+        "plan": "Offre",
+        "amount": "Montant",
+        "currency": "Devise",
+        "billingCycle": "Période de facturation",
+        "renewalDate": "Prochain renouvellement"
+      },
+      "cycleUnknown": "Inconnue",
+      "confirm": "Confirmer",
+      "confirming": "Enregistrement…",
+      "reject": "Ce n'est pas un abonnement",
+      "rejectTitle": "Pas un abonnement ?",
+      "rejectBody": "Fortis ne créera pas d'abonnement à partir de ce reçu.",
+      "alreadyReviewed": "Ceci a déjà été vérifié.",
+      "gone": "Cette proposition n'attend plus de vérification.",
+      "error": {
+        "required": "Obligatoire",
+        "amount": "Utilisez un nombre comme 59.99",
+        "currency": "Utilisez un code à 3 lettres comme MAD",
+        "date": "Utilisez une vraie date comme 2026-12-21",
+        "cycle": "Choisissez une période de facturation",
+        "pair": "Le montant et la devise vont ensemble",
+        "cannotClear": "Fortis a trouvé une valeur ici. Modifiez-la plutôt que de l'effacer."
+      }
+    },
+    "pending": {
+      "row": "{{count}} à vérifier",
+      "title": "À vérifier",
+      "empty": "Rien à vérifier pour le moment.",
+      "unknownMerchant": "Marchand inconnu",
+      "quality": {
+        "COMPLETE": "Tous les détails trouvés",
+        "PARTIAL": "Certains détails manquent",
+        "AMBIGUOUS": "Marchand non trouvé"
+      }
+    },
+    "questionnaire": {
+      "open": "Répondre à 4 questions",
+      "update": "Modifier vos réponses",
+      "title": "À propos de cet abonnement",
+      "intro": "Vos réponses aident Fortis à juger sa valeur pour vous. Passez ce que vous préférez ne pas renseigner.",
+      "importance": "Quelle importance a-t-il pour vous ?",
+      "satisfaction": "En êtes-vous satisfait ?",
+      "scaleLow": "Pas du tout",
+      "scaleHigh": "Beaucoup",
+      "affordability": "Que pensez-vous de son prix ?",
+      "affordabilityOption": {
+        "COMFORTABLE": "Confortable",
+        "MANAGEABLE": "Gérable",
+        "STRETCH": "Un effort",
+        "UNAFFORDABLE": "Trop cher"
+      },
+      "replaceability": "Serait-il difficile à remplacer ?",
+      "replaceabilityOption": {
+        "EASY": "Facile",
+        "MODERATE": "Moyennement",
+        "HARD": "Difficile"
+      },
+      "purpose": "Qui l'utilise ? (facultatif)",
+      "purposeOption": {
+        "PERSONAL": "Moi seul",
+        "HOUSEHOLD": "Mon foyer",
+        "WORK": "Travail",
+        "STUDY": "Études",
+        "OTHER": "Autre"
+      },
+      "notes": "Notes (facultatif, pour vous seul)",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Enregistré. L'évaluation se met à jour dans un instant.",
+      "answered": "{{count}} sur 4 répondues"
     }
   }
 }

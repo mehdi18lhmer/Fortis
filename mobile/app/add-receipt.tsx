@@ -7,11 +7,15 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Alert, Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BillingCycle } from "@fortis/contracts";
+import { useApiSession } from "../src/api/session";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { BOTTOM_BAR_SPACE, BottomBar, Card, FilterChips, IconButton, PrimaryButton, ScreenHeader, SecondaryButton, SkyBackground, SmallButton, Tag, TopScrim } from "../src/components/ui";
 import { useDisplayUser } from "../src/features/account/store";
+import { errorMessage } from "../src/features/account-subscriptions/AccountSection";
+import { sendReceipt } from "../src/features/account-subscriptions/api";
+import { newIdempotencyKey } from "../src/features/account-subscriptions/review";
 import { isComplete, parseReceipt, type ReceiptDraft } from "../src/features/subscriptions/receipt";
 import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
@@ -109,6 +113,14 @@ export default function AddReceipt() {
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const [copied, setCopied] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  // Connected to the Fortis backend: the receipt is read by the Discovery Agent there, not on the phone.
+  const { status: sessionStatus, session } = useApiSession();
+  const backend = sessionStatus === "signedIn";
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | undefined>();
+  // One key per receipt text: a retry after a network error re-sends the SAME key, so the backend
+  // returns the receipt it already has instead of saving it twice (ARCHITECTURE.md §19).
+  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardOpen(true));
@@ -144,6 +156,24 @@ export default function AddReceipt() {
     const id = saveReceipt(draft, text.trim());
     router.dismiss();
     router.push(`/subscription/${id}`);
+  };
+
+  /** Sends the text to the backend; on success, waits there for the Discovery Agent's proposal. */
+  const send = async () => {
+    if (sending || !text.trim()) return;
+    const key = idempotencyKey ?? newIdempotencyKey();
+    setIdempotencyKey(key);
+    setSending(true);
+    setSendError(undefined);
+    try {
+      const receipt = await sendReceipt(session, { idempotencyKey: key, text: text.trim() });
+      haptic("success");
+      router.replace(`/receipt-status/${receipt.receiptId}`);
+    } catch (error) {
+      setSendError(errorMessage(error)); // keep the text so the user can retry
+    } finally {
+      setSending(false);
+    }
   };
 
   const pickFile = async () => {
@@ -202,6 +232,8 @@ export default function AddReceipt() {
                   setText(value);
                   setEdits({});
                   setEditing(false);
+                  setIdempotencyKey(null); // a different text is a different receipt
+                  setSendError(undefined);
                 }}
                 multiline
                 textAlignVertical="top"
@@ -213,52 +245,62 @@ export default function AddReceipt() {
               />
             </Card>
 
-            <Card style={{ gap: 6 }}>
-              <View style={styles.foundHead}>
-                <T size={16} weight="semibold">{t("receipt.found")}</T>
-                <Tag icon="sparkle" label={t("receipt.ai")} />
-              </View>
-              {text.trim() ? (
-                <View>
-                  <FoundRow
-                    label={t("receipt.merchant")}
-                    value={draft.merchant}
-                    editing={editing}
-                    input={<FieldInput value={edits.merchant ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, merchant: v }))} placeholder={t("receipt.merchant")} />}
-                  />
-                  <FoundRow
-                    label={t("receipt.plan")}
-                    value={draft.plan}
-                    editing={editing}
-                    input={<FieldInput value={edits.plan ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, plan: v }))} placeholder={t("receipt.plan")} />}
-                  />
-                  <FoundRow
-                    label={t("receipt.amount")}
-                    value={draft.price ? formatMoney(draft.price) : undefined}
-                    editing={editing}
-                    input={<FieldInput keyboardType="decimal-pad" value={edits.amount ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, amount: v }))} placeholder="0" />}
-                  />
-                  <FoundRow
-                    label={t("receipt.billing")}
-                    value={draft.cycle ? cycleLabel(draft.cycle) : undefined}
-                    editing={false}
-                    onPress={editing ? () => setEdits((e) => ({ ...e, cycle: draft.cycle === "YEARLY" ? "MONTHLY" : "YEARLY" })) : undefined}
-                  />
-                  <FoundRow
-                    last
-                    label={t("receipt.nextRenewal")}
-                    value={draft.nextRenewalAt ? formatFullDate(draft.nextRenewalAt) : undefined}
-                    editing={editing}
-                    input={<FieldInput value={edits.date ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, date: v }))} placeholder="YYYY-MM-DD" />}
-                  />
+            {backend ? (
+              <Card style={{ gap: 8 }}>
+                <View style={styles.note}>
+                  <Icon name="sparkle" size={16} color={colors.primary} />
+                  <T size={13} lh={1.45} color={colors.ink3} style={{ flex: 1 }}>{t("account.send.note")}</T>
                 </View>
-              ) : (
-                <T size={13} color={colors.muted} style={{ paddingVertical: 10 }}>{t("receipt.nothingFound")}</T>
-              )}
-              <T size={12} lh={1.45} color={colors.muted}>
-                {existing ? t("receipt.updatesExisting", { name: existing.name }) : t("receipt.disclaimer")}
-              </T>
-            </Card>
+                {sendError ? <T size={13} color={colors.danger} accessibilityLiveRegion="polite">{sendError}</T> : null}
+              </Card>
+            ) : (
+              <Card style={{ gap: 6 }}>
+                <View style={styles.foundHead}>
+                  <T size={16} weight="semibold">{t("receipt.found")}</T>
+                  <Tag icon="sparkle" label={t("receipt.ai")} />
+                </View>
+                {text.trim() ? (
+                  <View>
+                    <FoundRow
+                      label={t("receipt.merchant")}
+                      value={draft.merchant}
+                      editing={editing}
+                      input={<FieldInput value={edits.merchant ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, merchant: v }))} placeholder={t("receipt.merchant")} />}
+                    />
+                    <FoundRow
+                      label={t("receipt.plan")}
+                      value={draft.plan}
+                      editing={editing}
+                      input={<FieldInput value={edits.plan ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, plan: v }))} placeholder={t("receipt.plan")} />}
+                    />
+                    <FoundRow
+                      label={t("receipt.amount")}
+                      value={draft.price ? formatMoney(draft.price) : undefined}
+                      editing={editing}
+                      input={<FieldInput keyboardType="decimal-pad" value={edits.amount ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, amount: v }))} placeholder="0" />}
+                    />
+                    <FoundRow
+                      label={t("receipt.billing")}
+                      value={draft.cycle ? cycleLabel(draft.cycle) : undefined}
+                      editing={false}
+                      onPress={editing ? () => setEdits((e) => ({ ...e, cycle: draft.cycle === "YEARLY" ? "MONTHLY" : "YEARLY" })) : undefined}
+                    />
+                    <FoundRow
+                      last
+                      label={t("receipt.nextRenewal")}
+                      value={draft.nextRenewalAt ? formatFullDate(draft.nextRenewalAt) : undefined}
+                      editing={editing}
+                      input={<FieldInput value={edits.date ?? ""} onChangeText={(v) => setEdits((e) => ({ ...e, date: v }))} placeholder="YYYY-MM-DD" />}
+                    />
+                  </View>
+                ) : (
+                  <T size={13} color={colors.muted} style={{ paddingVertical: 10 }}>{t("receipt.nothingFound")}</T>
+                )}
+                <T size={12} lh={1.45} color={colors.muted}>
+                  {existing ? t("receipt.updatesExisting", { name: existing.name }) : t("receipt.disclaimer")}
+                </T>
+              </Card>
+            )}
           </>
         ) : null}
 
@@ -300,7 +342,14 @@ export default function AddReceipt() {
 
       {keyboardOpen ? null : (
         <BottomBar>
-          {tab === "paste" ? (
+          {tab === "paste" && backend ? (
+            <PrimaryButton
+              style={{ flex: 1 }}
+              label={sending ? t("account.send.sending") : t("account.send.button")}
+              onPress={send}
+              disabled={sending || !text.trim()}
+            />
+          ) : tab === "paste" ? (
             <>
               <SecondaryButton style={{ flex: 1 }} label={editing ? t("common.done") : t("common.edit")} onPress={startEditing} />
               <PrimaryButton style={{ flex: 2 }} label={t("receipt.confirm")} onPress={save} disabled={!complete} />

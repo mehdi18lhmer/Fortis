@@ -1,16 +1,19 @@
 // "From your Fortis account" on the Subscriptions tab: the subscriptions the Fortis backend holds.
 // Four states (loading, error, empty, content), and a failed refresh keeps the last data on screen.
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { ApiError } from "../../api/client";
 import { useApiSession } from "../../api/session";
 import { useRemote } from "../../api/useRemote";
+import { Icon } from "../../components/Icon";
+import { Tap } from "../../components/Tap";
 import { T } from "../../components/Text";
 import { EmptyState, LinkButton, SectionHeader, SmallButton } from "../../components/ui";
 import { t, useLanguage } from "../../i18n";
 import { colors } from "../../theme";
 import { AccountSubscriptionCard } from "./AccountSubscriptionCard";
-import { fetchSubscriptions } from "./api";
+import { fetchDiscoveries, fetchSubscriptions } from "./api";
 
 /** The message for an API error, by kind. Never the server's own text. */
 export function errorMessage(error: unknown): string {
@@ -39,6 +42,17 @@ export function AccountSection() {
   const router = useRouter();
   const { status, session } = useApiSession();
   const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], status === "signedIn");
+  const pending = useRemote((signal) => fetchDiscoveries(session, signal), [session], status === "signedIn");
+  const reloadList = remote.reload;
+  const reloadPending = pending.reload;
+
+  // The tab stays mounted under the tab bar: refresh when the user comes back (e.g. after confirming).
+  useFocusEffect(
+    useCallback(() => {
+      reloadList();
+      reloadPending();
+    }, [reloadList, reloadPending]),
+  );
 
   // Wait for the stored session to be read: deciding "signed out" too early would flash the wrong UI.
   if (status === "loading") return null;
@@ -52,6 +66,16 @@ export function AccountSection() {
   return (
     <View style={{ gap: 10 }}>
       <SectionHeader title={t("account.sectionTitle")} />
+
+      {pending.data && pending.data.length > 0 ? (
+        <Tap onPress={() => router.push("/discoveries")} haptics="selection" pressScale={0.98} style={styles.pending} accessibilityRole="link">
+          <Icon name="sparkle" size={18} color={colors.primary} />
+          <T size={14} weight="semibold" color={colors.primary} style={{ flex: 1 }}>
+            {t("account.pending.row", { count: pending.data.length })}
+          </T>
+          <Icon name="chevronRight" size={18} color={colors.primary} />
+        </Tap>
+      ) : null}
 
       {loading ? (
         <View style={styles.loading} accessibilityLabel={t("account.loading")}>
@@ -83,5 +107,6 @@ export function AccountSection() {
 const styles = StyleSheet.create({
   loading: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
   error: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  pending: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   banner: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.white },
 });

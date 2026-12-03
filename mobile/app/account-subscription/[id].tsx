@@ -1,13 +1,14 @@
 // One subscription from the Fortis API, with its evidence and value check (ARCHITECTURE.md §12
 // "Subscription Detail — evidence, next renewal basis, value level and evidence quality … uncertainty").
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "../../src/api/client";
 import { useApiSession } from "../../src/api/session";
 import { useRemote } from "../../src/api/useRemote";
 import { T } from "../../src/components/Text";
-import { Card, EmptyState, IconButton, ScreenHeader, SkyBackground, TopScrim } from "../../src/components/ui";
+import { Card, EmptyState, IconButton, ScreenHeader, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
 import { AccountSubscriptionCard, day } from "../../src/features/account-subscriptions/AccountSubscriptionCard";
 import { ErrorBox } from "../../src/features/account-subscriptions/AccountSection";
 import { fetchEvidence, fetchSubscription, fetchValueAssessment } from "../../src/features/account-subscriptions/api";
@@ -27,13 +28,27 @@ export default function AccountSubscriptionDetail() {
   const evidence = useRemote((signal) => fetchEvidence(session, id, signal), [session, id], ready);
   const value = useRemote((signal) => fetchValueAssessment(session, id, signal), [session, id], ready);
 
+  // Coming back from the questionnaire, or after the analysis worker ran: show the new state.
+  const reloadSub = sub.reload;
+  const reloadEvidence = evidence.reload;
+  const reloadValue = value.reload;
+  const reloadAll = useCallback(() => {
+    reloadSub();
+    reloadEvidence();
+    reloadValue();
+  }, [reloadSub, reloadEvidence, reloadValue]);
+  useFocusEffect(reloadAll);
+
   const back = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/subscriptions"));
   const notFound = sub.error instanceof ApiError && sub.error.kind === "NOT_FOUND";
 
   return (
     <View style={styles.screen}>
       <SkyBackground />
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}
+        refreshControl={<RefreshControl refreshing={sub.refreshing} onRefresh={reloadAll} />}
+      >
         <ScreenHeader title={t("account.detailTitle")} left={<IconButton icon="arrowLeft" label={t("common.back")} onPress={back} />} />
 
         {sub.loading || status === "loading" ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
@@ -54,6 +69,14 @@ export default function AccountSubscriptionDetail() {
                 ) : (
                   <ActivityIndicator color={colors.primary} />
                 )}
+                <View style={{ flexDirection: "row" }}>
+                  <SmallButton
+                    variant="outline"
+                    compact
+                    label={value.data?.withheldReason === "NOT_ASSESSED_YET" || !value.data ? t("account.questionnaire.open") : t("account.questionnaire.update")}
+                    onPress={() => router.push(`/questionnaire/${id}`)}
+                  />
+                </View>
               </View>
             </Card>
 

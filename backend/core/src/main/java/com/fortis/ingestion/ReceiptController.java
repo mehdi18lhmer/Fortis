@@ -2,8 +2,12 @@ package com.fortis.ingestion;
 
 import jakarta.validation.Valid;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,6 +21,8 @@ import com.fortis.common.security.CurrentUser;
  * Step 2: input is validated (@Valid); invalid input gets 400 Bad Request.
  * Step 3: the work is done by ReceiptService; this class only speaks HTTP.
  * Step 5: 201 Created for a new receipt, 200 OK for a retry, 409 Conflict for a reused key.
+ * GET /v1/evidence/receipts/{id}: the receipt's status, so the app can wait until the Discovery
+ *         worker has read it (RECEIVED -> EXTRACTED / NEEDS_REVIEW / INVALID). 404 if not this user's.
  * NEW:    only a logged-in user gets here (SecurityConfig answers 401 otherwise), and the owner
  *         of the receipt comes from CurrentUser — the request body has no user field at all.
  */
@@ -47,5 +53,12 @@ public class ReceiptController {
         return ResponseEntity.status(status).body(ReceiptResponse.from(result.receipt()));
         // A reused key with different text never reaches this line: the service throws
         // IdempotencyKeyConflictException and ApiExceptionHandler answers 409.
+    }
+
+    @GetMapping("/v1/evidence/receipts/{id}")
+    public ReceiptResponse status(@PathVariable UUID id) {
+        return service.find(currentUser.id(), id)
+                .map(ReceiptResponse::from)
+                .orElseThrow(ReceiptNotFoundException::new);
     }
 }

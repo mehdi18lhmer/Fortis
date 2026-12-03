@@ -96,4 +96,23 @@ class ReceiptIntakeIntegrationTest {
         assertThat(jdbc.sql("SELECT count(*) FROM evidence WHERE idempotency_key = 'int-key-0005'")
                 .query(Integer.class).single()).isZero();
     }
+
+    @Test
+    void theAppCanReadItsReceiptsStatusButNotSomeoneElses() throws Exception {
+        String body = send(user, "int-key-0006", "Canva Pro 110 MAD").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(body, "$.receiptId");
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(URL + "/" + id)
+                        .with(TestUsers.as(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.receiptId").value(id))
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(URL + "/" + id)
+                        .with(TestUsers.as(TestUsers.create(jdbc))))
+                .andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(URL + "/" + UUID.randomUUID())
+                        .with(TestUsers.as(user)))
+                .andExpect(status().isNotFound());
+    }
 }

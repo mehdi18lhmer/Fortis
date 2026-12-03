@@ -328,7 +328,10 @@
     "bubble": "Don’t worry, I won’t look at your password!",
     "foriPeek": "Fori covering its eyes while you type your password",
     "foriWave": "Fori waving",
-    "unavailableBody": "Accounts need the Fortis server, which isn’t connected yet."
+    "unavailableBody": "Accounts need the Fortis server, which isn’t connected yet.",
+    "devHint": "This is a development build. You can log in with the developer account of your local Fortis backend, or continue without an account (subscriptions stay on this phone).",
+    "devLogin": "Developer login",
+    "devSkip": "Continue without an account"
   },
   "verify": {
     "titleEmail": "Check your email",
@@ -563,6 +566,100 @@
       "errorOffline": "No answer from {{url}}. Is the backend running?",
       "errorServer": "The server answered with an error ({{status}}).",
       "missing": "Fill in all three fields."
+    },
+    "send": {
+      "button": "Send to Fortis",
+      "sending": "Sending…",
+      "note": "Fortis reads it and shows you what it found. Nothing becomes a subscription until you confirm."
+    },
+    "wait": {
+      "title": "Reading your receipt",
+      "body": "Fortis is reading it. This usually takes a few seconds.",
+      "notReceiptTitle": "This doesn't look like a subscription receipt",
+      "notReceiptBody": "Nothing was saved as a subscription. You can try another receipt.",
+      "timeoutTitle": "Still reading",
+      "timeoutBody": "It's taking longer than usual. When it's ready, you'll find it under “To review”.",
+      "another": "Try another receipt",
+      "close": "Close"
+    },
+    "review": {
+      "title": "Is this right?",
+      "intro": "Fortis read this from your receipt. Check it, fix anything wrong, then confirm.",
+      "fromReceipt": "From your receipt: “{{quote}}”",
+      "notFound": "Fortis couldn't find this",
+      "optional": "optional",
+      "field": {
+        "merchant": "Merchant",
+        "plan": "Plan",
+        "amount": "Amount",
+        "currency": "Currency",
+        "billingCycle": "Billing period",
+        "renewalDate": "Next renewal"
+      },
+      "cycleUnknown": "Unknown",
+      "confirm": "Confirm",
+      "confirming": "Saving…",
+      "reject": "This is not a subscription",
+      "rejectTitle": "Not a subscription?",
+      "rejectBody": "Fortis won't create a subscription from this receipt.",
+      "alreadyReviewed": "This was already reviewed.",
+      "gone": "This proposal is no longer waiting for review.",
+      "error": {
+        "required": "Required",
+        "amount": "Use a number like 59.99",
+        "currency": "Use a 3-letter code like MAD",
+        "date": "Use a real date like 2026-12-21",
+        "cycle": "Choose a billing period",
+        "pair": "Amount and currency go together",
+        "cannotClear": "Fortis found a value here. Change it instead of clearing it."
+      }
+    },
+    "pending": {
+      "row": "{{count}} to review",
+      "title": "To review",
+      "empty": "Nothing to review right now.",
+      "unknownMerchant": "Unknown merchant",
+      "quality": {
+        "COMPLETE": "All details found",
+        "PARTIAL": "Some details missing",
+        "AMBIGUOUS": "Merchant not found"
+      }
+    },
+    "questionnaire": {
+      "open": "Answer 4 questions",
+      "update": "Update your answers",
+      "title": "About this subscription",
+      "intro": "Your answers help Fortis judge its value for you. Skip anything you'd rather not answer.",
+      "importance": "How important is it to you?",
+      "satisfaction": "How happy are you with it?",
+      "scaleLow": "Not at all",
+      "scaleHigh": "Very",
+      "affordability": "How does its price feel?",
+      "affordabilityOption": {
+        "COMFORTABLE": "Comfortable",
+        "MANAGEABLE": "Manageable",
+        "STRETCH": "A stretch",
+        "UNAFFORDABLE": "Too expensive"
+      },
+      "replaceability": "How hard would it be to replace?",
+      "replaceabilityOption": {
+        "EASY": "Easy",
+        "MODERATE": "Somewhat",
+        "HARD": "Hard"
+      },
+      "purpose": "Who uses it? (optional)",
+      "purposeOption": {
+        "PERSONAL": "Just me",
+        "HOUSEHOLD": "My household",
+        "WORK": "Work",
+        "STUDY": "Study",
+        "OTHER": "Other"
+      },
+      "notes": "Notes (optional, only for you)",
+      "save": "Save answers",
+      "saving": "Saving…",
+      "saved": "Saved. The value check updates in a moment.",
+      "answered": "{{count}} of 4 answered"
     }
   }
 }

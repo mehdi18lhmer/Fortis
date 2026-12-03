@@ -103,3 +103,77 @@ export interface ApiProblem {
   detail?: string;
   errors?: { field: string; message: string }[];
 }
+
+// ---- Writing (§18: receipt -> discovery -> confirm; §9.1 questionnaire) ----------------------------
+
+/** POST /v1/evidence/receipts (body) — the key makes a retried send harmless. */
+export interface ApiReceiptRequest {
+  /** 8–100 characters from [A-Za-z0-9._:-]; the SAME key for every retry of the same text. */
+  idempotencyKey: string;
+  text: string;
+}
+
+/** POST /v1/evidence/receipts and GET /v1/evidence/receipts/{id}. */
+export interface ApiReceipt {
+  receiptId: string;
+  /** RECEIVED (waiting) -> EXTRACTED (proposal ready) / NEEDS_REVIEW (merchant unknown) / INVALID (not a receipt). */
+  status: "RECEIVED" | "EXTRACTED" | "NEEDS_REVIEW" | "INVALID" | "REDACTED";
+  receivedAt: string;
+}
+
+/** The fields a discovery can propose (app names; the backend stores snake_case). */
+export interface ApiDiscoveryFields {
+  merchant?: string;
+  plan?: string;
+  /** Decimal string, e.g. "59.99". */
+  amount?: string;
+  currency?: string;
+  billingCycle?: ApiBillingCycle;
+  /** "YYYY-MM-DD". */
+  renewalDate?: string;
+}
+
+export type ApiDiscoveryField = keyof ApiDiscoveryFields;
+
+/** GET /v1/discoveries — what the Discovery Agent PROPOSED, waiting for the user. */
+export interface ApiDiscovery {
+  id: string;
+  evidenceId: string | null;
+  /** Only the fields the checks accepted. */
+  fields: ApiDiscoveryFields;
+  /** The receipt words that support each accepted field. */
+  evidenceQuotes: Partial<Record<ApiDiscoveryField, string>>;
+  /** Fields not found, or refused by the checks. */
+  unknownFields: ApiDiscoveryField[];
+  quality: "COMPLETE" | "PARTIAL" | "AMBIGUOUS";
+  reviewStatus: "PENDING_USER_REVIEW" | "CONFIRMED" | "CORRECTED" | "REJECTED" | "EXPIRED";
+  createdAt: string;
+}
+
+/** POST /v1/discoveries/{id}/confirm (optional body): only the fields the user changed. */
+export type ApiDiscoveryCorrections = ApiDiscoveryFields;
+
+/** Answer of confirm / reject. */
+export interface ApiReviewResult {
+  subscriptionId: string | null;
+  reviewStatus: "CONFIRMED" | "CORRECTED" | "REJECTED";
+}
+
+/** §9.1 answers. null = not answered (never a default score). */
+export interface ApiQuestionnaireAnswers {
+  importance: number | null;
+  satisfaction: number | null;
+  affordability: "COMFORTABLE" | "MANAGEABLE" | "STRETCH" | "UNAFFORDABLE" | null;
+  replaceability: "EASY" | "MODERATE" | "HARD" | null;
+  purpose: "PERSONAL" | "HOUSEHOLD" | "WORK" | "STUDY" | "OTHER" | null;
+  notes: string | null;
+}
+
+/** GET / PUT /v1/subscriptions/{id}/questionnaire. */
+export interface ApiQuestionnaire {
+  subscriptionId: string;
+  questionnaireVersion: string;
+  answers: ApiQuestionnaireAnswers;
+  /** null = never answered. */
+  answeredAt: string | null;
+}
