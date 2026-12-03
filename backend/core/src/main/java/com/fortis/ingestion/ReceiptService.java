@@ -91,4 +91,12 @@ public class ReceiptService {
         }
         throw new IdempotencyKeyConflictException(); // same key, different receipt
     }
+
+    /**
+     * One of THIS user's receipts, e.g. to see if the Discovery worker has read it yet
+     * (status RECEIVED -> EXTRACTED / NEEDS_REVIEW / INVALID). Another user's id finds nothing.
+     */
+    public java.util.Optional<Receipt> find(UUID userId, UUID receiptId) {
+        return repository.findById(userId, receiptId);
+    }
 }

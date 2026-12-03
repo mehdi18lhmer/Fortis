@@ -3,7 +3,7 @@
 // The real sign-in (OIDC, §20) does not exist yet. This screen tests the credentials against the API BEFORE
 // saving them, then stores them in SecureStore (api/session.tsx). Open it from the Subscriptions tab, or
 // with exp://<host>/--/dev/backend.
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { ApiError, apiGet, type ApiSession } from "../../src/api/client";
@@ -20,6 +20,8 @@ const DEV_USER_ID = "00000000-0000-4000-8000-00000000d0e5";
 export default function DevBackend() {
   useLanguage();
   const router = useRouter();
+  // ?then=home when opened from the sign-up screen: go into the app after a successful login.
+  const { then } = useLocalSearchParams<{ then?: string }>();
   const { session, signIn, signOut } = useApiSession();
   const [baseUrl, setBaseUrl] = useState(session?.baseUrl ?? DEFAULT_BASE_URL);
   const [userId, setUserId] = useState(session?.userId ?? DEV_USER_ID);
@@ -43,7 +45,8 @@ export default function DevBackend() {
     try {
       await apiGet(candidate, "/v1/subscriptions"); // only saved if the backend accepts it
       await signIn(candidate);
-      back();
+      if (then === "home") router.replace("/home");
+      else back();
     } catch (e) {
       // Keep what was typed so the developer can fix it and retry.
       if (e instanceof ApiError && e.kind === "UNAUTHORIZED") setError(t("account.dev.errorUnauthorized"));

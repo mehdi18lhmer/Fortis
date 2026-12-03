@@ -5,6 +5,8 @@
 //   NOT_SIGNED_IN  no session yet                    -> show "connect to Fortis"
 //   UNAUTHORIZED   401: wrong or expired credentials -> ask to sign in again
 //   NOT_FOUND      404: not this user's, or deleted   -> "not found"
+//   INVALID        400: the server refused the input  -> show problem.errors next to the fields
+//   CONFLICT       409: e.g. already reviewed         -> refresh, the state changed
 //   OFFLINE        no network, server down, timeout   -> "can't reach Fortis", retry
 //   SERVER         any other HTTP error               -> generic error, retry
 // The message never contains the response body (it could echo personal data).
@@ -18,7 +20,7 @@ export interface ApiSession {
   password: string;
 }
 
-export type ApiErrorKind = "NOT_SIGNED_IN" | "UNAUTHORIZED" | "NOT_FOUND" | "OFFLINE" | "SERVER";
+export type ApiErrorKind = "NOT_SIGNED_IN" | "UNAUTHORIZED" | "NOT_FOUND" | "INVALID" | "CONFLICT" | "OFFLINE" | "SERVER";
 
 export class ApiError extends Error {
   constructor(
@@ -48,11 +50,34 @@ export function normalizeBaseUrl(url: string): string {
 
 type Fetch = typeof fetch;
 
+interface RequestOptions {
+  signal?: AbortSignal;
+  fetchImpl?: Fetch;
+}
+
+/** GET `path` (e.g. "/v1/subscriptions") as the session's user and parse the JSON. */
+export function apiGet<T>(session: ApiSession | null, path: string, options: RequestOptions = {}): Promise<T> {
+  return request<T>(session, "GET", path, undefined, options);
+}
+
 /**
- * GET `path` (e.g. "/v1/subscriptions") as the session's user and parse the JSON.
- * `fetchImpl` lets tests pass a fake fetch.
+ * POST or PUT a JSON body (or no body). NOT retried automatically: a write is only safe to repeat when
+ * the endpoint is idempotent (e.g. a receipt with the same idempotency key) — the caller decides.
  */
-export async function apiGet<T>(session: ApiSession | null, path: string, options: { signal?: AbortSignal; fetchImpl?: Fetch } = {}): Promise<T> {
+export function apiSend<T>(session: ApiSession | null, method: "POST" | "PUT", path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  return request<T>(session, method, path, body, options);
+}
+
+function kindFor(status: number): ApiErrorKind {
+  if (status === 401) return "UNAUTHORIZED";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 400) return "INVALID";
+  if (status === 409) return "CONFLICT";
+  return "SERVER";
+}
+
+/** `fetchImpl` lets tests pass a fake fetch. */
+async function request<T>(session: ApiSession | null, method: string, path: string, body: unknown, options: RequestOptions): Promise<T> {
   if (!session) throw new ApiError("NOT_SIGNED_IN", 0);
   const doFetch = options.fetchImpl ?? fetch;
 
@@ -62,11 +87,15 @@ export async function apiGet<T>(session: ApiSession | null, path: string, option
   const onCallerAbort = () => timeout.abort();
   options.signal?.addEventListener("abort", onCallerAbort);
 
+  const headers: Record<string, string> = { Accept: "application/json", Authorization: basicAuth(session.userId, session.password) };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
   let response: Response;
   try {
     response = await doFetch(`${normalizeBaseUrl(session.baseUrl)}${path}`, {
-      method: "GET",
-      headers: { Accept: "application/json", Authorization: basicAuth(session.userId, session.password) },
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal: timeout.signal,
     });
   } catch (error) {
@@ -79,8 +108,7 @@ export async function apiGet<T>(session: ApiSession | null, path: string, option
 
   if (!response.ok) {
     const problem = (await response.json().catch(() => undefined)) as ApiProblem | undefined;
-    const kind: ApiErrorKind = response.status === 401 ? "UNAUTHORIZED" : response.status === 404 ? "NOT_FOUND" : "SERVER";
-    throw new ApiError(kind, response.status, problem);
+    throw new ApiError(kindFor(response.status), response.status, problem);
   }
   try {
     return (await response.json()) as T;

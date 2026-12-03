@@ -61,6 +61,16 @@ export default function SignUp() {
     const result = signup ? await signUp({ name, contact, password }) : await logIn({ contact, password });
     if (result !== "ok") {
       haptic("error");
+      if (__DEV__) {
+        // No account service yet (ARCHITECTURE.md §20). In development builds, don't leave a dead end:
+        // log in with the backend's developer user, or use the app on this phone only.
+        Alert.alert(t("common.unavailableTitle"), `${t("auth.unavailableBody")}\n\n${t("auth.devHint")}`, [
+          { text: t("auth.devLogin"), onPress: devLogin },
+          { text: t("auth.devSkip"), onPress: continueWithoutAccount },
+          { text: t("common.cancel"), style: "cancel" },
+        ]);
+        return;
+      }
       Alert.alert(t("common.unavailableTitle"), t("auth.unavailableBody"));
       return;
     }
@@ -74,6 +84,12 @@ export default function SignUp() {
   };
 
   const google = () => Alert.alert(t("auth.googleSoonTitle"), t("auth.googleSoonBody"));
+  // Development builds only (see submit): the developer login opens Home once it works.
+  const devLogin = () => router.push("/dev/backend?then=home");
+  const continueWithoutAccount = () => {
+    reset();
+    router.replace("/home");
+  };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
   return (
