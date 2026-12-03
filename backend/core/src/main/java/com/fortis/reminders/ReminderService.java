@@ -73,7 +73,31 @@ public class ReminderService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean queueDue(UUID userId, AnalysisRunResponse.Candidate candidate, ZoneId zone) {
-        throw new UnsupportedOperationException("TODO step A2: implement ReminderService.queueDue");
+        // 1. Engine names -> database values.
+        String kind = ReminderRepository.dbKind(candidate.kind());
+        UUID subscriptionId = UUID.fromString(candidate.subscriptionId());
+
+        // 2. Deliver at 09:00 in the user's time zone (or now, if that moment has passed).
+        Instant dueAt = dueAt(candidate.notifyOn(), zone);
+
+        // 3. Insert unless the same reminder already exists (ON CONFLICT DO NOTHING).
+        Optional<UUID> inserted = reminders.insertIfAbsent(userId, subscriptionId, kind,
+                candidate.targetDate(), candidate.leadDays(), dueAt);
+        if (inserted.isEmpty()) {
+            return false; // a rerun: the reminder and its event already exist, add nothing
+        }
+
+        // 4. The "to-do" for the future delivery worker. Ids only: no merchant name, no amount.
+        UUID reminderId = inserted.get();
+        UUID eventId = outbox.addReturningId(new OutboxEvent.New(
+                "reminder-due:" + reminderId,
+                OutboxEvent.EventTypes.REMINDER_DUE,
+                reminderId,
+                Map.of("reminderId", reminderId.toString(), "userId", userId.toString())));
+
+        // 5. Remember which event will deliver this reminder.
+        reminders.linkOutboxEvent(userId, reminderId, eventId);
+        return true;
     }
 
     /**

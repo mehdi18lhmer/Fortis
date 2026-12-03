@@ -61,6 +61,20 @@ public record ValueAssessmentView(
      * Test it with: ./mvnw test -Dtest=ValueAssessmentViewTest
      */
     public static ValueAssessmentView from(ValueAssessmentRepository.Latest row, Set<String> approvedVersions) {
-        throw new UnsupportedOperationException("TODO step C1: implement ValueAssessmentView.from");
+        // 1. Only a version the team approved may show its label (null version = never approved).
+        boolean approved = row.policyVersion() != null && approvedVersions.contains(row.policyVersion());
+
+        // 2. Not approved: say an assessment exists, but hide the label AND the reasons (they reveal it).
+        if (!approved) {
+            return new ValueAssessmentView(row.subscriptionId(), null, null, row.usageMissing(), false,
+                    row.policyVersion(), false, List.of(), row.assessedAt(), POLICY_NOT_APPROVED);
+        }
+
+        // 3. Approved: show everything. Same "provisional" rule as the Python policy.
+        boolean provisional = !"INSUFFICIENT_EVIDENCE".equals(row.level())
+                && "PARTIAL".equals(row.evidenceQuality());
+        List<String> reasons = row.reasons() == null ? List.of() : List.copyOf(row.reasons());
+        return new ValueAssessmentView(row.subscriptionId(), row.level(), row.evidenceQuality(), row.usageMissing(),
+                provisional, row.policyVersion(), true, reasons, row.assessedAt(), null);
     }
 }

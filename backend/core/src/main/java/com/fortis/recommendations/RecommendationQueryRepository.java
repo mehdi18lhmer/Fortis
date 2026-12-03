@@ -46,7 +46,22 @@ public class RecommendationQueryRepository {
      * Test it with: ./mvnw test -Dtest=RecommendationReadIntegrationTest
      */
     public List<RecommendationView> findPresented(UUID userId) {
-        throw new UnsupportedOperationException("TODO step C2: implement RecommendationQueryRepository.findPresented");
+        // Only this user's PRESENTED suggestions. The subscription join matches on user_id AND id,
+        // so even the join can never reach another user's subscription.
+        return jdbc.sql("""
+                        SELECT r.id, r.subscription_id, m.normalized_name AS merchant, r.action, r.explanation,
+                               r.reason_codes::text AS reason_codes, r.requires_user_approval, r.model_version,
+                               r.created_at
+                          FROM recommendations r
+                          JOIN subscriptions s ON s.user_id = r.user_id AND s.id = r.subscription_id
+                          JOIN merchants m ON m.id = s.merchant_id
+                         WHERE r.user_id = :userId
+                           AND r.status = 'PRESENTED'
+                         ORDER BY r.created_at DESC, r.id
+                        """)
+                .param("userId", userId)
+                .query(this::mapRow)
+                .list();
     }
 
     /** Already done: one row -> RecommendationView. */

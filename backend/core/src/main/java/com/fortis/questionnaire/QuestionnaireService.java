@@ -64,7 +64,20 @@ public class QuestionnaireService {
      */
     @Transactional
     public QuestionnaireRepository.Stored save(UUID userId, UUID subscriptionId, QuestionnaireAnswers answers) {
-        throw new UnsupportedOperationException("TODO step B2: implement QuestionnaireService.save");
+        // 1. Ownership first: another user's subscription (or a made-up id) is a clean 404.
+        if (!subscriptions.existsForUser(userId, subscriptionId)) {
+            throw new SubscriptionNotFoundException();
+        }
+
+        // 2. Save the answers as a NEW row (older answers stay as history).
+        Instant now = clock.instant();
+        UUID responseId = questionnaires.insert(userId, subscriptionId, answers, VERSION, now);
+
+        // 3. Ask for a new analysis, in the same transaction: both rows are saved, or neither.
+        requestAnalysis(userId, responseId);
+
+        // 4. Give back what is now stored (our insert is visible inside this transaction).
+        return questionnaires.latest(userId, subscriptionId).orElseThrow();
     }
 
     /** Already done: one ANALYSIS_REQUESTED per saved response (its id is in the key). */
