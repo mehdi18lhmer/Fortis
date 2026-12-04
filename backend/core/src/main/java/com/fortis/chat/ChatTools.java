@@ -1,5 +1,7 @@
 package com.fortis.chat;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -7,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -30,8 +34,10 @@ import com.fortis.users.UserRepository;
  * Each result is a small JSON object with only the fields the answer needs. A bad request from the
  * model never throws: it gets {"error": "..."} back, and can say it does not know.
  *
- * Not offered yet (§3.5 lists them; they need their data first): get_financial_summary,
- * get_usage_summary, research_plan_options. The model never sees a tool that is not in {@link #NAMES}.
+ * get_financial_summary gives the totals: the model must never add amounts itself (the AI service refuses
+ * an answer with an amount no tool returned), so "how much do I spend?" needs this tool.
+ *
+ * Not offered yet (§3.5 lists them; they need their data first): get_usage_summary, research_plan_options. The model never sees a tool that is not in {@link #NAMES}.
  */
 @Component
 public class ChatTools {
@@ -40,10 +46,14 @@ public class ChatTools {
     public static final String GET_RENEWAL_CANDIDATES = "get_renewal_candidates";
     public static final String GET_VALUE_ASSESSMENT = "get_value_assessment";
     public static final String GET_RECOMMENDATIONS = "get_recommendations";
+    public static final String GET_FINANCIAL_SUMMARY = "get_financial_summary";
 
     /** The allowlist sent to the AI service as allowed_tools. */
-    public static final List<String> NAMES =
-            List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT, GET_RECOMMENDATIONS);
+    public static final List<String> NAMES = List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT,
+            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY);
+
+    /** States that no longer cost anything: left out of the totals. */
+    private static final Set<String> ENDED = Set.of("CANCELLED_CONFIRMED", "EXPIRED");
 
     static final int DEFAULT_WITHIN_DAYS = 30;
     static final int MAX_WITHIN_DAYS = 90;
@@ -75,6 +85,7 @@ public class ChatTools {
             case GET_VALUE_ASSESSMENT -> valueAssessment(userId, args.get("subscription_id"));
             case GET_RECOMMENDATIONS -> Map.of("recommendations",
                     recommendations.findPresented(userId).stream().map(ChatTools::suggestion).toList());
+            case GET_FINANCIAL_SUMMARY -> financialSummary(all(userId));
             default -> error("UNKNOWN_TOOL");
         };
     }
@@ -103,6 +114,54 @@ public class ChatTools {
                 .map(ChatTools::card)
                 .toList();
         return map("today", today.toString(), "withinDays", days, "renewals", due);
+    }
+
+    /**
+     * Monthly and yearly totals of the active subscriptions, ONE TOTAL PER CURRENCY (never converted or
+     * mixed), added exactly with BigDecimal from the Financial Analyzer's monthly equivalents. A
+     * subscription without a monthly equivalent (unknown amount or cycle) is listed as not counted, so
+     * the answer can say the total is incomplete.
+     */
+    static Map<String, Object> financialSummary(List<SubscriptionView> subs) {
+        Map<String, BigDecimal> monthly = new TreeMap<>();
+        Map<String, Integer> counts = new TreeMap<>();
+        List<String> notCounted = new java.util.ArrayList<>();
+        int active = 0;
+        for (SubscriptionView s : subs) {
+            if (ENDED.contains(s.state())) {
+                continue;
+            }
+            active++;
+            BigDecimal amount = s.monthlyEquivalent() == null ? null : decimal(s.monthlyEquivalent().amount());
+            if (amount == null || s.monthlyEquivalent().currency() == null) {
+                notCounted.add(s.merchant());
+                continue;
+            }
+            monthly.merge(s.monthlyEquivalent().currency(), amount, BigDecimal::add);
+            counts.merge(s.monthlyEquivalent().currency(), 1, Integer::sum);
+        }
+        List<Map<String, Object>> totals = monthly.entrySet().stream()
+                .map(e -> map("currency", e.getKey(),
+                        "monthly", money(e.getValue()),
+                        "yearly", money(e.getValue().multiply(BigDecimal.valueOf(12))),
+                        "subscriptions", counts.get(e.getKey())))
+                .toList();
+        return map("activeSubscriptions", active,
+                "totalsByCurrency", totals,
+                "notCounted", notCounted,
+                "note", "Totals are per currency and never converted. notCounted have no known monthly amount.");
+    }
+
+    private static BigDecimal decimal(String amount) {
+        try {
+            return amount == null ? null : new BigDecimal(amount);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String money(BigDecimal amount) {
+        return amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     private Map<String, Object> valueAssessment(UUID userId, Object subscriptionId) {
