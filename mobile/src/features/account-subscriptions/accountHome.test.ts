@@ -1,6 +1,6 @@
 import type { ApiSubscription } from "@fortis/contracts";
 import { describe, expect, it } from "vitest";
-import { accountHomeSummary, localToday, minorToDecimal, toMinor } from "./accountHome";
+import { accountHomeSummary, daysFrom, localToday, minorToDecimal, toMinor } from "./accountHome";
 
 const sub = (over: Partial<ApiSubscription> & { id: string }): ApiSubscription => ({
   merchant: `Synthetic ${over.id}`,
@@ -86,6 +86,14 @@ describe("account Home summary", () => {
       sub({ id: "later", nextRenewal: "2026-12-10" }),
     ], today);
     expect(summary.upcoming.map((s) => s.id)).toEqual(["today", "soon", "later"]);
+  });
+
+  it("counts whole days between local dates, across months and DST changes", () => {
+    expect(daysFrom("2026-12-04", "2026-12-04")).toBe(0);
+    expect(daysFrom("2026-12-04", "2026-12-05")).toBe(1);
+    expect(daysFrom("2026-12-30", "2027-01-02")).toBe(3);
+    expect(daysFrom("2026-03-28", "2026-03-30")).toBe(2); // across a DST switch
+    expect(daysFrom("2026-12-04", "2026-12-01")).toBe(-3);
   });
 
   it("formats today as a local date", () => {

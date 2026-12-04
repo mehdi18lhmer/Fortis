@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { Alert, StyleSheet, View } from "react-native";
 import { Fori } from "../src/components/fori/Fori";
 import { FormScreen, IconTile } from "../src/components/forms";
+import { GmailLogo } from "../src/components/GmailLogo";
 import { Icon } from "../src/components/Icon";
 import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
@@ -76,7 +77,7 @@ export default function ConnectGmail() {
           ))}
         </View>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <IconTile icon="mail" size={60} radius={18} iconSize={26} />
+          <IconTile icon="mail" logo={<GmailLogo size={32} />} size={60} radius={18} />
         </View>
       </View>
 

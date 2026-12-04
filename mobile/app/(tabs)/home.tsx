@@ -3,32 +3,32 @@
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Animated, Easing, ScrollView, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApiSession } from "../../src/api/session";
 import { useRemote } from "../../src/api/useRemote";
 import { Fori } from "../../src/components/fori/Fori";
+import { GmailLogo } from "../../src/components/GmailLogo";
 import { Icon, type IconName } from "../../src/components/Icon";
 import { useReducedMotion } from "../../src/components/Motion";
 import { useTabBarSpace } from "../../src/components/TabBar";
 import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
-import { Card, Divider, EmptyState, IconButton, LetterTile, LinkButton, PrimaryButton, SecondaryButton, SectionHeader, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
+import { Card, Divider, EmptyState, IconButton, LetterTile, PrimaryButton, SecondaryButton, SectionHeader, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
 import { useDisplayUser } from "../../src/features/account/store";
 import { ErrorBox } from "../../src/features/account-subscriptions/AccountSection";
-import { AccountSubscriptionCard } from "../../src/features/account-subscriptions/AccountSubscriptionCard";
-import { accountHomeSummary, localToday, minorToDecimal } from "../../src/features/account-subscriptions/accountHome";
-import { formatDecimal } from "../../src/features/account-subscriptions/labels";
+import { accountHomeSummary, daysFrom, localToday, minorToDecimal } from "../../src/features/account-subscriptions/accountHome";
+import { formatDecimal, toLocalDate } from "../../src/features/account-subscriptions/labels";
 import { fetchSubscriptions } from "../../src/features/account-subscriptions/api";
 import { firstName } from "../../src/features/account/validate";
 import { renewalDateLabel, renewsPhrase, tileFor } from "../../src/features/subscriptions/present";
 import { activeDays, byNextRenewal, HOME_CURRENCY, otherCurrencyCount, topReview, totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
 import { getLocale, t } from "../../src/i18n";
-import { formatDay, formatMoney, splitAmount } from "../../src/lib/format";
+import { formatDay, formatMoney, formatWhen, splitAmount } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
 const SKY_H = 430;
@@ -127,7 +127,7 @@ function EmptyHome() {
 
         <View style={styles.emptyActions}>
           <PrimaryButton label={t("home.firstReceipt")} onPress={() => router.push("/add-receipt")} />
-          <SecondaryButton label={t("home.connectGmail")} onPress={() => router.push("/connect-gmail")} />
+          <SecondaryButton label={t("home.connectGmail")} logo={<GmailLogo size={20} />} onPress={() => router.push("/connect-gmail")} />
         </View>
 
         <View style={styles.tip}>
@@ -143,136 +143,47 @@ function EmptyHome() {
   );
 }
 
-/**
- * Home when the user is signed in to a Fortis account: the subscriptions the BACKEND holds for them
- * (the same list as "From your Fortis account" on the Subscriptions tab), not the phone-only list.
- * Totals follow features/account-subscriptions/accountHome.ts: exact, one currency, honest counts.
- */
-function AccountHome() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const tabSpace = useTabBarSpace();
-  const { session } = useApiSession();
-  const { state } = useSubscriptions();
-  const user = useDisplayUser();
-  const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], true);
-  const reload = remote.reload;
-  // Home stays mounted under the tab bar: refresh when the user comes back (e.g. after a new receipt).
-  useFocusEffect(useCallback(() => reload(), [reload]));
-
-  const { data, error, loading } = remote;
-  if (data && data.length === 0) return <EmptyHome />;
-
-  const summary = data ? accountHomeSummary(data, localToday()) : undefined;
-  const unread = state.alerts.some((a) => !a.read);
-
-  return (
-    <View style={styles.screen}>
-      <SkyBackground />
-      <ScrollView contentContainerStyle={[styles.emptyContent, { paddingTop: insets.top + 12, paddingBottom: tabSpace, gap: 16 }]} showsVerticalScrollIndicator={false}>
-        <View style={styles.emptyHeader}>
-          <Tap onPress={() => router.navigate("/(tabs)/profile")} pressScale={0.92} accessibilityLabel={t("tabs.profile")}>
-            <LinearGradient colors={gradients.avatar} style={styles.avatar}>
-              <Icon name="user" size={20} color={colors.white} />
-            </LinearGradient>
-          </Tap>
-          <T size={18} weight="semibold" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">
-            {t("home.hi", { name: firstName(user.name) })}
-          </T>
-          <IconButton icon="bell" label={t("alerts.title")} badge={unread ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
-        </View>
-
-        {data === undefined && loading ? (
-          <View style={styles.accountLoading} accessibilityLabel={t("account.loading")}>
-            <ActivityIndicator color={colors.primary} />
-            <T size={13} color={colors.muted}>{t("account.loading")}</T>
-          </View>
-        ) : null}
-        {data === undefined && error ? <ErrorBox error={error} onRetry={reload} /> : null}
-
-        {summary ? (
-          <>
-            <Card style={{ gap: 6 }}>
-              <T size={14} weight="medium" color={colors.ink3}>{t("home.monthlySpend")}</T>
-              <T size={36} weight="bold" tracking={-0.02}>
-                {summary.total ? formatDecimal(minorToDecimal(summary.total.minor), summary.total.currency, getLocale()) : "—"}
-              </T>
-              {summary.otherCurrencyCount > 0 ? (
-                <T size={12} color={colors.ink3}>{t("home.otherCurrencies", { count: summary.otherCurrencyCount })}</T>
-              ) : null}
-              {summary.notCountedCount > 0 ? (
-                <T size={12} color={colors.ink3}>{t("home.notCounted", { count: summary.notCountedCount })}</T>
-              ) : null}
-              <T size={12} color={colors.muted}>{t("home.fromAccount")}</T>
-            </Card>
-
-            <PrimaryButton label={t("home.addReceipt")} onPress={() => router.push("/add-receipt")} />
-
-            <SectionHeader
-              title={t("home.upcoming")}
-              action={
-                <Tap onPress={() => router.navigate("/(tabs)/subscriptions")} haptics="selection" style={styles.seeAll} accessibilityRole="link">
-                  <T size={14} weight="medium" color={colors.primary}>{t("common.seeAll")}</T>
-                  <Icon name="chevronRight" size={16} color={colors.primary} />
-                </Tap>
-              }
-            />
-            {summary.upcoming.length === 0 ? (
-              <Card padding={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
-                <EmptyState icon="calendar" title={t("home.noUpcoming")} />
-              </Card>
-            ) : (
-              summary.upcoming.map((sub) => (
-                <AccountSubscriptionCard key={sub.id} sub={sub} onPress={() => router.push(`/account-subscription/${sub.id}`)} />
-              ))
-            )}
-          </>
-        ) : null}
-      </ScrollView>
-      <TopScrim />
-    </View>
-  );
+/** One row of "Upcoming renewals". */
+interface HomeRow {
+  id: string;
+  name: string;
+  tile: ReturnType<typeof tileFor>;
+  date: string;
+  amount: string;
+  href: Href;
 }
 
-export default function Home() {
+/** What the sky Home shows, whichever list it comes from: the Fortis account, or the phone-only list. */
+interface HomeModel {
+  /** Monthly total: whole part and cents for the big number, `label` for screen readers. Null: nothing countable. */
+  total: { whole: string; cents: string; currency: string; label: string } | null;
+  /** Small honest notes under the total ("+ 1 subscription in another currency, not added"…). */
+  notes: string[];
+  next: { phrase: string; href: Href } | null;
+  paused: boolean;
+  /** Optional card under the actions (the phone list's "Review …" or "Everything looks good"). */
+  card: ReactNode;
+  rows: HomeRow[];
+  /** Loading or error box, shown above the rows (account only). */
+  status?: ReactNode;
+}
+
+/** The designed Home (design screen 5): deep sky with drifting clouds, the monthly total, the next renewals. */
+function SkyHome({ model }: { model: HomeModel }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
-  const { status } = useApiSession();
   const { state, toggleHideAmounts } = useSubscriptions();
-  const { subscriptions, alerts, hideAmounts, monitoringPaused } = state;
-
-  const empty = subscriptions.length === 0;
-  const account = status === "signedIn";
-  // Light status bar on the deep sky; the empty and account homes sit on the light sky.
-  const lightBar = !empty && !account && status !== "loading";
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle(lightBar ? "light" : "dark");
-      return () => setStatusBarStyle("dark");
-    }, [lightBar]),
-  );
-
-  // Signed in: the account is the source of truth (ARCHITECTURE.md §5). Wait for the stored session
-  // to be read first, so the phone-only Home never flashes before the account one.
-  if (status === "loading") {
-    return (
-      <View style={styles.screen}>
-        <SkyBackground />
-      </View>
-    );
-  }
-  if (account) return <AccountHome />;
-  if (empty) return <EmptyHome />;
-
-  const total = totalMonthly(subscriptions);
-  const otherCurrencies = otherCurrencyCount(subscriptions);
-  const { whole, cents } = splitAmount(total);
-  const upcoming = byNextRenewal(subscriptions).slice(0, 3);
-  const next = upcoming[0];
-  const review = topReview(subscriptions);
+  const { alerts, hideAmounts } = state;
   const unread = alerts.some((a) => !a.read);
   const hidden = "••••";
+  // Light status bar on the deep sky.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle("light");
+      return () => setStatusBarStyle("dark");
+    }, []),
+  );
 
   const openMore = () =>
     Alert.alert(t("home.more"), undefined, [
@@ -280,6 +191,7 @@ export default function Home() {
       { text: t("alerts.title"), onPress: () => router.push("/alerts") },
       { text: t("common.cancel"), style: "cancel" },
     ]);
+  const { total } = model;
 
   return (
     <View style={styles.screen}>
@@ -311,26 +223,28 @@ export default function Home() {
               <Icon name={hideAmounts ? "eyeOff" : "eye"} size={18} color={colors.white} />
             </Tap>
             <View style={styles.amountRow}>
-              <T size={48} weight="bold" tracking={-0.02} color={colors.white} style={[styles.onSky, { lineHeight: 56 }]} accessibilityLabel={hideAmounts ? t("home.hidden") : `${t("home.monthlySpend")}: ${formatMoney({ amount: total, currency: HOME_CURRENCY })}`}>
-                {hideAmounts ? hidden : whole}
-                {hideAmounts ? null : <T size={48} weight="bold" color="rgba(255,255,255,0.6)">{cents}</T>}
+              <T size={48} weight="bold" tracking={-0.02} color={colors.white} style={[styles.onSky, { lineHeight: 56 }]} accessibilityLabel={hideAmounts ? t("home.hidden") : `${t("home.monthlySpend")}: ${total ? total.label : "—"}`}>
+                {hideAmounts ? hidden : total ? total.whole : "—"}
+                {hideAmounts || !total ? null : <T size={48} weight="bold" color="rgba(255,255,255,0.6)">{total.cents}</T>}
               </T>
-              <View style={styles.currency}>
-                <T size={14} weight="semibold" color={colors.white}>{HOME_CURRENCY}</T>
-              </View>
+              {total ? (
+                <View style={styles.currency}>
+                  <T size={14} weight="semibold" color={colors.white}>{total.currency}</T>
+                </View>
+              ) : null}
             </View>
-            {otherCurrencies > 0 ? (
-              <T size={12} weight="medium" color={colors.white} style={textShadow}>{t("home.otherCurrencies", { count: otherCurrencies })}</T>
-            ) : null}
-            {monitoringPaused ? (
+            {model.notes.map((note) => (
+              <T key={note} size={12} weight="medium" color={colors.white} style={textShadow}>{note}</T>
+            ))}
+            {model.paused ? (
               <View style={styles.nextPill}>
                 <Icon name="pause" size={14} color={colors.primaryPressed} />
                 <T size={13} weight="semibold" color={colors.primaryPressed}>{t("home.paused")}</T>
               </View>
-            ) : next ? (
-              <Tap onPress={() => router.push(`/subscription/${next.id}`)} style={styles.nextPill} accessibilityRole="link">
+            ) : model.next ? (
+              <Tap onPress={() => router.push(model.next!.href)} style={styles.nextPill} accessibilityRole="link">
                 <Icon name="calendar" size={14} color={colors.primaryPressed} />
-                <T size={13} weight="semibold" color={colors.primaryPressed}>{renewsPhrase(next)}</T>
+                <T size={13} weight="semibold" color={colors.primaryPressed}>{model.next.phrase}</T>
               </Tap>
             ) : null}
           </View>
@@ -341,87 +255,37 @@ export default function Home() {
             <ActionPill icon="dots" round label={t("home.more")} onPress={openMore} />
           </View>
 
-          {review ? (
-            <Tap onPress={() => router.push(`/subscription/${review.id}`)} style={styles.reviewCard} accessibilityRole="link" accessibilityLabel={t("home.reviewTitle", { name: review.name })}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <T size={17} weight="bold">{t("home.reviewTitle", { name: review.name })}</T>
-                <T size={13} color={colors.ink3}>
-                  {t("home.reviewBody", { active: activeDays(review) ?? 0, window: review.usage?.windowDays ?? 30, date: formatDay(review.nextRenewalAt) })}
-                </T>
-              </View>
-              <View style={styles.tileCluster} pointerEvents="none">
-                {[review, ...subscriptions.filter((s) => s.id !== review.id)].slice(0, 3).map((sub, i) => {
-                  const tile = tileFor(sub);
-                  const place = [
-                    { left: 4, top: 8, rotate: "-14deg" },
-                    { left: 40, top: 38, rotate: "10deg" },
-                    { left: 70, top: -4, rotate: "18deg" },
-                  ][i]!;
-                  return (
-                    <LetterTile
-                      key={sub.id}
-                      {...tile}
-                      size={46}
-                      radius={15}
-                      fontSize={18}
-                      style={{ position: "absolute", left: place.left, top: place.top, transform: [{ rotate: place.rotate }], boxShadow: "0px 6px 14px rgba(17, 24, 39, 0.15)" }}
-                    />
-                  );
-                })}
-                <View style={styles.reviewArrow}>
-                  <Icon name="arrowRight" size={18} color={colors.white} />
-                </View>
-              </View>
-            </Tap>
-          ) : subscriptions.length > 0 ? (
-            <View style={[styles.reviewCard, { height: undefined }]}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <T size={17} weight="bold">{t("home.allGoodTitle")}</T>
-                <T size={13} color={colors.ink3}>{t("home.allGoodBody")}</T>
-              </View>
-              <View style={[styles.reviewArrow, { position: "relative", backgroundColor: colors.primary }]}>
-                <Icon name="check" size={18} color={colors.white} strokeWidth={2.6} />
-              </View>
-            </View>
-          ) : null}
+          {model.card}
 
           <SectionHeader
             title={t("home.upcoming")}
             action={
-              subscriptions.length > 0 ? (
-                <Tap onPress={() => router.navigate("/(tabs)/subscriptions")} haptics="selection" style={styles.seeAll} accessibilityRole="link">
-                  <T size={14} weight="medium" color={colors.primary}>{t("common.seeAll")}</T>
-                  <Icon name="chevronRight" size={16} color={colors.primary} />
-                </Tap>
-              ) : null
+              <Tap onPress={() => router.navigate("/(tabs)/subscriptions")} haptics="selection" style={styles.seeAll} accessibilityRole="link">
+                <T size={14} weight="medium" color={colors.primary}>{t("common.seeAll")}</T>
+                <Icon name="chevronRight" size={16} color={colors.primary} />
+              </Tap>
             }
           />
 
+          {model.status}
+
           <Card padding={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
-            {upcoming.length === 0 ? (
-              <EmptyState
-                icon="file"
-                title={t("home.emptyTitle")}
-                body={t("home.emptyBody")}
-                action={<LinkButton label={t("home.addReceipt")} onPress={() => router.push("/add-receipt")} />}
-              />
+            {model.rows.length === 0 && !model.status ? (
+              <EmptyState icon="calendar" title={t("home.noUpcoming")} />
             ) : (
-              upcoming.map((sub, i) => {
-                const tile = tileFor(sub);
-                return (
-                  <View key={sub.id}>
-                    {i > 0 ? <Divider /> : null}
-                    <Tap onPress={() => router.push(`/subscription/${sub.id}`)} pressScale={0.98} haptics="selection" style={styles.listRow} accessibilityRole="link">
-                      <LetterTile {...tile} size={42} fontSize={16} />
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <T size={15} weight="semibold" numberOfLines={1}>{sub.name}</T>
-                        <T size={12} color={colors.muted}>{renewalDateLabel(sub)}</T>
-                      </View>
-                      <T size={15} weight="bold">{hideAmounts ? hidden : formatMoney(sub.price)}</T>
-                    </Tap>
-                  </View>
-                );
-              })
+              model.rows.map((row, i) => (
+                <View key={row.id}>
+                  {i > 0 ? <Divider /> : null}
+                  <Tap onPress={() => router.push(row.href)} pressScale={0.98} haptics="selection" style={styles.listRow} accessibilityRole="link">
+                    <LetterTile {...row.tile} size={42} fontSize={16} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <T size={15} weight="semibold" numberOfLines={1}>{row.name}</T>
+                      <T size={12} color={colors.muted}>{row.date}</T>
+                    </View>
+                    <T size={15} weight="bold">{hideAmounts ? hidden : row.amount}</T>
+                  </Tap>
+                </View>
+              ))
             )}
           </Card>
         </View>
@@ -429,6 +293,159 @@ export default function Home() {
       <TopScrim rgb="24,84,168" />
     </View>
   );
+}
+
+/**
+ * Home when signed in to a Fortis account: the subscriptions the BACKEND holds for the user (the same
+ * list as the Subscriptions tab's "From your Fortis account"), in the sky design. Totals follow
+ * features/account-subscriptions/accountHome.ts: exact, one currency, honest counts.
+ */
+function AccountHome() {
+  const { session } = useApiSession();
+  const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], true);
+  const reload = remote.reload;
+  // Home stays mounted under the tab bar: refresh when the user comes back (e.g. after a new receipt).
+  useFocusEffect(useCallback(() => reload(), [reload]));
+
+  const { data, error, loading } = remote;
+  if (data && data.length === 0) return <EmptyHome />;
+
+  const locale = getLocale();
+  const today = localToday();
+  const summary = data ? accountHomeSummary(data, today) : undefined;
+  const whenText = (date: string) => formatWhen(daysFrom(today, date));
+  const total = summary?.total;
+  const first = summary?.upcoming[0];
+
+  const model: HomeModel = {
+    total: total
+      ? {
+          ...splitAmount(total.minor),
+          currency: total.currency,
+          label: formatDecimal(minorToDecimal(total.minor), total.currency, locale),
+        }
+      : null,
+    notes: [
+      ...(summary && summary.otherCurrencyCount > 0 ? [t("home.otherCurrencies", { count: summary.otherCurrencyCount })] : []),
+      ...(summary && summary.notCountedCount > 0 ? [t("home.notCounted", { count: summary.notCountedCount })] : []),
+    ],
+    next: first?.nextRenewal
+      ? { phrase: t("renewal.phrase", { name: first.merchant, when: whenText(first.nextRenewal) }), href: `/account-subscription/${first.id}` }
+      : null,
+    paused: false,
+    card: null,
+    rows: (summary?.upcoming ?? []).map((sub) => {
+      const days = daysFrom(today, sub.nextRenewal!);
+      const date = formatDay(toLocalDate(sub.nextRenewal!));
+      return {
+        id: sub.id,
+        name: sub.plan ? `${sub.merchant} · ${sub.plan}` : sub.merchant,
+        tile: tileFor({ merchant: sub.merchant }),
+        date: days <= 7 ? `${date} · ${whenText(sub.nextRenewal!)}` : date,
+        amount: sub.price.amount && sub.price.currency ? formatDecimal(sub.price.amount, sub.price.currency, locale) : "—",
+        href: `/account-subscription/${sub.id}`,
+      };
+    }),
+    status:
+      data === undefined && loading ? (
+        <View style={styles.accountLoading} accessibilityLabel={t("account.loading")}>
+          <ActivityIndicator color={colors.primary} />
+          <T size={13} color={colors.muted}>{t("account.loading")}</T>
+        </View>
+      ) : data === undefined && error ? (
+        <ErrorBox error={error} onRetry={reload} />
+      ) : undefined,
+  };
+  return <SkyHome model={model} />;
+}
+
+/** Home without an account: the phone-only list (features/subscriptions/store). */
+function PhoneHome() {
+  const router = useRouter();
+  const { state } = useSubscriptions();
+  const { subscriptions, monitoringPaused } = state;
+  if (subscriptions.length === 0) return <EmptyHome />;
+
+  const total = totalMonthly(subscriptions);
+  const otherCurrencies = otherCurrencyCount(subscriptions);
+  const upcoming = byNextRenewal(subscriptions).slice(0, 3);
+  const next = upcoming[0];
+  const review = topReview(subscriptions);
+
+  const card = review ? (
+    <Tap onPress={() => router.push(`/subscription/${review.id}`)} style={styles.reviewCard} accessibilityRole="link" accessibilityLabel={t("home.reviewTitle", { name: review.name })}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <T size={17} weight="bold">{t("home.reviewTitle", { name: review.name })}</T>
+        <T size={13} color={colors.ink3}>
+          {t("home.reviewBody", { active: activeDays(review) ?? 0, window: review.usage?.windowDays ?? 30, date: formatDay(review.nextRenewalAt) })}
+        </T>
+      </View>
+      <View style={styles.tileCluster} pointerEvents="none">
+        {[review, ...subscriptions.filter((s) => s.id !== review.id)].slice(0, 3).map((sub, i) => {
+          const tile = tileFor(sub);
+          const place = [
+            { left: 4, top: 8, rotate: "-14deg" },
+            { left: 40, top: 38, rotate: "10deg" },
+            { left: 70, top: -4, rotate: "18deg" },
+          ][i]!;
+          return (
+            <LetterTile
+              key={sub.id}
+              {...tile}
+              size={46}
+              radius={15}
+              fontSize={18}
+              style={{ position: "absolute", left: place.left, top: place.top, transform: [{ rotate: place.rotate }], boxShadow: "0px 6px 14px rgba(17, 24, 39, 0.15)" }}
+            />
+          );
+        })}
+        <View style={styles.reviewArrow}>
+          <Icon name="arrowRight" size={18} color={colors.white} />
+        </View>
+      </View>
+    </Tap>
+  ) : (
+    <View style={[styles.reviewCard, { height: undefined }]}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <T size={17} weight="bold">{t("home.allGoodTitle")}</T>
+        <T size={13} color={colors.ink3}>{t("home.allGoodBody")}</T>
+      </View>
+      <View style={[styles.reviewArrow, { position: "relative", backgroundColor: colors.primary }]}>
+        <Icon name="check" size={18} color={colors.white} strokeWidth={2.6} />
+      </View>
+    </View>
+  );
+
+  const model: HomeModel = {
+    total: { ...splitAmount(total), currency: HOME_CURRENCY, label: formatMoney({ amount: total, currency: HOME_CURRENCY }) },
+    notes: otherCurrencies > 0 ? [t("home.otherCurrencies", { count: otherCurrencies })] : [],
+    next: next ? { phrase: renewsPhrase(next), href: `/subscription/${next.id}` } : null,
+    paused: monitoringPaused,
+    card,
+    rows: upcoming.map((sub) => ({
+      id: sub.id,
+      name: sub.name,
+      tile: tileFor(sub),
+      date: renewalDateLabel(sub),
+      amount: formatMoney(sub.price),
+      href: `/subscription/${sub.id}`,
+    })),
+  };
+  return <SkyHome model={model} />;
+}
+
+export default function Home() {
+  const { status } = useApiSession();
+  // Wait for the stored session to be read, so the phone-only Home never flashes before the account one.
+  if (status === "loading") {
+    return (
+      <View style={styles.screen}>
+        <SkyBackground />
+      </View>
+    );
+  }
+  // Signed in: the account is the source of truth (ARCHITECTURE.md §5).
+  return status === "signedIn" ? <AccountHome /> : <PhoneHome />;
 }
 
 const textShadow = { textShadowColor: "rgba(12, 45, 100, 0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10 };

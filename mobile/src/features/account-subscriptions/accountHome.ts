@@ -72,6 +72,15 @@ export function accountHomeSummary(subs: ApiSubscription[], today: string, limit
   };
 }
 
+/** Whole days from `today` to `date` (both YYYY-MM-DD local dates): 0 today, 1 tomorrow, -1 yesterday. */
+export function daysFrom(today: string, date: string): number {
+  const utc = (d: string) => {
+    const [y, m, day] = d.split("-").map(Number);
+    return Date.UTC(y!, m! - 1, day!);
+  };
+  return Math.round((utc(date) - utc(today)) / 86_400_000);
+}
+
 /** Today in the phone's time zone, YYYY-MM-DD (the backend's renewal dates are local dates). */
 export function localToday(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
