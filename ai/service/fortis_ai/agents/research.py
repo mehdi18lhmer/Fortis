@@ -71,6 +71,9 @@ class ResearchAnswer:
     searches: tuple[tuple[str, str | None], ...]
     # True when the round limit was reached and the model had to answer without more searches.
     hit_round_limit: bool
+    # The search tools' replies, verbatim, in order: what the model saw. The price lookup checks every
+    # URL and quote the model gives against these (agents/price_lookup.py).
+    evidence: tuple[str, ...] = ()
 
 
 def _get(obj: Any, name: str, default: Any = None) -> Any:
@@ -131,6 +134,7 @@ def run_research(
         {"role": "user", "content": question},
     ]
     searches: list[tuple[str, str | None]] = []
+    evidence: list[str] = []
 
     for round_index in range(max_tool_rounds + 1):
         last_round = round_index == max_tool_rounds
@@ -158,13 +162,17 @@ def run_research(
                 rounds=round_index + 1,
                 searches=tuple(searches),
                 hit_round_limit=last_round and max_tool_rounds > 0,
+                evidence=tuple(evidence),
             )
         searches.extend(_searches_in(message))
         messages.append(_assistant_message(message))
-        messages.extend(tools.handle_tool_calls(message))
+        replies = tools.handle_tool_calls(message)
+        evidence.extend(str(reply.get("content") or "") for reply in replies)
+        messages.extend(replies)
 
     # Unreachable: the last round always returns. Kept so the function always returns.
-    return ResearchAnswer(text="", model=model, rounds=max_tool_rounds + 1, searches=tuple(searches), hit_round_limit=True)
+    return ResearchAnswer(text="", model=model, rounds=max_tool_rounds + 1, searches=tuple(searches), hit_round_limit=True,
+                          evidence=tuple(evidence))
 
 
 def research(question: str, settings: Settings | None = None) -> ResearchAnswer:

@@ -11,6 +11,9 @@ Implemented now:
 - ``POST /v1/chat/respond`` — one step of the Chatbot Agent: the conversation, the allowed tools and
   the tool results so far in; tool calls or a checked answer out (``agents/chatbot.py``). Spring Boot
   runs the tools for the logged-in user and drives the loop.
+- ``POST /v1/research/lookup`` — provider + plan + country in (no user data), official plan prices out:
+  each with its source URL, whether the source is the provider's official site, and whether this
+  service read that page itself and found the same price (``agents/price_lookup.py``).
 
 Nothing is stored here: Spring Boot owns all data (§19 invariant 3).
 
@@ -42,6 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fortis_ai.agents import chatbot as chatbot_agent
 from fortis_ai.agents import discovery as discovery_agent
+from fortis_ai.agents import price_lookup
 from fortis_ai.api.analysis_wire import AnalysisRunRequest, AnalysisRunResponse, to_response
 from fortis_ai.api.value_wire import ValueAssessRequest, ValueAssessResponse, assess
 from fortis_ai.config import MissingCredentialError, load_env
@@ -53,6 +57,7 @@ TOKEN_HEADER = "X-Fortis-Service-Token"
 log = logging.getLogger("fortis_ai.api")
 
 Extractor = Callable[[str], discovery_agent.DiscoveryResult]
+PriceLookup = Callable[[str, str | None, str], price_lookup.LookupResult]
 ChatStepper = Callable[[list[dict[str, str]], tuple[chatbot_agent.ToolRound, ...], list[str]], chatbot_agent.ChatStep]
 
 
@@ -84,6 +89,40 @@ class ExtractResponse(BaseModel):
     fields: dict[str, FieldOut | None]
     abstention_reason: str | None
     agent: AgentOut
+
+
+class LookupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal["ai-api-v1"]
+    request_id: str = Field(min_length=1, max_length=100)
+    provider: str = Field(min_length=1, max_length=60)
+    plan: str | None = Field(default=None, max_length=60)
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+
+
+class FindingOut(BaseModel):
+    plan: str
+    amount: str
+    currency: str
+    billing_cycle: str
+    tax_treatment: str
+    source_url: str
+    source_domain: str
+    official: bool
+    verified: bool
+    quote: str
+
+
+class LookupResponse(BaseModel):
+    schema_version: str = SCHEMA_VERSION
+    request_id: str
+    status: Literal["COMPLETED", "NO_FINDINGS", "PROVIDER_NOT_SUPPORTED"]
+    findings: list[FindingOut]
+    domains_version: str
+    searches: int
+    dropped: list[str]
+    agent: AgentOut | None
 
 
 class ChatMessageIn(BaseModel):
@@ -149,11 +188,13 @@ def require_service_token(token: Annotated[str | None, Header(alias=TOKEN_HEADER
         raise HTTPException(status_code=401, detail="Invalid service token.")
 
 
-def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = None) -> FastAPI:
-    """Build the app. Tests pass fakes (``extractor``, ``chat``); production uses the Groq-backed agents."""
+def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = None,
+               prices: PriceLookup | None = None) -> FastAPI:
+    """Build the app. Tests pass fakes (``extractor``, ``chat``, ``prices``); production uses the Groq-backed agents."""
     load_env()  # repository-root .env, without overriding real environment variables
     extract = extractor or discovery_agent.discover
     chat_step = chat or chatbot_agent.chat_step
+    look_up = prices or price_lookup.lookup
     app = FastAPI(title="Fortis AI (private)", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(RequestValidationError)
@@ -240,6 +281,33 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             rejection_reason=step.rejection_reason,
             agent=AgentOut(model_id=step.model, prompt_version=chatbot_agent.PROMPT_VERSION,
                            agent_version=chatbot_agent.AGENT_VERSION, latency_ms=step.latency_ms),
+        )
+
+    @app.post("/v1/research/lookup", response_model=LookupResponse, dependencies=[Depends(require_service_token)])
+    def research_lookup(request: LookupRequest) -> LookupResponse:
+        try:
+            price_lookup.validate_request(request.provider, request.plan, request.country)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_LOOKUP_REQUEST") from None
+        try:
+            result = look_up(request.provider, request.plan, request.country)
+        except MissingCredentialError:
+            raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
+        except price_lookup.ResearchUnavailable as error:
+            log.warning("research request_id=%s failed: %s", request.request_id, error.code)
+            raise HTTPException(status_code=503, detail=error.code) from None
+        log.info("research request_id=%s status=%s findings=%d verified=%d searches=%d dropped=%s latency_ms=%s",
+                 request.request_id, result.status, len(result.findings), sum(f.verified for f in result.findings),
+                 result.searches, ",".join(result.dropped) or "-", result.latency_ms)
+        return LookupResponse(
+            request_id=request.request_id,
+            status=result.status,
+            findings=[FindingOut(**f.__dict__) for f in result.findings],
+            domains_version=price_lookup.DOMAINS_VERSION,
+            searches=result.searches,
+            dropped=list(result.dropped),
+            agent=AgentOut(model_id=result.model, prompt_version=price_lookup.PROMPT_VERSION,
+                           agent_version=price_lookup.AGENT_VERSION, latency_ms=result.latency_ms) if result.model else None,
         )
 
     return app

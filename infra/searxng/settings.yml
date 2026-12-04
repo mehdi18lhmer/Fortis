@@ -6,6 +6,11 @@ use_default_settings: true
 general:
   instance_name: "Fortis research search"
 
+outgoing:
+  # Some engines answer in 3-5 s; the default 3 s timeout dropped them.
+  request_timeout: 6.0
+  max_request_timeout: 10.0
+
 server:
   # Our own backend calls this instance, so the bot limiter would block it.
   limiter: false
@@ -18,3 +23,18 @@ search:
   formats:
     - html
     - json
+
+# More than one engine (2026-12-04): DuckDuckGo answers a CAPTCHA and Google suspends the instance after
+# a few dozen queries, which left the Research Agent with no results at all. With several engines on,
+# one blocked engine no longer empties every search. Each engine's own terms apply (ADR 0005).
+engines:
+  - name: brave
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: startpage
+    disabled: false
+  - name: mojeek
+    disabled: false
+  - name: qwant
+    disabled: false
