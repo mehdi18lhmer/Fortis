@@ -6,7 +6,7 @@
 --    Revoked rows are kept (they are the record of what the user agreed to, and when), so the
 --    index only covers rows with revoked_at IS NULL.
 --    Fails if a database already holds duplicate active consents: reconcile those first.
-DROP INDEX consents_active_by_user_idx;
+DROP INDEX IF EXISTS consents_active_by_user_idx;
 CREATE UNIQUE INDEX consents_one_active_idx
     ON consents (user_id, source_type, purpose)
     WHERE revoked_at IS NULL;
