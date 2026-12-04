@@ -14,6 +14,7 @@ import { Card, IconButton, ScreenHeader, SkyBackground, StatusPill, Tag, Toggle,
 import { useAccount, useDisplayUser } from "../../src/features/account/store";
 import { totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
+import { useApiSession } from "../../src/api/session";
 import { t } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
@@ -43,7 +44,10 @@ export default function Profile() {
   const tabSpace = useTabBarSpace();
   const { state, setPaused, deleteAll } = useSubscriptions();
   const user = useDisplayUser();
-  const { account, signOut } = useAccount();
+  const { signOut } = useAccount();
+  // Any sign-in (Google, password or the developer login) can be signed out of: the app opens Home
+  // whenever a session is stored (features/account/flow.ts), so this is the only way back to log in.
+  const { status } = useApiSession();
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
 
@@ -121,7 +125,7 @@ export default function Profile() {
           </Row>
         </Card>
 
-        {account ? (
+        {status === "signedIn" ? (
           <Card padding={0} style={styles.group}>
             <Row label={t("auth.signOut")} onPress={() => {
               signOut();
