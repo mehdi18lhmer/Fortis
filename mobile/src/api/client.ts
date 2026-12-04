@@ -65,6 +65,11 @@ export function apiSend<T>(session: ApiSession | null, method: "POST" | "PUT", p
   return request<T>(session, method, path, body, options);
 }
 
+/** DELETE an existing resource. Fortis DELETE endpoints respond with 204. */
+export function apiDelete(session: ApiSession | null, path: string, options: RequestOptions = {}): Promise<void> {
+  return request<void>(session, "DELETE", path, undefined, options);
+}
+
 function kindFor(status: number): ApiErrorKind {
   if (status === 401) return "UNAUTHORIZED";
   if (status === 404) return "NOT_FOUND";
@@ -126,6 +131,7 @@ async function apiRequest<T>(
     const problem = (await response.json().catch(() => undefined)) as ApiProblem | undefined;
     throw new ApiError(kindFor(response.status), response.status, problem);
   }
+  if (method === "DELETE" && response.status === 204) return undefined as T;
   try {
     return (await response.json()) as T;
   } catch {

@@ -91,13 +91,7 @@ export default function Connect() {
             icon="mail"
             title={t("connect.gmail.title")}
             body={t("connect.gmail.body")}
-            action={
-              sources.gmail ? (
-                <SmallButton label={t("common.connected")} icon="check" variant="outline" onPress={() => setSource("gmail", false)} />
-              ) : (
-                <SmallButton label={t("common.connect")} variant="outline" onPress={() => router.push("/connect-gmail")} />
-              )
-            }
+            action={<SmallButton label={t("gmail.manage")} variant="outline" onPress={() => router.push("/connect-gmail")} />}
           />
           <SourceRow
             icon="file"
