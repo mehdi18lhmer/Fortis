@@ -377,7 +377,7 @@
   "gmail": {
     "title": "Gmail permission",
     "heading": "Find subscription receipts in Gmail",
-    "body": "Mailbox access requires separate Google authorization. Gmail connection is still pending.",
+    "body": "Allow receipt discovery, then connect your Gmail account with Google. Read-only; disconnect anytime.",
     "readTitle": "Eligible billing emails",
     "read1": "Receipts and invoices",
     "read2": "Renewal and price-change notices",
@@ -395,7 +395,29 @@
     "replacePermission": "Allowing this replaces your current email discovery permission.",
     "termsUnavailable": "The current permission text is unavailable in this version of Fortis.",
     "allow": "Allow receipt discovery",
-    "revoke": "Revoke permission"
+    "revoke": "Revoke permission",
+    "connect": "Connect Gmail account",
+    "reconnect": "Connect again",
+    "notConnected": "Permission saved. Now connect the Gmail account Fortis may read, on Google’s page (read-only).",
+    "reconnectNeeded": "Google no longer lets Fortis read this account. Connect it again to keep finding receipts.",
+    "connectedAs": "Connected as {{account}}",
+    "checkNow": "Check for new receipts",
+    "disconnect": "Disconnect Gmail",
+    "disconnectTitle": "Disconnect Gmail?",
+    "disconnectBody": "Fortis stops reading this account and asks Google to remove its access. Subscriptions you already confirmed stay.",
+    "review": "Review what Fortis found",
+    "scanQueued": "Fortis will look for receipts shortly.",
+    "scanRunning": "Looking for receipts in your inbox…",
+    "scanDone": "Last checked {{when}}: {{emails}} new emails, {{receipts}} to review.",
+    "scanFailed": "The last check didn’t finish. Try again later.",
+    "actionError": "That didn’t work. Check your connection and try again.",
+    "loadConnectionError": "Fortis couldn’t load your Gmail connection.",
+    "serverUnavailable": "Connecting a Gmail account isn’t available on this server yet.",
+    "result": {
+      "connected": "Gmail connected. Fortis is looking for receipts.",
+      "denied": "Gmail wasn’t connected: read access to Gmail is needed.",
+      "failed": "Gmail couldn’t be connected. Please try again."
+    }
   },
   "usage": {
     "title": "App Usage",

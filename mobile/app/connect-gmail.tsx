@@ -1,6 +1,8 @@
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { ApiError, type ApiSession } from "../src/api/client";
 import { useApiSession } from "../src/api/session";
@@ -13,6 +15,16 @@ import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { IconButton, LinkButton, PrimaryButton, ScreenHeader, SecondaryButton } from "../src/components/ui";
 import { useDisplayUser } from "../src/features/account/store";
+import {
+  disconnect,
+  gmailResult,
+  liveGmail,
+  listConnections,
+  scanGmail,
+  scanRunning,
+  startGmailConnection,
+  type ApiConnection,
+} from "../src/features/connections/api";
 import { GMAIL_CONSENT_POLICY_VERSION, grantGmailDiscoveryConsent, listConsents, revokeConsent } from "../src/features/consents/api";
 import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
@@ -34,7 +46,144 @@ function BillingDisclosure() {
   );
 }
 
-function GmailPermission({ session, signIn }: { session: ApiSession; signIn: () => void }) {
+/** How long the screen keeps checking for a queued scan to finish (it runs on the server). */
+const SCAN_WATCH_MS = 90_000;
+const SCAN_POLL_MS = 3_000;
+
+function lastScanLine(connection: ApiConnection): string {
+  const scan = connection.lastScan;
+  if (!scan) return t("gmail.scanQueued");
+  if (scan.status === "RUNNING") return t("gmail.scanRunning");
+  if (scan.status === "COMPLETED") {
+    const when = new Date(scan.completedAt ?? scan.startedAt).toLocaleString();
+    return t("gmail.scanDone", { when, emails: scan.messagesSeen, receipts: scan.receiptsFound });
+  }
+  return t("gmail.scanFailed");
+}
+
+/** The Gmail account itself: connect through Google, check for new receipts, disconnect. */
+function GmailAccount({ session, onChange }: { session: ApiSession; onChange: (connected: boolean) => void }) {
+  const router = useRouter();
+  const remote = useRemote((signal) => listConnections(session, signal), [session]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [watchingSince, setWatchingSince] = useState<number | null>(null);
+  const live = liveGmail(remote.data);
+  const connected = live?.status === "ACTIVE";
+
+  // (setSource ignores a value it already has, so this cannot loop.)
+  const loaded = remote.data !== undefined;
+  useEffect(() => {
+    if (loaded) onChange(connected);
+  }, [loaded, connected, onChange]);
+
+  // A scan runs in the background on the server: re-read the status until it has finished.
+  const scanStartedAt = live?.lastScan ? Date.parse(live.lastScan.startedAt) : 0;
+  const waiting = watchingSince !== null && (scanRunning(live) || scanStartedAt < watchingSince - 5_000);
+  useEffect(() => {
+    if (!waiting || watchingSince === null) return;
+    if (Date.now() - watchingSince > SCAN_WATCH_MS) return;
+    const timer = setTimeout(remote.reload, SCAN_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, watchingSince, remote.reload, remote.data]);
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+    } catch {
+      haptic("error");
+      setMessage(t("gmail.actionError"));
+    } finally {
+      remote.reload();
+      setBusy(false);
+    }
+  }
+
+  const connect = () =>
+    run(async () => {
+      // Expo Go: exp://…/--/connect-gmail; an installed build: ma.fortis.app://connect-gmail.
+      const returnUri = Linking.createURL("connect-gmail", { scheme: "ma.fortis.app" });
+      const { authorizationUrl } = await startGmailConnection(session, returnUri);
+      const result = await WebBrowser.openAuthSessionAsync(authorizationUrl, returnUri);
+      if (result.type !== "success") return; // closed the browser: nothing changed
+      const outcome = gmailResult(result.url);
+      if (outcome === "connected") {
+        haptic("success");
+        setWatchingSince(Date.now());
+      } else {
+        haptic("error");
+      }
+      setMessage(t(`gmail.result.${outcome}`));
+    });
+
+  const checkNow = () =>
+    run(async () => {
+      await scanGmail(session);
+      haptic("success");
+      setWatchingSince(Date.now());
+    });
+
+  const disconnectAccount = (connection: ApiConnection) =>
+    Alert.alert(t("gmail.disconnectTitle"), t("gmail.disconnectBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("gmail.disconnect"),
+        style: "destructive",
+        onPress: () =>
+          void run(async () => {
+            await disconnect(session, connection.id);
+            setWatchingSince(null);
+            haptic("success");
+          }),
+      },
+    ]);
+
+  if (remote.loading) return <T size={14} color={colors.ink2}>{t("gmail.checking")}</T>;
+  if (remote.error && !remote.data) {
+    return (
+      <View style={styles.actions}>
+        <T size={14} color={colors.ink2}>{t("gmail.loadConnectionError")}</T>
+        <SecondaryButton label={t("account.retry")} onPress={remote.reload} />
+      </View>
+    );
+  }
+  if (!remote.data?.gmailAvailable) {
+    return <T size={14} color={colors.ink2}>{t("gmail.serverUnavailable")}</T>;
+  }
+
+  return (
+    <View style={[styles.card, styles.actions]}>
+      {message ? <T size={14} weight="semibold" accessibilityLiveRegion="polite">{message}</T> : null}
+      {connected && live ? (
+        <>
+          <T size={14} weight="semibold">{t("gmail.connectedAs", { account: live.account ?? "Gmail" })}</T>
+          <T size={14} color={colors.ink2} accessibilityLiveRegion="polite">
+            {waiting ? t("gmail.scanRunning") : lastScanLine(live)}
+          </T>
+          {live.lastScan?.receiptsFound ? (
+            <SecondaryButton label={t("gmail.review")} onPress={() => router.push("/discoveries")} />
+          ) : null}
+          <PrimaryButton label={t("gmail.checkNow")} onPress={checkNow} disabled={busy || waiting} />
+          <LinkButton label={t("gmail.disconnect")} onPress={() => disconnectAccount(live)} />
+        </>
+      ) : (
+        <>
+          <T size={14} color={colors.ink2}>{t(live?.status === "ERROR" ? "gmail.reconnectNeeded" : "gmail.notConnected")}</T>
+          <PrimaryButton label={t(live?.status === "ERROR" ? "gmail.reconnect" : "gmail.connect")} onPress={connect} disabled={busy} />
+        </>
+      )}
+    </View>
+  );
+}
+
+function GmailPermission({ session, signIn, onConnected }: {
+  session: ApiSession;
+  signIn: () => void;
+  onConnected: (connected: boolean) => void;
+}) {
   const remote = useRemote((signal) => listConsents(session, signal), [session]);
   const updating = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -104,8 +253,19 @@ function GmailPermission({ session, signIn }: { session: ApiSession; signIn: () 
           <PrimaryButton label={t("gmail.allow")} onPress={() => void update(() => grantGmailDiscoveryConsent(session))} />
         </>
       ) : null}
+      {gmail ? <GmailAccount session={session} onChange={onConnected} /> : null}
       {gmail ? (
-        <SecondaryButton label={t("gmail.revoke")} onPress={() => void update(() => revokeConsent(session, gmail.id))} />
+        <SecondaryButton
+          label={t("gmail.revoke")}
+          onPress={() =>
+            void update(async () => {
+              // Turning the permission off also disconnects the mailbox: nothing keeps reading it.
+              const live = liveGmail(await listConnections(session).catch(() => undefined));
+              if (live) await disconnect(session, live.id);
+              await revokeConsent(session, gmail.id);
+            })
+          }
+        />
       ) : null}
     </View>
   );
@@ -118,6 +278,8 @@ export default function ConnectGmail() {
 
   const { session, status } = useApiSession();
   const signIn = () => router.push({ pathname: "/sign-up", params: { mode: "login", from: "gmail" } });
+  // Keeps the local "Gmail" source (Connect sources, Profile) in step with the server.
+  const onConnected = useCallback((connected: boolean) => setSource("gmail", connected), [setSource]);
 
   const useForwarding = async () => {
     if (!forwardingAddress) {
@@ -161,7 +323,7 @@ export default function ConnectGmail() {
 
       <View style={styles.cards}>
         {session ? (
-          <GmailPermission key={`${session.baseUrl}/${session.userId}`} session={session} signIn={signIn} />
+          <GmailPermission key={`${session.baseUrl}/${session.userId}`} session={session} signIn={signIn} onConnected={onConnected} />
         ) : status === "loading" ? (
           <T size={14} color={colors.ink2}>{t("gmail.checking")}</T>
         ) : (

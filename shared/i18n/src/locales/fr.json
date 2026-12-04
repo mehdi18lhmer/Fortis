@@ -377,7 +377,7 @@
   "gmail": {
     "title": "Autorisation Gmail",
     "heading": "Trouvez vos reçus d’abonnement dans Gmail",
-    "body": "L’accès à la boîte mail nécessite une autorisation distincte de Google. La connexion à Gmail est encore en attente.",
+    "body": "Autorisez la recherche de reçus, puis connectez votre compte Gmail avec Google. Lecture seule ; déconnexion à tout moment.",
     "readTitle": "E-mails de facturation concernés",
     "read1": "Reçus et factures",
     "read2": "Avis de renouvellement et de changement de prix",
@@ -395,7 +395,29 @@
     "replacePermission": "Cette autorisation remplacera votre autorisation actuelle de recherche par e-mail.",
     "termsUnavailable": "Le texte actuel de l’autorisation est indisponible dans cette version de Fortis.",
     "allow": "Autoriser la recherche de reçus",
-    "revoke": "Retirer l’autorisation"
+    "revoke": "Retirer l’autorisation",
+    "connect": "Connecter le compte Gmail",
+    "reconnect": "Reconnecter",
+    "notConnected": "Autorisation enregistrée. Connectez maintenant le compte Gmail que Fortis peut lire, sur la page de Google (lecture seule).",
+    "reconnectNeeded": "Google ne permet plus à Fortis de lire ce compte. Reconnectez-le pour continuer à trouver des reçus.",
+    "connectedAs": "Connecté : {{account}}",
+    "checkNow": "Chercher de nouveaux reçus",
+    "disconnect": "Déconnecter Gmail",
+    "disconnectTitle": "Déconnecter Gmail ?",
+    "disconnectBody": "Fortis cesse de lire ce compte et demande à Google de retirer son accès. Les abonnements déjà confirmés restent.",
+    "review": "Voir ce que Fortis a trouvé",
+    "scanQueued": "Fortis va bientôt chercher des reçus.",
+    "scanRunning": "Recherche de reçus dans votre boîte…",
+    "scanDone": "Dernière vérification {{when}} : {{emails}} nouveaux e-mails, {{receipts}} à vérifier.",
+    "scanFailed": "La dernière vérification n’a pas abouti. Réessayez plus tard.",
+    "actionError": "Cela n’a pas marché. Vérifiez votre connexion et réessayez.",
+    "loadConnectionError": "Fortis n’a pas pu charger votre connexion Gmail.",
+    "serverUnavailable": "La connexion d’un compte Gmail n’est pas encore disponible sur ce serveur.",
+    "result": {
+      "connected": "Gmail connecté. Fortis cherche des reçus.",
+      "denied": "Gmail n’a pas été connecté : l’accès en lecture à Gmail est nécessaire.",
+      "failed": "Gmail n’a pas pu être connecté. Réessayez."
+    }
   },
   "usage": {
     "title": "Utilisation des apps",

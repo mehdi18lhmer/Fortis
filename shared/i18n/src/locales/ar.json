@@ -377,7 +377,7 @@
   "gmail": {
     "title": "إذن Gmail",
     "heading": "اعثر على إيصالات الاشتراكات في Gmail",
-    "body": "يتطلب الوصول إلى صندوق البريد إذنًا منفصلًا من Google. ربط Gmail قيد الانتظار.",
+    "body": "اسمح باكتشاف الإيصالات، ثم اربط حساب Gmail مع Google. قراءة فقط؛ يمكنك الفصل في أي وقت.",
     "readTitle": "رسائل الفوترة المشمولة",
     "read1": "الإيصالات والفواتير",
     "read2": "إشعارات التجديد وتغيير الأسعار",
@@ -395,7 +395,29 @@
     "replacePermission": "سيحل هذا الإذن محل إذنك الحالي للبحث عن الاشتراكات عبر البريد.",
     "termsUnavailable": "نص الإذن الحالي غير متاح في هذا الإصدار من Fortis.",
     "allow": "السماح بالبحث عن الإيصالات",
-    "revoke": "سحب الإذن"
+    "revoke": "سحب الإذن",
+    "connect": "ربط حساب Gmail",
+    "reconnect": "إعادة الربط",
+    "notConnected": "تم حفظ الإذن. اربط الآن حساب Gmail الذي يمكن لـ Fortis قراءته، من صفحة Google (قراءة فقط).",
+    "reconnectNeeded": "لم يعد Google يسمح لـ Fortis بقراءة هذا الحساب. أعد ربطه لمواصلة العثور على الإيصالات.",
+    "connectedAs": "متصل بـ {{account}}",
+    "checkNow": "البحث عن إيصالات جديدة",
+    "disconnect": "فصل Gmail",
+    "disconnectTitle": "فصل Gmail؟",
+    "disconnectBody": "يتوقف Fortis عن قراءة هذا الحساب ويطلب من Google إزالة وصوله. تبقى الاشتراكات التي أكدتها.",
+    "review": "راجع ما وجده Fortis",
+    "scanQueued": "سيبحث Fortis عن الإيصالات قريبًا.",
+    "scanRunning": "جارٍ البحث عن الإيصالات في بريدك…",
+    "scanDone": "آخر فحص {{when}}: {{emails}} رسائل جديدة، {{receipts}} للمراجعة.",
+    "scanFailed": "لم يكتمل الفحص الأخير. حاول لاحقًا.",
+    "actionError": "لم ينجح ذلك. تحقق من اتصالك وحاول مجددًا.",
+    "loadConnectionError": "تعذر على Fortis تحميل اتصال Gmail.",
+    "serverUnavailable": "ربط حساب Gmail غير متاح بعد على هذا الخادم.",
+    "result": {
+      "connected": "تم ربط Gmail. يبحث Fortis عن الإيصالات.",
+      "denied": "لم يتم ربط Gmail: يلزم إذن القراءة في Gmail.",
+      "failed": "تعذر ربط Gmail. حاول مرة أخرى."
+    }
   },
   "usage": {
     "title": "استخدام التطبيقات",
