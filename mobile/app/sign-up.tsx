@@ -1,6 +1,5 @@
 // Setup 2 · Create your account / Log in. `?mode=login` opens on the Log in tab.
 // Fori waves, and covers its eyes while the password field is focused.
-// Accounts need the Fortis identity service; until it exists, submitting says so (src/features/account/store.tsx).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Alert, LayoutAnimation, StyleSheet, TextInput, View } from "react-native";
@@ -11,6 +10,7 @@ import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { IconButton, PrimaryButton, SecondaryButton } from "../src/components/ui";
+import { useGoogleSignIn } from "../src/features/account/google";
 import { useAccount } from "../src/features/account/store";
 import { logInErrors, signUpErrors, type SignUpField } from "../src/features/account/validate";
 import { useSubscriptions } from "../src/features/subscriptions/store";
@@ -23,6 +23,7 @@ export default function SignUp() {
   const router = useRouter();
   const params = useLocalSearchParams<{ mode?: string }>();
   const { signUp, logIn } = useAccount();
+  const googleSignIn = useGoogleSignIn();
   const { reset } = useSubscriptions();
 
   const [mode, setMode] = useState<Mode>(params.mode === "login" ? "login" : "signup");
@@ -62,8 +63,8 @@ export default function SignUp() {
     if (result !== "ok") {
       haptic("error");
       if (__DEV__) {
-        // No account service yet (ARCHITECTURE.md §20). In development builds, don't leave a dead end:
-        // log in with the backend's developer user, or use the app on this phone only.
+        // Password login is unavailable. In development builds, offer the fixture login
+        // or let the user continue with local data.
         Alert.alert(t("common.unavailableTitle"), `${t("auth.unavailableBody")}\n\n${t("auth.devHint")}`, [
           { text: t("auth.devLogin"), onPress: devLogin },
           { text: t("auth.devSkip"), onPress: continueWithoutAccount },
@@ -83,12 +84,24 @@ export default function SignUp() {
     }
   };
 
-  const google = () => Alert.alert(t("auth.googleSoonTitle"), t("auth.googleSoonBody"));
   // Development builds only (see submit): the developer login opens Home once it works.
   const devLogin = () => router.push("/dev/backend?then=home");
   const continueWithoutAccount = () => {
     reset();
     router.replace("/home");
+  };
+
+  const google = async () => {
+    const result = await googleSignIn.start();
+    if (result === "ok") {
+      reset();
+      haptic("success");
+      router.replace("/home");
+    } else if (result !== "cancelled") {
+      haptic("error");
+      Alert.alert(t("auth.googleErrorTitle"), t(result === "unavailable"
+        ? "auth.googleUnavailableBody" : "auth.googleErrorBody"));
+    }
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
@@ -98,7 +111,8 @@ export default function SignUp() {
         <>
           <PrimaryButton label={signup ? t("auth.create") : t("auth.logIn")} onPress={submit} haptics="none" />
           <OrDivider label={t("auth.or")} />
-          <SecondaryButton label={t("auth.google")} icon="mail" onPress={google} />
+          <SecondaryButton label={t("auth.google")} onPress={google}
+            disabled={googleSignIn.busy || googleSignIn.preparing} />
         </>
       }
     >

@@ -1,16 +1,13 @@
-// The signed-in Fortis session (development fixture login for now: ARCHITECTURE.md §18 step 2, §20).
-//
-// Stored with expo-secure-store (iOS Keychain / Android Keystore), never in plain storage and never in an
-// EXPO_PUBLIC_ variable (those are bundled into the app for anyone to read). When the real identity flow
-// arrives (OIDC tokens), only this file and the dev sign-in screen change: screens use useApiSession().
+// Native credentials stay in SecureStore. On web, the session lives in memory.
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Platform } from "react-native";
 import { normalizeBaseUrl, type ApiSession } from "./client";
 
 const KEY = "fortis.dev-session.v1";
 
 /** Default backend address for a simulator on this computer (Android emulators use 10.0.2.2). */
-export const DEFAULT_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
+export const DEFAULT_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "http://localhost:8080";
 
 type Status = "loading" | "signedOut" | "signedIn";
 
@@ -26,10 +23,23 @@ const SessionContext = createContext<SessionStore | null>(null);
 function parse(raw: string | null): ApiSession | null {
   if (!raw) return null;
   try {
-    const value = JSON.parse(raw) as Partial<ApiSession>;
-    return value.baseUrl && value.userId && value.password
-      ? { baseUrl: value.baseUrl, userId: value.userId, password: value.password }
-      : null;
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof value.baseUrl !== "string" || typeof value.userId !== "string") return null;
+    if (value.kind === "oidc") {
+      if (value.baseUrl !== normalizeBaseUrl(DEFAULT_BASE_URL) || !value.baseUrl.startsWith("https://")
+          || typeof value.accessToken !== "string" || !value.accessToken
+          || typeof value.expiresAt !== "number" || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now()) {
+        return null;
+      }
+      return {
+        kind: "oidc", baseUrl: value.baseUrl, userId: value.userId,
+        accessToken: value.accessToken, expiresAt: value.expiresAt,
+        name: typeof value.name === "string" ? value.name : "",
+        email: typeof value.email === "string" ? value.email : "",
+      };
+    }
+    return typeof value.password === "string" && value.password
+      ? { baseUrl: value.baseUrl, userId: value.userId, password: value.password } : null;
   } catch {
     return null;
   }
@@ -43,7 +53,8 @@ export function ApiSessionProvider({ children }: { children: ReactNode }) {
   // "signed out" before the stored session has been read.
   useEffect(() => {
     let alive = true;
-    SecureStore.getItemAsync(KEY)
+    const read = Platform.OS === "web" ? Promise.resolve(null) : SecureStore.getItemAsync(KEY);
+    read
       .then(parse)
       .catch(() => null)
       .then((stored) => {
@@ -58,16 +69,25 @@ export function ApiSessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (next: ApiSession) => {
     const clean = { ...next, baseUrl: normalizeBaseUrl(next.baseUrl), userId: next.userId.trim() };
-    await SecureStore.setItemAsync(KEY, JSON.stringify(clean));
+    if (Platform.OS !== "web") await SecureStore.setItemAsync(KEY, JSON.stringify(clean));
     setSession(clean);
     setStatus("signedIn");
   }, []);
 
   const signOut = useCallback(async () => {
-    await SecureStore.deleteItemAsync(KEY).catch(() => {});
     setSession(null);
     setStatus("signedOut");
+    if (Platform.OS !== "web") await SecureStore.deleteItemAsync(KEY);
   }, []);
+
+  useEffect(() => {
+    if (session?.kind !== "oidc") return;
+    const elapsed = () => {
+      if (session.expiresAt <= Date.now()) void signOut().catch(() => {});
+    };
+    const timer = setTimeout(elapsed, Math.max(0, session.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [session, signOut]);
 
   const value = useMemo(() => ({ status, session, signIn, signOut }), [status, session, signIn, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

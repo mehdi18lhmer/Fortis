@@ -1,46 +1,87 @@
 package com.fortis.common.security;
 
+import java.net.URI;
+import java.time.Duration;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.client.RestTemplate;
 
-/**
- * STEP 2 — Who may call which URL (ARCHITECTURE.md §5, §11.3, §20).
- *
- * Spring Security puts a chain of FILTERS in front of every controller. A filter runs before
- * your controller method. Here the chain:
- *   1. reads the "Authorization" header (HTTP Basic for now: "Basic base64(username:password)"),
- *   2. checks the username/password against a UserDetailsService (see DevUserConfig),
- *   3. if OK, stores the logged-in user in the SecurityContext (CurrentUser reads it from there),
- *   4. if not OK, answers 401 Unauthorized and the controller NEVER runs.
- *
- * TEMPORARY: HTTP Basic with ONE fixture user is the "single test user / server-validated auth
- * fixture" from §18 step 2. It is NOT the final login. ARCHITECTURE.md §20 says: use a
- * well-supported identity flow later (for example OAuth2/OIDC tokens -> "Authorization: Bearer").
- * Because every controller gets the user only through CurrentUser, swapping the login method
- * later changes this file and DevUserConfig, not the business code.
- */
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
-        http
-                .authorizeHttpRequests(auth -> auth
-                        // Public: the health checks only. They never return user data.
+    @Profile("!oidc")
+    SecurityFilterChain basicSecurity(HttpSecurity http) throws Exception {
+        configureApi(http);
+        return http.httpBasic(Customizer.withDefaults()).build();
+    }
+
+    @Bean
+    @Profile("oidc")
+    SecurityFilterChain oidcSecurity(HttpSecurity http, JwtDecoder decoder) throws Exception {
+        configureApi(http);
+        return http.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.decoder(decoder))).build();
+    }
+
+    @Bean
+    @Profile("oidc")
+    RestTemplate oidcProviderHttp() {
+        var requests = new SimpleClientHttpRequestFactory();
+        requests.setConnectTimeout(Duration.ofSeconds(5));
+        requests.setReadTimeout(Duration.ofSeconds(5));
+        return new RestTemplate(requests);
+    }
+
+    @Bean
+    @Profile("oidc")
+    JwtDecoder oidcDecoder(@Value("${fortis.oidc.issuer}") String issuer,
+            @Value("${fortis.oidc.audience}") String audience,
+            @Qualifier("oidcProviderHttp") RestTemplate providerHttp) {
+        URI issuerUri = URI.create(issuer);
+        if (!"https".equals(issuerUri.getScheme()) || issuerUri.getHost() == null
+                || issuerUri.getUserInfo() != null || issuerUri.getFragment() != null
+                || issuerUri.getQuery() != null || audience.isBlank()) {
+            throw new IllegalArgumentException("Configure an HTTPS OIDC issuer and a dedicated Fortis API audience");
+        }
+
+        OAuth2TokenValidator<Jwt> audienceValidator = new JwtClaimValidator<List<String>>(
+                "aud", audiences -> audiences != null && audiences.contains(audience));
+        OAuth2TokenValidator<Jwt> subjectValidator = new JwtClaimValidator<String>(
+                "sub", subject -> subject != null && !subject.isBlank() && subject.length() <= 255);
+        OAuth2TokenValidator<Jwt> expiryValidator = new JwtClaimValidator<Object>("exp", expiry -> expiry != null);
+
+        return new SupplierJwtDecoder(() -> {
+            NimbusJwtDecoder decoder = NimbusJwtDecoder.withIssuerLocation(issuer)
+                    .restOperations(providerHttp).build();
+            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                    JwtValidators.createDefaultWithIssuer(issuer), audienceValidator, subjectValidator, expiryValidator));
+            return decoder;
+        });
+    }
+
+    private void configureApi(HttpSecurity http) {
+        http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/ping", "/actuator/health", "/error").permitAll()
-                        // Everything else needs a logged-in user. "Deny by default" is safer
-                        // than listing the private URLs: a new endpoint is private automatically.
                         .anyRequest().authenticated())
-                .httpBasic(Customizer.withDefaults())
-                // STATELESS: no server session and no cookie. The app sends its credentials on
-                // every request. Because no cookie is used, a browser cannot be tricked into
-                // sending them, so CSRF protection (which defends cookies) is not needed here.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable());
-        return http.build();
     }
 }

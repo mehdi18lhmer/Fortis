@@ -1,10 +1,5 @@
-// Account state for sign-up, verification and log-in.
-//
-// There is no Fortis identity service yet (ARCHITECTURE.md §5 `identity/`; §11.1 `POST /v1/auth/...`,
-// flow chosen by the backend team). Until it exists, sign-up, log-in, verification and resend answer
-// "unavailable" instead of pretending: no codes generated on the phone, no sample account. Screens only
-// use the hook below, so connecting the real endpoints means changing this file only.
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { useApiSession } from "../../api/session";
 import type { Interest } from "./interests";
 import type { ContactKind } from "./validate";
 
@@ -46,13 +41,16 @@ async function notConnected(): Promise<AuthResult> {
 }
 
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const [account, setAccount] = useState<Account | null>(null);
+  const { session, signOut } = useApiSession();
   const [codeSentAt, setCodeSentAt] = useState<number | null>(null);
   const [interests, setInterests] = useState<Interest[]>([]);
 
   const store = useMemo<AccountStore>(
     () => ({
-      account,
+      account: session?.kind === "oidc" ? {
+        name: session.name, contact: session.email, contactKind: "email",
+        verified: true, forwardingAddress: null,
+      } : null,
       codeSentAt,
       interests,
       setInterests,
@@ -61,12 +59,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       verify: notConnected,
       logIn: notConnected,
       signOut: () => {
-        setAccount(null);
+        void signOut().catch(() => {});
         setCodeSentAt(null);
         setInterests([]);
       },
     }),
-    [account, codeSentAt, interests],
+    [session, signOut, codeSentAt, interests],
   );
 
   return <AccountContext.Provider value={store}>{children}</AccountContext.Provider>;

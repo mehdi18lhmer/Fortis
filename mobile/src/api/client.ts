@@ -12,13 +12,10 @@
 // The message never contains the response body (it could echo personal data).
 import type { ApiProblem } from "@fortis/contracts";
 
-export interface ApiSession {
-  /** e.g. http://localhost:8080 (iOS simulator) or http://10.0.2.2:8080 (Android emulator). */
-  baseUrl: string;
-  /** Dev fixture login (HTTP Basic). The username is the Fortis user id. */
-  userId: string;
-  password: string;
-}
+export type ApiSession = { baseUrl: string; userId: string } & (
+  | { kind?: "dev"; password: string }
+  | { kind: "oidc"; accessToken: string; expiresAt: number; name: string; email: string }
+);
 
 export type ApiErrorKind = "NOT_SIGNED_IN" | "UNAUTHORIZED" | "NOT_FOUND" | "INVALID" | "CONFLICT" | "OFFLINE" | "SERVER";
 
@@ -79,6 +76,25 @@ function kindFor(status: number): ApiErrorKind {
 /** `fetchImpl` lets tests pass a fake fetch. */
 async function request<T>(session: ApiSession | null, method: string, path: string, body: unknown, options: RequestOptions): Promise<T> {
   if (!session) throw new ApiError("NOT_SIGNED_IN", 0);
+  if (session.kind === "oidc" && session.expiresAt <= Date.now()) throw new ApiError("UNAUTHORIZED", 401);
+  const authorization = session.kind === "oidc"
+    ? `Bearer ${session.accessToken}`
+    : basicAuth(session.userId, session.password);
+  return apiRequest<T>(session.baseUrl, path, method, authorization, body, options);
+}
+
+export function openOidcSession(baseUrl: string, accessToken: string) {
+  return apiRequest<{ id: string }>(baseUrl, "/v1/auth/session", "POST", `Bearer ${accessToken}`);
+}
+
+async function apiRequest<T>(
+  baseUrl: string,
+  path: string,
+  method: string,
+  authorization: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
   const doFetch = options.fetchImpl ?? fetch;
 
   // Our own timeout, combined with the caller's signal (e.g. the screen was closed).
@@ -87,12 +103,12 @@ async function request<T>(session: ApiSession | null, method: string, path: stri
   const onCallerAbort = () => timeout.abort();
   options.signal?.addEventListener("abort", onCallerAbort);
 
-  const headers: Record<string, string> = { Accept: "application/json", Authorization: basicAuth(session.userId, session.password) };
+  const headers: Record<string, string> = { Accept: "application/json", Authorization: authorization };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   let response: Response;
   try {
-    response = await doFetch(`${normalizeBaseUrl(session.baseUrl)}${path}`, {
+    response = await doFetch(`${normalizeBaseUrl(baseUrl)}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

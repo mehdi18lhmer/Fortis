@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -29,6 +30,7 @@ import com.fortis.common.security.CurrentUser;
 import com.fortis.common.security.NoLoginUsersConfig;
 import com.fortis.common.security.SecurityConfig;
 import com.fortis.support.TestUsers;
+import com.fortis.identity.OidcAccounts;
 
 /**
  * STEP 7 — Tests the whole HTTP behaviour of POST /v1/evidence/receipts.
@@ -49,6 +51,9 @@ import com.fortis.support.TestUsers;
 @Import({ReceiptService.class, InMemoryReceiptRepository.class, InMemoryOutbox.class, ClockConfig.class,
         SecurityConfig.class, NoLoginUsersConfig.class, CurrentUser.class})
 class ReceiptControllerTest {
+
+    @MockitoBean
+    private OidcAccounts oidcAccounts;
 
     private static final String URL = "/v1/evidence/receipts";
     private static final String UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";

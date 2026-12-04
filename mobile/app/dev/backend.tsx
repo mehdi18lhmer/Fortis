@@ -1,6 +1,6 @@
 // Developer sign-in to a local Fortis backend (development builds only; ARCHITECTURE.md §18 step 2 fixture).
 //
-// The real sign-in (OIDC, §20) does not exist yet. This screen tests the credentials against the API BEFORE
+// This screen tests the development fixture credentials against the API before
 // saving them, then stores them in SecureStore (api/session.tsx). Open it from the Subscriptions tab, or
 // with exp://<host>/--/dev/backend.
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";

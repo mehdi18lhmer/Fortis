@@ -43,7 +43,7 @@ export default function Profile() {
   const tabSpace = useTabBarSpace();
   const { state, setPaused, deleteAll } = useSubscriptions();
   const user = useDisplayUser();
-  const { signOut } = useAccount();
+  const { account, signOut } = useAccount();
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
 
@@ -120,6 +120,17 @@ export default function Profile() {
             <Icon name="trash" size={18} color={colors.danger} />
           </Row>
         </Card>
+
+        {account ? (
+          <Card padding={0} style={styles.group}>
+            <Row label={t("auth.signOut")} onPress={() => {
+              signOut();
+              router.replace("/onboarding");
+            }} last>
+              <Icon name="chevronRight" size={18} color={colors.muted} />
+            </Row>
+          </Card>
+        ) : null}
 
         <View style={styles.brand}>
           <Logo size={18} />

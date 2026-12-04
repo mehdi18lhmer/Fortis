@@ -2,6 +2,7 @@ package com.fortis.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.fortis.identity.OidcAccounts;
+
 /**
  * STEP 2 — Unit test for your TODO in CurrentUser.id().
  * Run only this class: ./mvnw test -Dtest=CurrentUserTest
@@ -23,7 +26,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
  */
 class CurrentUserTest {
 
-    private final CurrentUser currentUser = new CurrentUser();
+    private final CurrentUser currentUser = new CurrentUser(mock(OidcAccounts.class));
 
     @AfterEach
     void clear() {
