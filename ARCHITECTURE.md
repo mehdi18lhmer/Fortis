@@ -706,7 +706,7 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
 | `POST /v1/discoveries/{id}/confirm` / `reject` | User confirms, corrects or rejects a discovery |
-| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts |
+| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`; the other §3.5 tools come with their data. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
 | `GET /v1/recommendations` | Drafted user-facing suggestions |
 | `POST /v1/recommendations/{id}/feedback` | User judgment and corrections |
 | `GET /v1/explore/services` | Supported catalog matches, freshness and filters |
@@ -730,7 +730,7 @@ Spring Boot is the public application boundary; the Python FastAPI service is in
 | `POST /v1/value/assess` | Financial/usage outputs + questionnaire → value level, evidence quality, reasons |
 | `POST /v1/research/lookup` | Provider/plan/country → sourced, dated market findings |
 | `POST /v1/recommendations/generate` | Analysis + assessment + research → validated recommendation proposal |
-| `POST /v1/chat/respond` | Scoped conversation context + tool permissions → answer with cited tool facts |
+| `POST /v1/chat/respond` | Scoped conversation context + tool permissions → answer with cited tool facts. One step of the loop: returns `TOOL_CALLS` (allowlisted, object arguments, ≤ 4), `ANSWER`, or `REJECTED` (e.g. an amount no tool returned). No user id is ever sent |
 | `GET /v1/health` | Health/version only; no user data |
 
 These paths live on the **private** Python host and are never reachable from the mobile app.

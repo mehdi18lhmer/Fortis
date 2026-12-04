@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.fortis.chat.ChatRateLimitedException;
+import com.fortis.chat.ChatSessionNotFoundException;
 import com.fortis.consent.ConsentNotFoundException;
 import com.fortis.consent.ConsentPolicyOutdatedException;
 import com.fortis.consent.InvalidConsentScopeException;
@@ -57,6 +59,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI NOT_FOUND_TYPE = URI.create("https://fortis.app/problems/not-found");
     static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
     static final URI CONSENT_POLICY_OUTDATED_TYPE = URI.create("https://fortis.app/problems/consent-policy-outdated");
+    static final URI RATE_LIMITED_TYPE = URI.create("https://fortis.app/problems/rate-limited");
 
     /**
      * 400 — the input broke a rule from ReceiptRequest (@NotBlank, @Size, @Pattern).
@@ -95,13 +98,22 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 404 — no such discovery / subscription / receipt / consent for this user. */
+    /** 404 — no such discovery / subscription / receipt / consent / chat session for this user. */
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
-            ReceiptNotFoundException.class, ConsentNotFoundException.class})
+            ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
         problem.setTitle("Not found");
+        return problem;
+    }
+
+    /** 429 — too many chat questions in the last hour (each can cost several AI calls). */
+    @ExceptionHandler(ChatRateLimitedException.class)
+    ProblemDetail handleRateLimited(ChatRateLimitedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        problem.setType(RATE_LIMITED_TYPE);
+        problem.setTitle("Too many requests");
         return problem;
     }
 

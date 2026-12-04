@@ -8,6 +8,9 @@ Implemented now:
   Financial Analyzer and Monitoring Engine results out (``analysis_wire.py``). No LLM.
 - ``POST /v1/value/assess`` — prices + questionnaire answers in, the DRAFT Value Assessment Policy's
   levels out (``value_wire.py``). No LLM.
+- ``POST /v1/chat/respond`` — one step of the Chatbot Agent: the conversation, the allowed tools and
+  the tool results so far in; tool calls or a checked answer out (``agents/chatbot.py``). Spring Boot
+  runs the tools for the logged-in user and drives the loop.
 
 Nothing is stored here: Spring Boot owns all data (§19 invariant 3).
 
@@ -30,13 +33,14 @@ import hmac
 import logging
 import os
 from collections.abc import Callable
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from fortis_ai.agents import chatbot as chatbot_agent
 from fortis_ai.agents import discovery as discovery_agent
 from fortis_ai.api.analysis_wire import AnalysisRunRequest, AnalysisRunResponse, to_response
 from fortis_ai.api.value_wire import ValueAssessRequest, ValueAssessResponse, assess
@@ -49,6 +53,7 @@ TOKEN_HEADER = "X-Fortis-Service-Token"
 log = logging.getLogger("fortis_ai.api")
 
 Extractor = Callable[[str], discovery_agent.DiscoveryResult]
+ChatStepper = Callable[[list[dict[str, str]], tuple[chatbot_agent.ToolRound, ...], list[str]], chatbot_agent.ChatStep]
 
 
 class ExtractRequest(BaseModel):
@@ -81,6 +86,56 @@ class ExtractResponse(BaseModel):
     agent: AgentOut
 
 
+class ChatMessageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=8000)
+
+
+class ToolCallWire(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=64)
+    arguments: dict[str, Any]
+
+
+class ToolResultIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    call_id: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=64)
+    content: dict[str, Any]
+
+
+class ToolRoundIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    calls: list[ToolCallWire] = Field(min_length=1, max_length=chatbot_agent.MAX_CALLS_PER_STEP)
+    results: list[ToolResultIn] = Field(min_length=1, max_length=chatbot_agent.MAX_CALLS_PER_STEP)
+
+
+class ChatRespondRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal["ai-api-v1"]
+    request_id: str = Field(min_length=1, max_length=100)
+    messages: list[ChatMessageIn] = Field(min_length=1, max_length=40)
+    tool_rounds: list[ToolRoundIn] = Field(default_factory=list, max_length=4)
+    allowed_tools: list[str] = Field(default_factory=list, max_length=len(chatbot_agent.TOOLS))
+
+
+class ChatRespondResponse(BaseModel):
+    schema_version: str = SCHEMA_VERSION
+    request_id: str
+    status: Literal["TOOL_CALLS", "ANSWER", "REJECTED"]
+    tool_calls: list[ToolCallWire]
+    answer: str | None
+    rejection_reason: str | None
+    agent: AgentOut
+
+
 def _configured_token() -> str | None:
     return os.environ.get("FORTIS_AI_SERVICE_TOKEN") or None
 
@@ -94,10 +149,11 @@ def require_service_token(token: Annotated[str | None, Header(alias=TOKEN_HEADER
         raise HTTPException(status_code=401, detail="Invalid service token.")
 
 
-def create_app(extractor: Extractor | None = None) -> FastAPI:
-    """Build the app. Tests pass a fake ``extractor``; production uses the Groq-backed Discovery Agent."""
+def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = None) -> FastAPI:
+    """Build the app. Tests pass fakes (``extractor``, ``chat``); production uses the Groq-backed agents."""
     load_env()  # repository-root .env, without overriding real environment variables
     extract = extractor or discovery_agent.discover
+    chat_step = chat or chatbot_agent.chat_step
     app = FastAPI(title="Fortis AI (private)", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(RequestValidationError)
@@ -154,5 +210,36 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail="INVALID_VALUE_REQUEST") from None
         log.info("value request_id=%s items=%d", request.request_id, len(response.assessments))
         return response
+
+    @app.post("/v1/chat/respond", response_model=ChatRespondResponse, dependencies=[Depends(require_service_token)])
+    def chat_respond(request: ChatRespondRequest) -> ChatRespondResponse:
+        if request.messages[-1].role != "user":
+            raise HTTPException(status_code=422, detail="INVALID_CHAT_REQUEST")
+        rounds = tuple(
+            chatbot_agent.ToolRound(
+                calls=tuple(chatbot_agent.ToolCall(c.id, c.name, c.arguments) for c in r.calls),
+                results=tuple(chatbot_agent.ToolResult(x.call_id, x.name, x.content) for x in r.results),
+            )
+            for r in request.tool_rounds
+        )
+        try:
+            step = chat_step([m.model_dump() for m in request.messages], rounds, request.allowed_tools)
+        except MissingCredentialError:
+            raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
+        except chatbot_agent.ChatUnavailable as error:
+            # The code and the request id only — never the conversation (ARCHITECTURE.md §13).
+            log.warning("chat request_id=%s failed: %s", request.request_id, error.code)
+            raise HTTPException(status_code=503, detail=error.code) from None
+        log.info("chat request_id=%s status=%s tools=%s dropped=%s latency_ms=%s", request.request_id, step.status,
+                 ",".join(c.name for c in step.tool_calls) or "-", ",".join(step.dropped_calls) or "-", step.latency_ms)
+        return ChatRespondResponse(
+            request_id=request.request_id,
+            status=step.status,
+            tool_calls=[ToolCallWire(id=c.id, name=c.name, arguments=c.arguments) for c in step.tool_calls],
+            answer=step.answer,
+            rejection_reason=step.rejection_reason,
+            agent=AgentOut(model_id=step.model, prompt_version=chatbot_agent.PROMPT_VERSION,
+                           agent_version=chatbot_agent.AGENT_VERSION, latency_ms=step.latency_ms),
+        )
 
     return app

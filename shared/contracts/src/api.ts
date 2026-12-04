@@ -95,6 +95,22 @@ export interface ApiRecommendation {
   createdAt: string;
 }
 
+/** POST /v1/chat/messages — omit sessionId to start a new conversation. */
+export interface ApiChatRequest {
+  sessionId?: string;
+  message: string; // 1..2000 characters
+}
+
+/** 200 answer of POST /v1/chat/messages. */
+export interface ApiChatReply {
+  sessionId: string;
+  messageId: string;
+  answer: string;
+  toolsUsed: string[]; // the Fortis facts the answer is based on
+  fallback: boolean; // true: the assistant could not answer; show a localized "try later" instead of `answer`
+  createdAt: string;
+}
+
 /** RFC 9457 problem details, the body of every API error. */
 export interface ApiProblem {
   type?: string;
