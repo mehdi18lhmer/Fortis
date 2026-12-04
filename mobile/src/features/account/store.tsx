@@ -30,7 +30,7 @@ interface AccountStore {
   /** "ok" when the code matches and the account is now verified. */
   verify(code: string): Promise<AuthResult>;
   logIn(input: { contact: string; password: string }): Promise<AuthResult>;
-  signOut(): void;
+  signOut(): Promise<void>;
 }
 
 const AccountContext = createContext<AccountStore | null>(null);
@@ -58,8 +58,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       resendCode: notConnected,
       verify: notConnected,
       logIn: notConnected,
-      signOut: () => {
-        void signOut().catch(() => {});
+      signOut: async () => {
+        await signOut();
         setCodeSentAt(null);
         setInterests([]);
       },

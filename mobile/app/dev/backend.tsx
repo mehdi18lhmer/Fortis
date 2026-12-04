@@ -58,8 +58,17 @@ export default function DevBackend() {
   };
 
   const disconnect = async () => {
-    await signOut();
-    setPassword("");
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await signOut();
+      setPassword("");
+    } catch {
+      setError(t("auth.signOutError"));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -67,7 +76,7 @@ export default function DevBackend() {
       footer={
         <View style={{ gap: 10 }}>
           <PrimaryButton label={busy ? t("account.dev.testing") : t("account.dev.save")} onPress={save} disabled={busy} />
-          {session ? <SecondaryButton label={t("account.dev.signOut")} onPress={disconnect} /> : null}
+          {session ? <SecondaryButton label={t("account.dev.signOut")} onPress={disconnect} disabled={busy} /> : null}
         </View>
       }
     >

@@ -2,7 +2,7 @@
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Alert, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../src/components/Icon";
@@ -18,7 +18,7 @@ import { t } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
-function Row({ label, children, last, onPress, danger }: { label: string; children: ReactNode; last?: boolean; onPress?: () => void; danger?: boolean }) {
+function Row({ label, children, last, onPress, danger, disabled }: { label: string; children: ReactNode; last?: boolean; onPress?: () => void; danger?: boolean; disabled?: boolean }) {
   const content = (
     <>
       <T size={14} weight="medium" color={danger ? colors.danger : colors.ink} style={{ flex: 1 }}>
@@ -29,7 +29,7 @@ function Row({ label, children, last, onPress, danger }: { label: string; childr
   );
   const style = [styles.row, !last && styles.rowDivider];
   return onPress ? (
-    <Tap onPress={onPress} pressScale={0.99} haptics="selection" style={style} accessibilityLabel={label}>
+    <Tap onPress={onPress} disabled={disabled} pressScale={0.99} haptics="selection" style={style} accessibilityLabel={label}>
       {content}
     </Tap>
   ) : (
@@ -44,6 +44,8 @@ export default function Profile() {
   const { state, setPaused, deleteAll } = useSubscriptions();
   const user = useDisplayUser();
   const { account, signOut } = useAccount();
+  const leaving = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
 
@@ -56,18 +58,31 @@ export default function Profile() {
     }
   };
 
+  const leaveAccount = async (removeLocalData: boolean) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setSigningOut(true);
+    try {
+      await signOut();
+      if (removeLocalData) deleteAll();
+      haptic("success");
+      router.replace("/onboarding");
+    } catch {
+      haptic("error");
+      Alert.alert(t("auth.storageErrorTitle"), t("auth.signOutError"));
+    } finally {
+      leaving.current = false;
+      setSigningOut(false);
+    }
+  };
+
   const confirmDelete = () =>
     Alert.alert(t("profile.deleteTitle"), t("profile.deleteBody"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("profile.deleteConfirm"),
         style: "destructive",
-        onPress: () => {
-          haptic("success");
-          deleteAll();
-          signOut();
-          router.replace("/onboarding");
-        },
+        onPress: () => void leaveAccount(true),
       },
     ]);
 
@@ -116,17 +131,15 @@ export default function Profile() {
           <Row label={t("profile.download")} onPress={downloadData}>
             <Icon name="download" size={18} color={colors.muted} />
           </Row>
-          <Row label={t("profile.delete")} onPress={confirmDelete} danger last>
+          <Row label={t("profile.delete")} onPress={confirmDelete} disabled={signingOut} danger last>
             <Icon name="trash" size={18} color={colors.danger} />
           </Row>
         </Card>
 
         {account ? (
           <Card padding={0} style={styles.group}>
-            <Row label={t("auth.signOut")} onPress={() => {
-              signOut();
-              router.replace("/onboarding");
-            }} last>
+            <Row label={t(signingOut ? "auth.signingOut" : "auth.signOut")}
+              disabled={signingOut} onPress={() => void leaveAccount(false)} last>
               <Icon name="chevronRight" size={18} color={colors.muted} />
             </Row>
           </Card>

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
+  platform: { OS: "android" },
   useAuthRequest: vi.fn(),
   prompt: vi.fn(),
   exchange: vi.fn(),
@@ -9,12 +10,11 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-auth-session", () => ({
-  makeRedirectUri: ({ scheme, path }: { scheme: string; path: string }) => `${scheme}://${path}`,
   ResponseType: { Code: "code" },
   useAuthRequest: fixture.useAuthRequest,
   exchangeCodeAsync: fixture.exchange,
 }));
-vi.mock("expo-web-browser", () => ({ maybeCompleteAuthSession: vi.fn() }));
+vi.mock("react-native", () => ({ Platform: fixture.platform }));
 vi.mock("react", () => ({
   useRef: (value: unknown) => ({ current: value }),
   useState: (value: unknown) => [value, vi.fn()],
@@ -24,9 +24,13 @@ vi.mock("../../api/session", () => ({
   useApiSession: () => ({ signIn: fixture.signIn }),
 }));
 
-const issuer = "https://id.example.com";
+const issuer = "https://fortis-test.eu.auth0.com";
 const apiUrl = "https://api.fortis.example";
 const redirect = "ma.fortis.app://sign-up";
+
+function verifiedSession() {
+  return { id: "fortis-user", issuer: `${issuer}/`, audience: [apiUrl], expiresAt: new Date(Date.now() + 300_000).toISOString() };
+}
 
 async function googleSignIn() {
   const { useGoogleSignIn } = await import("./google");
@@ -37,6 +41,7 @@ describe("Continue with Google", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.resetAllMocks();
+    fixture.platform.OS = "android";
     vi.stubEnv("EXPO_PUBLIC_OIDC_ISSUER", `${issuer}/`);
     vi.stubEnv("EXPO_PUBLIC_OIDC_CLIENT_ID", "fortis-native");
     vi.stubEnv("EXPO_PUBLIC_OIDC_AUDIENCE", apiUrl);
@@ -44,9 +49,9 @@ describe("Continue with Google", () => {
     vi.stubGlobal("fetch", fixture.fetch);
     fixture.useAuthRequest.mockReturnValue([{ codeVerifier: "pkce-verifier" }, null, fixture.prompt]);
     fixture.prompt.mockResolvedValue({ type: "success", params: { code: "provider-code" } });
-    fixture.exchange.mockResolvedValue({ accessToken: "api-token", expiresIn: 600 });
+    fixture.exchange.mockResolvedValue({ accessToken: "api-token", tokenType: "Bearer", expiresIn: 600 });
     fixture.fetch.mockImplementation(async (url) => {
-      if (url === `${apiUrl}/v1/auth/session`) return Response.json({ id: "fortis-user" });
+      if (url === `${apiUrl}/v1/auth/session`) return Response.json(verifiedSession());
       if (url === `${issuer}/userinfo`) {
         return Response.json({ name: "Test User", email: "test@example.com", email_verified: true });
       }
@@ -103,7 +108,7 @@ describe("Continue with Google", () => {
   });
 
   it("does not open a Fortis account when the provider returns an expired token", async () => {
-    fixture.exchange.mockResolvedValue({ accessToken: "expired-token", expiresIn: 0 });
+    fixture.exchange.mockResolvedValue({ accessToken: "expired-token", tokenType: "Bearer", expiresIn: 0 });
     const { start } = await googleSignIn();
 
     await expect(start()).resolves.toBe("failed");
@@ -121,12 +126,39 @@ describe("Continue with Google", () => {
   });
 
   it("does not display an unverified email as the account email", async () => {
-    fixture.fetch.mockResolvedValueOnce(Response.json({ id: "fortis-user" }));
+    fixture.fetch.mockResolvedValueOnce(Response.json(verifiedSession()));
     fixture.fetch.mockResolvedValueOnce(Response.json({ email: "test@example.com", email_verified: false }));
     const { start } = await googleSignIn();
 
     await expect(start()).resolves.toBe("ok");
     expect(fixture.signIn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ email: "" }));
+  });
+
+  it.each([
+    { issuer: "https://different.eu.auth0.com/" },
+    { audience: ["mobile-client-id"] },
+    { expiresAt: "2000-01-01T00:00:00Z" },
+  ])("refuses mismatched or expired verified session metadata %o", async (override) => {
+    fixture.fetch.mockResolvedValueOnce(Response.json({ ...verifiedSession(), ...override }));
+    const { start } = await googleSignIn();
+    await expect(start()).resolves.toBe("failed");
+    expect(fixture.fetch).toHaveBeenCalledTimes(1);
+    expect(fixture.signIn).not.toHaveBeenCalled();
+  });
+
+  it("passes the same callback through on iOS", async () => {
+    fixture.platform.OS = "ios";
+    const { start } = await googleSignIn();
+    await expect(start()).resolves.toBe("ok");
+    expect(fixture.useAuthRequest).toHaveBeenCalledWith(expect.objectContaining({ redirectUri: redirect }), expect.anything());
+  });
+
+  it("keeps Google sign-in unavailable on web", async () => {
+    fixture.platform.OS = "web";
+    const { start } = await googleSignIn();
+    await expect(start()).resolves.toBe("unsupported");
+    expect(fixture.prompt).not.toHaveBeenCalled();
+    expect(fixture.signIn).not.toHaveBeenCalled();
   });
 
   it("requires provider configuration before launching authorization", async () => {

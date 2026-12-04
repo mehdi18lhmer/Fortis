@@ -99,8 +99,9 @@ export default function SignUp() {
       router.replace("/home");
     } else if (result !== "cancelled") {
       haptic("error");
-      Alert.alert(t("auth.googleErrorTitle"), t(result === "unavailable"
-        ? "auth.googleUnavailableBody" : "auth.googleErrorBody"));
+      const message = result === "unsupported" ? "auth.googleNativeOnly"
+        : result === "unavailable" ? "auth.googleUnavailableBody" : "auth.googleErrorBody";
+      Alert.alert(t("auth.googleErrorTitle"), t(message));
     }
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
