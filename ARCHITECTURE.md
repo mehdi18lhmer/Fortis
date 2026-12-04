@@ -696,7 +696,7 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/connections/email/callback` | OAuth callback handled securely |
 | `GET /v1/connections` | Status and scopes of connections |
 | `DELETE /v1/connections/{id}` | Disconnect/revoke connector |
-| `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake |
+| `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake. Needs an active `DOCUMENT_UPLOAD` + `DISCOVERY` consent, else 403 `consent-required` naming the consent and text version (nothing stored); the Discovery worker re-checks it before the text reaches the AI |
 | `GET /v1/subscriptions` | Canonical subscription list with evidence quality |
 | `GET /v1/subscriptions/{id}` | Own subscription details |
 | `GET /v1/subscriptions/{id}/evidence` | Redacted supporting evidence refs |

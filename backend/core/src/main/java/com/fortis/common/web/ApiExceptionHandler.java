@@ -20,6 +20,7 @@ import com.fortis.chat.ChatRateLimitedException;
 import com.fortis.chat.ChatSessionNotFoundException;
 import com.fortis.consent.ConsentNotFoundException;
 import com.fortis.consent.ConsentPolicyOutdatedException;
+import com.fortis.consent.ConsentRequiredException;
 import com.fortis.consent.InvalidConsentScopeException;
 import com.fortis.discovery.DiscoveryAlreadyReviewedException;
 import com.fortis.discovery.DiscoveryNotFoundException;
@@ -60,6 +61,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
     static final URI CONSENT_POLICY_OUTDATED_TYPE = URI.create("https://fortis.app/problems/consent-policy-outdated");
     static final URI RATE_LIMITED_TYPE = URI.create("https://fortis.app/problems/rate-limited");
+    static final URI CONSENT_REQUIRED_TYPE = URI.create("https://fortis.app/problems/consent-required");
 
     /**
      * 400 — the input broke a rule from ReceiptRequest (@NotBlank, @Size, @Pattern).
@@ -162,6 +164,22 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setType(VALIDATION_TYPE);
         problem.setTitle("Invalid request");
         problem.setProperty("errors", List.of(Map.of("field", "scope", "message", ex.getMessage())));
+        return problem;
+    }
+
+    /**
+     * 403 — the user has not allowed this data use, so nothing was collected (§19.1). The app asks
+     * the user for exactly this consent (sourceType + purpose, showing the policyVersion text), sends
+     * POST /v1/consents, then retries.
+     */
+    @ExceptionHandler(ConsentRequiredException.class)
+    ProblemDetail handleConsentRequired(ConsentRequiredException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setType(CONSENT_REQUIRED_TYPE);
+        problem.setTitle("Consent required");
+        problem.setProperty("sourceType", ex.sourceType());
+        problem.setProperty("purpose", ex.purpose());
+        problem.setProperty("policyVersion", ex.policyVersion());
         return problem;
     }
 }

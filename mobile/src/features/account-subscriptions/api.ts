@@ -1,6 +1,6 @@
 // The subscription endpoints of the Fortis API (backend/core: SubscriptionController, STEP_C.md).
 import type {
-  ApiDiscovery, ApiDiscoveryCorrections, ApiEvidence, ApiQuestionnaire, ApiQuestionnaireAnswers, ApiReceipt, ApiReceiptRequest,
+  ApiConsent, ApiConsentRequest, ApiDiscovery, ApiDiscoveryCorrections, ApiEvidence, ApiQuestionnaire, ApiQuestionnaireAnswers, ApiReceipt, ApiReceiptRequest,
   ApiReviewResult, ApiSubscription, ApiValueAssessment,
 } from "@fortis/contracts";
 import { apiGet, apiSend, type ApiSession } from "../../api/client";
@@ -18,6 +18,10 @@ export const fetchValueAssessment = (session: ApiSession | null, id: string, sig
   apiGet<ApiValueAssessment>(session, `/v1/subscriptions/${encodeURIComponent(id)}/value-assessment`, { signal });
 
 // ---- Writing: receipt -> discovery -> confirm; questionnaire ---------------------------------------
+
+/** POST /v1/consents — 201 new, 200 if the same consent was already active. */
+export const grantConsent = (session: ApiSession | null, body: ApiConsentRequest) =>
+  apiSend<ApiConsent>(session, "POST", "/v1/consents", body);
 
 export const sendReceipt = (session: ApiSession | null, body: ApiReceiptRequest) =>
   apiSend<ApiReceipt>(session, "POST", "/v1/evidence/receipts", body);

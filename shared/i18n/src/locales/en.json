@@ -220,7 +220,12 @@
     "pasteInstead": "Paste text instead",
     "forwardTitle": "Your Fortis address",
     "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm.",
-    "forwardUnavailable": "Your forwarding address comes from the Fortis server, which isn’t connected yet."
+    "forwardUnavailable": "Your forwarding address comes from the Fortis server, which isn’t connected yet.",
+    "consentTitle": "Allow Fortis to read your receipts?",
+    "consentBody": "Fortis reads the receipts you add here to find your subscriptions. The receipt text is sent to Fortis, where an AI model reads it. Nothing else on your phone is read. You can withdraw this permission at any time.",
+    "consentAllow": "Allow",
+    "consentDeclined": "Fortis needs your permission to read this receipt. Nothing was saved.",
+    "consentAppOutdated": "This version of the app can’t ask for the permission Fortis needs now. Please update the app."
   },
   "insights": {
     "title": "Insights",

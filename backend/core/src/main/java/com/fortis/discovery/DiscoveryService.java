@@ -6,7 +6,9 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.fortis.consent.ConsentGate;
 import com.fortis.ingestion.EvidenceRepository;
+import com.fortis.ingestion.ReceiptService;
 import com.fortis.ingestion.ReceiptStatus;
 
 /**
@@ -30,15 +32,18 @@ public class DiscoveryService {
     private final DiscoveryCandidateRepository candidates;
     private final AgentRunRepository agentRuns;
     private final TransactionTemplate transaction;
+    private final ConsentGate consents;
 
     public DiscoveryService(DiscoveryClient client, ExtractionValidator validator, EvidenceRepository evidence,
-            DiscoveryCandidateRepository candidates, AgentRunRepository agentRuns, TransactionTemplate transaction) {
+            DiscoveryCandidateRepository candidates, AgentRunRepository agentRuns, TransactionTemplate transaction,
+            ConsentGate consents) {
         this.client = client;
         this.validator = validator;
         this.evidence = evidence;
         this.candidates = candidates;
         this.agentRuns = agentRuns;
         this.transaction = transaction;
+        this.consents = consents;
     }
 
     /** What happened to one receipt (handy for logs and tests). */
@@ -50,7 +55,13 @@ public class DiscoveryService {
         /** Already processed earlier (a retried event): nothing to do. */
         ALREADY_DONE,
         /** The receipt text no longer exists (deleted/redacted): nothing to read. */
-        NO_TEXT
+        NO_TEXT,
+        /**
+         * The user revoked the consent after sending the receipt: the text is NOT sent to the AI
+         * and the receipt is marked INVALID ("could not be processed"). §8.1 "revoked consent =>
+         * stop intake".
+         */
+        CONSENT_MISSING
     }
 
     /**
@@ -64,6 +75,13 @@ public class DiscoveryService {
         Optional<String> text = evidence.findText(userId, evidenceId);
         if (text.isEmpty()) {
             return Outcome.NO_TEXT;
+        }
+        // Consent again, right before the text leaves for the AI: the user may have revoked it
+        // since the receipt was saved. (All evidence today is a pasted receipt; a Gmail source will
+        // need its own consent mapping here.)
+        if (!consents.isActive(userId, ReceiptService.CONSENT_SOURCE, ReceiptService.CONSENT_PURPOSE)) {
+            evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, null);
+            return Outcome.CONSENT_MISSING;
         }
 
         String requestId = UUID.randomUUID().toString();
