@@ -22,7 +22,7 @@ type Mode = "signup" | "login";
 
 export default function SignUp() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; from?: string }>();
   const { signUp, logIn } = useAccount();
   const googleSignIn = useGoogleSignIn();
   const { reset } = useSubscriptions();
@@ -97,7 +97,12 @@ export default function SignUp() {
     if (result === "ok") {
       reset();
       haptic("success");
-      router.replace(AFTER_SIGN_IN);
+      if (params.from === "gmail") {
+        if (router.canGoBack()) router.back();
+        else router.replace("/connect-gmail");
+      } else {
+        router.replace(AFTER_SIGN_IN);
+      }
     } else if (result !== "cancelled") {
       haptic("error");
       Alert.alert(t("auth.googleErrorTitle"), t(result === "unavailable"

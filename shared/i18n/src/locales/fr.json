@@ -96,14 +96,14 @@
     "title": "Sources",
     "step": "{{n}}/{{total}}",
     "heading": "Où Fortis doit-il chercher ?",
-    "body": "Choisissez-en au moins une. Vous pourrez mettre en pause ou déconnecter chaque source plus tard.",
+    "body": "Choisissez une source maintenant ou configurez-la plus tard.",
     "forward": {
       "title": "Transférer des reçus",
       "body": "Envoyez vos e-mails de facturation à votre adresse Fortis."
     },
     "gmail": {
       "title": "Gmail",
-      "body": "Lecture seule, e-mails de facturation uniquement."
+      "body": "Gérez l’autorisation de rechercher vos reçus d’abonnement."
     },
     "upload": {
       "title": "Importer un reçu",
@@ -375,21 +375,27 @@
     "foriCheer": "Fori saute de joie"
   },
   "gmail": {
-    "title": "Connecter Gmail",
-    "heading": "Fortis ne lit que les e-mails de facturation",
-    "body": "Accès en lecture seule. Vous pouvez vous déconnecter à tout moment dans Profil.",
-    "readTitle": "Ce que nous lisons",
+    "title": "Autorisation Gmail",
+    "heading": "Trouvez vos reçus d’abonnement dans Gmail",
+    "body": "L’accès à la boîte mail nécessite une autorisation distincte de Google. La connexion à Gmail est encore en attente.",
+    "readTitle": "E-mails de facturation concernés",
     "read1": "Reçus et factures",
     "read2": "Avis de renouvellement et de changement de prix",
     "read3": "E-mails de fin d’essai gratuit",
-    "neverTitle": "Ce que nous ne faisons jamais",
-    "never1": "Lire vos e-mails personnels",
-    "never2": "Envoyer des e-mails à votre place",
-    "never3": "Voir votre mot de passe",
-    "continue": "Continuer vers Google",
     "forwarding": "Utiliser plutôt le transfert d’e-mails",
     "foriA11y": "Fori cherche avec une loupe",
-    "unavailableBody": "Connecter Gmail nécessite le serveur Fortis et l’accord de Google. Aucun des deux n’est encore en place."
+    "manage": "Autorisations",
+    "checking": "Vérification de votre autorisation Gmail…",
+    "signInRequired": "Connectez-vous pour gérer votre autorisation Gmail.",
+    "loadError": "Fortis n’a pas pu charger votre autorisation Gmail.",
+    "updateError": "Fortis n’a pas pu confirmer la modification. Vérifiez l’état actuel et réessayez si nécessaire.",
+    "permissionSaved": "Autorisation de recherche dans Gmail enregistrée",
+    "permissionInactive": "Recherche dans Gmail désactivée",
+    "draftTerms": "Consentement provisoire. En acceptant, vous autorisez Fortis à utiliser ces e-mails de facturation d’un compte Gmail que vous autoriserez ensuite pour trouver vos abonnements. Vous pouvez retirer cette autorisation ici.",
+    "replacePermission": "Cette autorisation remplacera votre autorisation actuelle de recherche par e-mail.",
+    "termsUnavailable": "Le texte actuel de l’autorisation est indisponible dans cette version de Fortis.",
+    "allow": "Autoriser la recherche de reçus",
+    "revoke": "Retirer l’autorisation"
   },
   "usage": {
     "title": "Utilisation des apps",
