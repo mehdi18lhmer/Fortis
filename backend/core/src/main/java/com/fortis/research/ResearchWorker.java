@@ -1,0 +1,121 @@
+package com.fortis.research;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.fortis.common.ai.AiServiceException;
+import com.fortis.common.outbox.JdbcOutbox;
+import com.fortis.common.outbox.OutboxEvent;
+
+/**
+ * Runs queued price lookups (RESEARCH_LOOKUP_REQUESTED): calls the AI service outside any transaction,
+ * then stores the findings, the lookup result and an agent_runs audit row together. The AI service
+ * unreachable / busy -> retry with backoff; a refused request (422) or MAX_ATTEMPTS -> FAILED.
+ */
+@Component
+public class ResearchWorker {
+
+    private static final Logger log = LoggerFactory.getLogger(ResearchWorker.class);
+
+    static final int BATCH = 2;
+    static final int MAX_ATTEMPTS = 3;
+    static final Duration LEASE = Duration.ofMinutes(5);
+    static final Duration FIRST_BACKOFF = Duration.ofMinutes(1);
+
+    private final JdbcOutbox outbox;
+    private final ResearchClient client;
+    private final ResearchRepository repository;
+    private final TransactionTemplate transaction;
+    private final Clock clock;
+    private final Duration freshness;
+
+    public ResearchWorker(JdbcOutbox outbox, ResearchClient client, ResearchRepository repository,
+            TransactionTemplate transaction, Clock clock, @Value("${fortis.research.freshness:P7D}") Duration freshness) {
+        this.outbox = outbox;
+        this.client = client;
+        this.repository = repository;
+        this.transaction = transaction;
+        this.clock = clock;
+        this.freshness = freshness;
+    }
+
+    @Scheduled(fixedDelayString = "${fortis.workers.poll-interval:PT5S}")
+    public void poll() {
+        processDue();
+    }
+
+    public int processDue() {
+        var events = outbox.claimDue(OutboxEvent.EventTypes.RESEARCH_LOOKUP_REQUESTED, BATCH, LEASE);
+        for (OutboxEvent event : events) {
+            handle(event);
+        }
+        return events.size();
+    }
+
+    private void handle(OutboxEvent event) {
+        UUID lookupId;
+        try {
+            lookupId = UUID.fromString(String.valueOf(event.payload().get("lookupId")));
+        } catch (IllegalArgumentException e) {
+            outbox.markProcessed(event.id());
+            return;
+        }
+        var lookup = repository.find(lookupId).filter(ResearchRepository.Lookup::queued);
+        if (lookup.isEmpty()) {
+            outbox.markProcessed(event.id()); // already finished
+            return;
+        }
+        LookupResponse response;
+        try {
+            response = client.lookup(new LookupRequest(LookupRequest.SCHEMA_VERSION, lookupId.toString(),
+                    lookup.get().providerName(), null, lookup.get().country()));
+        } catch (AiServiceException e) {
+            boolean refused = "AI_HTTP_422".equals(e.code());
+            boolean gaveUp = refused || outbox.failWithBackoff(event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF);
+            if (gaveUp) {
+                transaction.executeWithoutResult(tx -> {
+                    repository.finish(lookupId, "FAILED", 0, 0, null, e.code(), clock.instant());
+                    if (refused) {
+                        outbox.markProcessed(event.id());
+                    }
+                });
+            }
+            log.warn("research lookup={} attempt {} failed with {}{}", lookupId, event.retryCount() + 1, e.code(),
+                    gaveUp ? " (gave up)" : "");
+            return;
+        }
+        store(event, lookupId, lookup.get(), response);
+    }
+
+    private void store(OutboxEvent event, UUID lookupId, ResearchRepository.Lookup lookup, LookupResponse response) {
+        Instant now = clock.instant();
+        String status = switch (response.status()) {
+            case LookupResponse.PROVIDER_NOT_SUPPORTED -> "NOT_SUPPORTED";
+            case LookupResponse.COMPLETED -> response.findings().isEmpty() ? "NO_FINDINGS" : "COMPLETED";
+            default -> "NO_FINDINGS";
+        };
+        int verified = (int) response.findings().stream().filter(LookupResponse.Finding::verified).count();
+        transaction.executeWithoutResult(tx -> {
+            for (LookupResponse.Finding f : response.findings()) {
+                repository.insertFinding(lookupId, lookup.provider(), lookup.country(), f, response.domainsVersion(), now,
+                        now.plus(freshness));
+            }
+            repository.finish(lookupId, status, response.findings().size(), verified, response.domainsVersion(), null, now);
+            if (response.agent() != null) {
+                repository.insertAgentRun(lookupId, response.agent(), response.searches(), "SUCCEEDED");
+            }
+            outbox.markProcessed(event.id());
+        });
+        log.info("research lookup={} provider={} status={} findings={} verified={}", lookupId, lookup.provider(), status,
+                response.findings().size(), verified);
+    }
+}
