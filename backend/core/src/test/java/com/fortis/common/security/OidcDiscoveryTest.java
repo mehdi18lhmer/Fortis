@@ -26,13 +26,17 @@ class OidcDiscoveryTest {
             "https://fortis-test.eu.auth0.com/?redirect=/",
             "https://name@fortis-test.eu.auth0.com/",
             "https://fortis-test.eu.auth0.com.example/",
+            "https://login.example.com/",
+            "https://attacker.example.com/",
             "https://127.0.0.1/"
     })
     void rejectsUntrustedIssuerConfigurationBeforeMakingARequest(String issuer) {
         var http = new RestTemplate();
         MockRestServiceServer.bindTo(http).build();
 
-        assertThatThrownBy(() -> decoder(issuer, http)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> decoder(issuer, http))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Custom domains are unsupported");
     }
 
     @ParameterizedTest

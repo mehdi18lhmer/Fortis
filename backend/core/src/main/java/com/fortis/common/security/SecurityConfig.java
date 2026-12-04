@@ -117,7 +117,8 @@ public class SecurityConfig {
                 || uri.getRawQuery() != null || uri.getRawFragment() != null
                 || !(uri.getRawPath().isEmpty() || "/".equals(uri.getRawPath()))
                 || !host.toLowerCase(Locale.ROOT).matches("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+auth0\\.com")) {
-            throw new IllegalArgumentException("Configure the HTTPS root of an Auth0 tenant");
+            throw new IllegalArgumentException(
+                    "Set FORTIS_OIDC_ISSUER to the HTTPS root of a *.auth0.com tenant. Custom domains are unsupported.");
         }
         return "https://" + host.toLowerCase(Locale.ROOT) + "/";
     }

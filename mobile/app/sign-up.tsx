@@ -13,7 +13,6 @@ import { IconButton, PrimaryButton, SecondaryButton } from "../src/components/ui
 import { useGoogleSignIn } from "../src/features/account/google";
 import { useAccount } from "../src/features/account/store";
 import { logInErrors, signUpErrors, type SignUpField } from "../src/features/account/validate";
-import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
 import { colors } from "../src/theme";
 
@@ -24,7 +23,6 @@ export default function SignUp() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const { signUp, logIn } = useAccount();
   const googleSignIn = useGoogleSignIn();
-  const { reset } = useSubscriptions();
 
   const [mode, setMode] = useState<Mode>(params.mode === "login" ? "login" : "signup");
   const [name, setName] = useState("");
@@ -79,22 +77,17 @@ export default function SignUp() {
     if (signup) {
       router.push("/verify");
     } else {
-      reset();
       router.replace("/home");
     }
   };
 
   // Development builds only (see submit): the developer login opens Home once it works.
   const devLogin = () => router.push("/dev/backend?then=home");
-  const continueWithoutAccount = () => {
-    reset();
-    router.replace("/home");
-  };
+  const continueWithoutAccount = () => router.replace("/home");
 
   const google = async () => {
     const result = await googleSignIn.start();
     if (result === "ok") {
-      reset();
       haptic("success");
       router.replace("/home");
     } else if (result !== "cancelled") {

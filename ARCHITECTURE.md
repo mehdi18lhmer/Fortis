@@ -5,7 +5,7 @@
 > **Edition:** 2026-11-26. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)).  
 > **Status:** Planned system, **not** a statement that any integration, model, or feature is already implemented.
 
-## 0. Instructions for Claude and the Development Team
+## 0. Instructions for Claude and Codex the Development Team
 
 **Read this document before generating code, changing architecture, or proposing new features.** Build the system described here, not an imagined banking app or browser-activity product.
 

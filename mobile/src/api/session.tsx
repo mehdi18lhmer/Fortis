@@ -37,21 +37,24 @@ export function ApiSessionProvider({ children }: { children: ReactNode }) {
     return task;
   }, []);
 
+  const loadStorage = useCallback(() => enqueue(async () => {
+    try {
+      const stored = Platform.OS === "web" ? null : await restoreSession(SecureStore, config);
+      updateSession(stored);
+      setStatus(stored ? "signedIn" : "signedOut");
+    } catch {
+      setStatus("storageError");
+    }
+  }), [enqueue, updateSession]);
+
+  useEffect(() => {
+    void loadStorage();
+  }, [loadStorage]);
+
   const retryStorage = useCallback(() => {
     setStatus("loading");
-    void enqueue(async () => {
-      try {
-        const stored = Platform.OS === "web" ? null : await restoreSession(SecureStore, config);
-        updateSession(stored);
-        setStatus(stored ? "signedIn" : "signedOut");
-      } catch {
-        updateSession(null);
-        setStatus("storageError");
-      }
-    });
-  }, [enqueue, updateSession]);
-
-  useEffect(() => retryStorage(), [retryStorage]);
+    void loadStorage();
+  }, [loadStorage]);
 
   const signIn = useCallback((next: ApiSession) => enqueue(async () => {
     const clean = { ...next, baseUrl: normalizeBaseUrl(next.baseUrl), userId: next.userId.trim() };
@@ -84,9 +87,9 @@ export function ApiSessionProvider({ children }: { children: ReactNode }) {
         }
         void enqueue(async () => {
           if (currentSession.current !== session) return;
-          updateSession(null);
           try {
             await clearSession(SecureStore);
+            updateSession(null);
             setStatus("signedOut");
           } catch {
             setStatus("storageError");

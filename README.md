@@ -42,6 +42,8 @@ JWT access-token profile with RS256, a user grant, and Authorization Code with
 PKCE. Spring Boot canonicalizes the tenant root and checks discovery once at
 startup. It requires the exact issuer and same-tenant JWKS URL, forbids redirects,
 and uses Nimbus's in-memory key cache for signing-key rotation.
+Custom domains are unsupported. The backend rejects them at startup before
+making a discovery request, and the mobile app requires the same tenant domain.
 Tokens must include `iat` and `exp` and carry an `azp` matching the native client ID.
 
 After provider sign-in, send the JWT access token in `Authorization: Bearer …`:
