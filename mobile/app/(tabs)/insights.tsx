@@ -70,7 +70,8 @@ function Donut({ slices, total, unit = t("insights.perMo") }: { slices: { share:
         ))}
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.donutCenter]}>
-        <T size={z(20)} weight="bold" tracking={-0.02}>{total}</T>
+        {/* Fits inside the ring: "1,299.00" must not touch it. */}
+        <T size={z(18)} weight="bold" tracking={-0.02} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: (DONUT.r - DONUT.stroke / 2) * 2 - z(6), textAlign: "center" }}>{total}</T>
         <T size={z(10)} color={colors.muted}>{unit}</T>
       </View>
     </View>
