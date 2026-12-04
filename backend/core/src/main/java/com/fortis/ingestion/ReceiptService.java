@@ -4,12 +4,15 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fortis.common.outbox.Outbox;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.consent.ConsentGate;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 
 /**
  * STEP 3 + STEP 5 — The business rules for receiving a receipt.
@@ -35,7 +38,7 @@ public class ReceiptService {
     public static final String CONSENT_PURPOSE = "DISCOVERY";
 
     private final ReceiptRepository repository;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final Clock clock;
     private final ConsentGate consents;
 
@@ -44,9 +47,15 @@ public class ReceiptService {
      * (the repository, the outbox and the Clock from ClockConfig). We never write "new" for them.
      * The fields are final, so they can never change after the service is built.
      */
+    /** Without the orchestrator's record (unit tests): the job still goes to the outbox. */
     public ReceiptService(ReceiptRepository repository, Outbox outbox, Clock clock, ConsentGate consents) {
+        this(repository, Workflows.untracked(outbox), clock, consents);
+    }
+
+    @Autowired
+    public ReceiptService(ReceiptRepository repository, Workflows workflows, Clock clock, ConsentGate consents) {
         this.repository = repository;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.clock = clock;
         this.consents = consents;
     }
@@ -95,8 +104,9 @@ public class ReceiptService {
         Receipt stored = repository.saveIfAbsent(candidate, request.text());
 
         if (stored.id().equals(candidate.id())) {
-            // A new receipt: ask the Discovery worker to extract it (ARCHITECTURE.md §8.1).
-            outbox.add(new OutboxEvent.New(
+            // A new receipt: open a RECEIPT workflow, whose first job asks the Discovery worker to
+            // extract it (ARCHITECTURE.md §3.6, §8.1).
+            workflows.start(Workflow.RECEIPT, userId, stored.id(), "UPLOAD", new OutboxEvent.New(
                     "evidence-received:" + stored.id(), // stable key: adding it twice is harmless
                     OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
                     stored.id(),

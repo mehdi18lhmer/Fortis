@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.fortis.common.ai.AiServiceException;
 import com.fortis.common.outbox.JdbcOutbox;
 import com.fortis.common.outbox.OutboxEvent;
+import com.fortis.orchestration.JobReports;
 
 /**
  * Runs queued price lookups (RESEARCH_LOOKUP_REQUESTED): calls the AI service outside any transaction,
@@ -32,6 +33,7 @@ public class ResearchWorker {
     static final Duration FIRST_BACKOFF = Duration.ofMinutes(1);
 
     private final JdbcOutbox outbox;
+    private final JobReports reports;
     private final ResearchClient client;
     private final ResearchRepository repository;
     private final TransactionTemplate transaction;
@@ -39,8 +41,9 @@ public class ResearchWorker {
     private final Duration freshness;
 
     public ResearchWorker(JdbcOutbox outbox, ResearchClient client, ResearchRepository repository,
-            TransactionTemplate transaction, Clock clock, @Value("${fortis.research.freshness:P7D}") Duration freshness) {
+            TransactionTemplate transaction, Clock clock, @Value("${fortis.research.freshness:P7D}") Duration freshness, JobReports reports) {
         this.outbox = outbox;
+        this.reports = reports;
         this.client = client;
         this.repository = repository;
         this.transaction = transaction;
@@ -62,16 +65,19 @@ public class ResearchWorker {
     }
 
     private void handle(OutboxEvent event) {
+        reports.started(event);
         UUID lookupId;
         try {
             lookupId = UUID.fromString(String.valueOf(event.payload().get("lookupId")));
         } catch (IllegalArgumentException e) {
             outbox.markProcessed(event.id());
+            reports.failed(event, "BAD_PAYLOAD");
             return;
         }
         var lookup = repository.find(lookupId).filter(ResearchRepository.Lookup::queued);
         if (lookup.isEmpty()) {
             outbox.markProcessed(event.id()); // already finished
+            reports.succeeded(event, "ALREADY_DONE");
             return;
         }
         LookupResponse response;
@@ -89,6 +95,7 @@ public class ResearchWorker {
                     }
                 });
             }
+            reports.attemptFailed(event, e.code(), gaveUp);
             log.warn("research lookup={} attempt {} failed with {}{}", lookupId, event.retryCount() + 1, e.code(),
                     gaveUp ? " (gave up)" : "");
             return;
@@ -115,6 +122,7 @@ public class ResearchWorker {
             }
             outbox.markProcessed(event.id());
         });
+        reports.succeeded(event, status);
         log.info("research lookup={} provider={} status={} findings={} verified={}", lookupId, lookup.provider(), status,
                 response.findings().size(), verified);
     }

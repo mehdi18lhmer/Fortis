@@ -323,6 +323,39 @@ Implemented in Spring Boot. It listens to accepted events, calls the private Pyt
 
 **V1 orchestration is a workflow, not a free-running autonomous multi-agent conversation.**
 
+**Built ([ADR 0008](docs/adr/0008-workflow-orchestrator.md), proposed):** `backend/core/.../orchestration/`. One definition of every workflow (`Workflow`, version `workflows-v1`), a record of every run and step (`workflow_runs`, `workflow_steps`, V13), and the existing outbox workers report into it.
+
+```mermaid
+flowchart LR
+  subgraph RECEIPT[RECEIPT workflow]
+    D[DISCOVERY<br/>job EVIDENCE_RECEIVED<br/>Discovery Agent] --> R{{USER_REVIEW<br/>user gate:<br/>confirm / reject}}
+    R -- confirm --> A[ANALYSIS<br/>job ANALYSIS_REQUESTED<br/>analyzers + value policy + reminders]
+    R -- reject --> X((ends: REJECTED))
+    D -- not a subscription --> Y((ends: NOT_A_SUBSCRIPTION))
+  end
+  Upload[Receipt upload] --> D
+  Gmail[GMAIL_SCAN workflow<br/>job GMAIL_SCAN_REQUESTED] -- each new email --> D
+  Daily[Daily / questionnaire] --> AW[ANALYSIS workflow]
+  Price[User asks official price] --> PW[PRICE_CHECK workflow<br/>job RESEARCH_LOOKUP_REQUESTED<br/>Research Agent]
+```
+
+| Workflow | Steps | Trigger |
+|---|---|---|
+| `RECEIPT` | `DISCOVERY` → `USER_REVIEW` (gate) → `ANALYSIS` | `UPLOAD`, `GMAIL` |
+| `ANALYSIS` | `ANALYSIS` | `DAILY`, `QUESTIONNAIRE` |
+| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER` |
+| `GMAIL_SCAN` | `GMAIL_SCAN` | `INITIAL`, `MANUAL` |
+
+Rules:
+
+- A job step's outbox event type is fixed in the definition; the orchestrator refuses any other.
+- **No two jobs are chained automatically in V1.** A job is first or right after a user gate, so every hand-off happens inside an existing business transaction (receipt saved, discovery confirmed), together with the run record and the next outbox event.
+- Workers keep their retries. They report `started` / `succeeded` / `endedWorkflow` / `retrying` / `failed` through `JobReports`, found by the outbox idempotency key. Reports never throw, and late or duplicate reports are ignored.
+- Each change locks the run row.
+- Only ids and safe codes are stored.
+
+Runs are shown to the user by `GET /v1/workflows` (§11.1). Finished runs are deleted after 30 days. `REMINDER_DUE` joins when its delivery worker exists. Automatic chaining (e.g. analysis → Recommendation Agent) needs a job factory and `workflows-v2`.
+
 ---
 
 ## 4. Data Sources and Scope
@@ -378,7 +411,7 @@ backend/core/
     chat/                   # chat sessions/messages, user-scoped tool execution
     reminders/              # reminder records from monitoring candidates
     notifications/          # outbox, push/email delivery, scheduling, dedupe
-    orchestration/          # workflow, worker, retries, AI calls, agent run audit
+    orchestration/          # workflow definitions, run/step record, job reports, /v1/workflows (exists, ADR 0008)
     privacy/                # export, source disconnect, deletion/retention
     observability/          # safe traces, metrics, and audit logs
   src/main/resources/db/migration/
@@ -456,6 +489,8 @@ The following is a **proposed relational schema**, not a claim that migrations a
 |---|---|---|
 | `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, state | Logical reminder occurrence |
 | `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox for notifications and other side effects |
+| `workflow_runs` | id, user_id, workflow, definition_version, subject_id, trigger, status, current_step, outcome, started_at, updated_at, finished_at | One orchestrator run (V13, ADR 0008); finished runs deleted after 30 days |
+| `workflow_steps` | id, run_id, position, step, kind, status, job_key, attempts, error_code, outcome, started_at, finished_at | Every step of a run; `job_key` = the outbox idempotency key of the job doing it |
 | `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status | Delivery record and read state |
 | `action_approvals` | id, user_id, action_type, target_id, approval_at, status, outcome | Explicit user approval for any future external action |
 
@@ -708,6 +743,8 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}/usage` | Observed usage and coverage |
 | `GET /v1/subscriptions/{id}/value-assessment` | Value level, evidence quality, reasons, policy version |
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
+| `GET /v1/workflows?limit=20` | The user's latest orchestrator runs (limit 1–50), newest first, each with its steps: `{id, workflow, definitionVersion, subjectId, trigger, status, currentStep, outcome, startedAt, updatedAt, finishedAt, steps[{step, kind, status, attempts, errorCode, outcome, startedAt, finishedAt}]}`. Ids and codes only (ADR 0008) |
+| `GET /v1/workflows/{id}` | One run with its steps; 404 if it is not the user's |
 | `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion}`; 404 if not the user's |
 | `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |

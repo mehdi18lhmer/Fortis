@@ -16,7 +16,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fortis.common.outbox.Outbox;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.subscriptions.SubscriptionNotFoundException;
 
@@ -36,21 +37,21 @@ public class ResearchService {
     private static final Pattern PROVIDER_NAME = Pattern.compile("^[\\p{L}\\p{N}_ .+&'’-]{1,60}$");
 
     private final ResearchRepository repository;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final Clock clock;
     private final String country;
     private final Duration freshness;
     private final Duration noFindingsFreshness;
     private final int maxRequestsPerHour;
 
-    public ResearchService(ResearchRepository repository, Outbox outbox, Clock clock,
+    public ResearchService(ResearchRepository repository, Workflows workflows, Clock clock,
             @Value("${fortis.research.country:MA}") String country,
             @Value("${fortis.research.freshness:P7D}") Duration freshness,
             @Value("${fortis.research.no-findings-freshness:P1D}") Duration noFindingsFreshness,
             @Value("${fortis.research.max-requests-per-hour:10}") int maxRequestsPerHour) {
         this.noFindingsFreshness = noFindingsFreshness;
         this.repository = repository;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.clock = clock;
         this.country = country;
         this.freshness = freshness;
@@ -98,7 +99,7 @@ public class ResearchService {
             throw new PriceCheckRateLimitedException();
         }
         repository.insertQueued(key, sub.merchant().strip(), country, userId, now).ifPresent(id ->
-                outbox.add(new OutboxEvent.New("research-lookup:" + id, OutboxEvent.EventTypes.RESEARCH_LOOKUP_REQUESTED, id,
+                workflows.start(Workflow.PRICE_CHECK, userId, id, "USER", new OutboxEvent.New("research-lookup:" + id, OutboxEvent.EventTypes.RESEARCH_LOOKUP_REQUESTED, id,
                         Map.of("lookupId", id.toString()))));
         return view(sub);
     }

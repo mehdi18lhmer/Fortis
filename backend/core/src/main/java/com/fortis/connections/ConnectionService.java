@@ -23,7 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fortis.common.Sha256;
-import com.fortis.common.outbox.Outbox;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.consent.ConsentGate;
 
@@ -58,20 +59,20 @@ public class ConnectionService {
     private final TokenVault vault;
     private final ConnectionRepository connections;
     private final ConsentGate consents;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public ConnectionService(GmailSettings settings, GoogleClient google, TokenVault vault, ConnectionRepository connections,
-            ConsentGate consents, Outbox outbox, JdbcClient jdbc, TransactionTemplate transaction, Clock clock) {
+            ConsentGate consents, Workflows workflows, JdbcClient jdbc, TransactionTemplate transaction, Clock clock) {
         this.settings = settings;
         this.google = google;
         this.vault = vault;
         this.connections = connections;
         this.consents = consents;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.jdbc = jdbc;
         this.transaction = transaction;
         this.clock = clock;
@@ -204,7 +205,7 @@ public class ConnectionService {
                 .param("t", OutboxEvent.EventTypes.GMAIL_SCAN_REQUESTED).param("c", connectionId.toString())
                 .query(Boolean.class).single();
         if (!pending) {
-            outbox.add(new OutboxEvent.New("gmail-scan:" + connectionId + ":" + UUID.randomUUID(),
+            workflows.start(Workflow.GMAIL_SCAN, userId, connectionId, trigger, new OutboxEvent.New("gmail-scan:" + connectionId + ":" + UUID.randomUUID(),
                     OutboxEvent.EventTypes.GMAIL_SCAN_REQUESTED, connectionId,
                     Map.of("userId", userId.toString(), "connectionId", connectionId.toString(), "trigger", trigger)));
         }
