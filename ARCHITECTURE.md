@@ -709,7 +709,7 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`; the other §3.5 tools come with their data. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
 | `GET /v1/recommendations` | Drafted user-facing suggestions |
 | `POST /v1/recommendations/{id}/feedback` | User judgment and corrections |
-| `GET /v1/explore/services` | Supported catalog matches, freshness and filters |
+| `GET /v1/explore/services` | Supported catalog matches, freshness and filters. Filters: `category`, `country` (ISO-2), `q` (name/alias), `lang`, `page`, `size` ≤ 50. UNAVAILABLE entries hidden; declared interests first; `stale` when `verified_at` is older than `fortis.catalog.stale-after` (default 90 days, §20 default). Prices only with a `country`, and only VERIFIED + OFFICIAL_PROVIDER + unexpired `PLAN_PRICE` findings, each with its source URL and dates |
 | `GET /v1/notifications` | Alerts and read state |
 | `POST /v1/devices/register` | Approved device registration |
 | `POST /v1/usage/daily` | Device-scoped aggregated usage batch |
