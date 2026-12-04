@@ -146,7 +146,11 @@
     "firstReceipt": "Add your first receipt",
     "connectGmail": "Connect Gmail",
     "tip": "Tip: forward any receipt to your Fortis address.",
-    "foriA11y": "Fori waiting for your first receipt"
+    "foriA11y": "Fori waiting for your first receipt",
+    "fromAccount": "From your Fortis account",
+    "notCounted_one": "{{count}} subscription without a known monthly price, not added",
+    "notCounted_other": "{{count}} subscriptions without a known monthly price, not added",
+    "noUpcoming": "No renewal date known yet. Open a subscription to add one."
   },
   "subs": {
     "title": "Subscriptions",

@@ -6,8 +6,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Animated, Easing, ScrollView, StyleSheet, View, type ImageSourcePropType } from "react-native";
+import { ActivityIndicator, Alert, Animated, Easing, ScrollView, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useApiSession } from "../../src/api/session";
+import { useRemote } from "../../src/api/useRemote";
 import { Fori } from "../../src/components/fori/Fori";
 import { Icon, type IconName } from "../../src/components/Icon";
 import { useReducedMotion } from "../../src/components/Motion";
@@ -16,11 +18,16 @@ import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
 import { Card, Divider, EmptyState, IconButton, LetterTile, LinkButton, PrimaryButton, SecondaryButton, SectionHeader, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
 import { useDisplayUser } from "../../src/features/account/store";
+import { ErrorBox } from "../../src/features/account-subscriptions/AccountSection";
+import { AccountSubscriptionCard } from "../../src/features/account-subscriptions/AccountSubscriptionCard";
+import { accountHomeSummary, localToday, minorToDecimal } from "../../src/features/account-subscriptions/accountHome";
+import { formatDecimal } from "../../src/features/account-subscriptions/labels";
+import { fetchSubscriptions } from "../../src/features/account-subscriptions/api";
 import { firstName } from "../../src/features/account/validate";
 import { renewalDateLabel, renewsPhrase, tileFor } from "../../src/features/subscriptions/present";
 import { activeDays, byNextRenewal, HOME_CURRENCY, otherCurrencyCount, topReview, totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { getLocale, t } from "../../src/i18n";
 import { formatDay, formatMoney, splitAmount } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
@@ -136,22 +143,126 @@ function EmptyHome() {
   );
 }
 
+/**
+ * Home when the user is signed in to a Fortis account: the subscriptions the BACKEND holds for them
+ * (the same list as "From your Fortis account" on the Subscriptions tab), not the phone-only list.
+ * Totals follow features/account-subscriptions/accountHome.ts: exact, one currency, honest counts.
+ */
+function AccountHome() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
+  const { session } = useApiSession();
+  const { state } = useSubscriptions();
+  const user = useDisplayUser();
+  const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], true);
+  const reload = remote.reload;
+  // Home stays mounted under the tab bar: refresh when the user comes back (e.g. after a new receipt).
+  useFocusEffect(useCallback(() => reload(), [reload]));
+
+  const { data, error, loading } = remote;
+  if (data && data.length === 0) return <EmptyHome />;
+
+  const summary = data ? accountHomeSummary(data, localToday()) : undefined;
+  const unread = state.alerts.some((a) => !a.read);
+
+  return (
+    <View style={styles.screen}>
+      <SkyBackground />
+      <ScrollView contentContainerStyle={[styles.emptyContent, { paddingTop: insets.top + 12, paddingBottom: tabSpace, gap: 16 }]} showsVerticalScrollIndicator={false}>
+        <View style={styles.emptyHeader}>
+          <Tap onPress={() => router.navigate("/(tabs)/profile")} pressScale={0.92} accessibilityLabel={t("tabs.profile")}>
+            <LinearGradient colors={gradients.avatar} style={styles.avatar}>
+              <Icon name="user" size={20} color={colors.white} />
+            </LinearGradient>
+          </Tap>
+          <T size={18} weight="semibold" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">
+            {t("home.hi", { name: firstName(user.name) })}
+          </T>
+          <IconButton icon="bell" label={t("alerts.title")} badge={unread ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
+        </View>
+
+        {data === undefined && loading ? (
+          <View style={styles.accountLoading} accessibilityLabel={t("account.loading")}>
+            <ActivityIndicator color={colors.primary} />
+            <T size={13} color={colors.muted}>{t("account.loading")}</T>
+          </View>
+        ) : null}
+        {data === undefined && error ? <ErrorBox error={error} onRetry={reload} /> : null}
+
+        {summary ? (
+          <>
+            <Card style={{ gap: 6 }}>
+              <T size={14} weight="medium" color={colors.ink3}>{t("home.monthlySpend")}</T>
+              <T size={36} weight="bold" tracking={-0.02}>
+                {summary.total ? formatDecimal(minorToDecimal(summary.total.minor), summary.total.currency, getLocale()) : "—"}
+              </T>
+              {summary.otherCurrencyCount > 0 ? (
+                <T size={12} color={colors.ink3}>{t("home.otherCurrencies", { count: summary.otherCurrencyCount })}</T>
+              ) : null}
+              {summary.notCountedCount > 0 ? (
+                <T size={12} color={colors.ink3}>{t("home.notCounted", { count: summary.notCountedCount })}</T>
+              ) : null}
+              <T size={12} color={colors.muted}>{t("home.fromAccount")}</T>
+            </Card>
+
+            <PrimaryButton label={t("home.addReceipt")} onPress={() => router.push("/add-receipt")} />
+
+            <SectionHeader
+              title={t("home.upcoming")}
+              action={
+                <Tap onPress={() => router.navigate("/(tabs)/subscriptions")} haptics="selection" style={styles.seeAll} accessibilityRole="link">
+                  <T size={14} weight="medium" color={colors.primary}>{t("common.seeAll")}</T>
+                  <Icon name="chevronRight" size={16} color={colors.primary} />
+                </Tap>
+              }
+            />
+            {summary.upcoming.length === 0 ? (
+              <Card padding={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
+                <EmptyState icon="calendar" title={t("home.noUpcoming")} />
+              </Card>
+            ) : (
+              summary.upcoming.map((sub) => (
+                <AccountSubscriptionCard key={sub.id} sub={sub} onPress={() => router.push(`/account-subscription/${sub.id}`)} />
+              ))
+            )}
+          </>
+        ) : null}
+      </ScrollView>
+      <TopScrim />
+    </View>
+  );
+}
+
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
+  const { status } = useApiSession();
   const { state, toggleHideAmounts } = useSubscriptions();
   const { subscriptions, alerts, hideAmounts, monitoringPaused } = state;
 
   const empty = subscriptions.length === 0;
-  // Light status bar on the deep sky; the empty state sits on the light sky.
+  const account = status === "signedIn";
+  // Light status bar on the deep sky; the empty and account homes sit on the light sky.
+  const lightBar = !empty && !account && status !== "loading";
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle(empty ? "dark" : "light");
+      setStatusBarStyle(lightBar ? "light" : "dark");
       return () => setStatusBarStyle("dark");
-    }, [empty]),
+    }, [lightBar]),
   );
 
+  // Signed in: the account is the source of truth (ARCHITECTURE.md §5). Wait for the stored session
+  // to be read first, so the phone-only Home never flashes before the account one.
+  if (status === "loading") {
+    return (
+      <View style={styles.screen}>
+        <SkyBackground />
+      </View>
+    );
+  }
+  if (account) return <AccountHome />;
   if (empty) return <EmptyHome />;
 
   const total = totalMonthly(subscriptions);
@@ -326,6 +437,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
   // Empty state (design screen 16)
   emptyContent: { paddingHorizontal: PAGE_X },
+  accountLoading: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
   emptyHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   avatar: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: colors.white, alignItems: "center", justifyContent: "center" },
   art: { width: 248, height: 146, alignSelf: "center", marginTop: 44 },

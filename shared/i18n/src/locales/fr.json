@@ -146,7 +146,11 @@
     "firstReceipt": "Ajouter votre premier reçu",
     "connectGmail": "Connecter Gmail",
     "tip": "Astuce : transférez n’importe quel reçu à votre adresse Fortis.",
-    "foriA11y": "Fori attend votre premier reçu"
+    "foriA11y": "Fori attend votre premier reçu",
+    "fromAccount": "Depuis votre compte Fortis",
+    "notCounted_one": "{{count}} abonnement sans prix mensuel connu, non compté",
+    "notCounted_other": "{{count}} abonnements sans prix mensuel connu, non comptés",
+    "noUpcoming": "Aucune date de renouvellement connue. Ouvrez un abonnement pour en ajouter une."
   },
   "subs": {
     "title": "Abonnements",
