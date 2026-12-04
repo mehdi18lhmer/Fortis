@@ -21,7 +21,8 @@ import org.springframework.stereotype.Repository;
  *     message ids, idempotency keys, the OIDC subject;
  *   - internal processing records: analysis runs/results, agent audit rows, outbox events;
  *   - anything the app itself withholds: value levels (and their reasons) from a policy version the
- *     team has not approved (§9.4 draft gate), and DRAFT recommendations (never presented).
+ *     team has not approved (§9.4 draft gate), and recommendations from such a version, whatever
+ *     their status (a draft that later EXPIRED was never presented either).
  *
  * The section list is fixed SQL written here; nothing from the request is ever put into the SQL text.
  */
@@ -112,7 +113,8 @@ public class PrivacyExportRepository {
             many("recommendations", "x.\"createdAt\", x.id", """
                     SELECT id, subscription_id AS "subscriptionId", action, explanation, reason_codes AS "reasonCodes",
                            status, policy_version AS "policyVersion", created_at AS "createdAt", updated_at AS "updatedAt"
-                      FROM recommendations WHERE user_id = :u AND status <> 'DRAFT'"""),
+                      FROM recommendations
+                     WHERE user_id = :u AND status <> 'DRAFT' AND policy_version = ANY(:approved)"""),
             many("recommendationFeedback", "x.\"createdAt\", x.id", """
                     SELECT f.id, f.recommendation_id AS "recommendationId", f.helpfulness,
                            f.corrected_value_level AS "correctedValueLevel", f.user_reported_action AS "userReportedAction",

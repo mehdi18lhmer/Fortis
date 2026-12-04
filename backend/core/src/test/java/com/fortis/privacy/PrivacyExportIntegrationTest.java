@@ -145,7 +145,7 @@ class PrivacyExportIntegrationTest {
                         INSERT INTO value_assessments (user_id, subscription_id, level, evidence_quality, usage_missing, policy_version)
                         VALUES (:u, :s, 'LOW', 'PARTIAL', true, 'value-v1-draft')""")
                 .param("u", user).param("s", sub).update();
-        for (String status : List.of("DRAFT", "PRESENTED")) {
+        for (String status : List.of("DRAFT", "PRESENTED", "EXPIRED")) {
             jdbc.sql("""
                             INSERT INTO recommendations (user_id, subscription_id, action, explanation, reason_codes, policy_version, status)
                             VALUES (:u, :s, 'REVIEW', :e, '["SYNTHETIC"]', 'value-v1', :st)""")
@@ -158,13 +158,16 @@ class PrivacyExportIntegrationTest {
         assertThat(assessment.get("level").isNull()).isTrue();
         assertThat(assessment.get("evidenceQuality").isNull()).isTrue();
         assertThat(assessment.get("withheldReason").asText()).isEqualTo("POLICY_NOT_APPROVED");
-        assertThat(export.get("recommendations").size()).isEqualTo(1);
-        assertThat(export.get("recommendations").get(0).get("status").asText()).isEqualTo("PRESENTED");
+        // No policy version is approved: no suggestion was ever shown, so none is exported — not even
+        // one that expired or was marked presented.
+        assertThat(export.get("recommendations").size()).isZero();
 
-        // Once the team approves that policy version, the level is part of the export.
-        JsonNode approved = json.readTree(repository.export(user, Instant.now(), List.of("value-v1-draft")));
+        // Once the team approves those versions, the level and the non-draft suggestions are exported.
+        JsonNode approved = json.readTree(repository.export(user, Instant.now(), List.of("value-v1-draft", "value-v1")));
         assertThat(approved.get("valueAssessments").get(0).get("level").asText()).isEqualTo("LOW");
         assertThat(approved.get("valueAssessments").get(0).get("withheldReason").isNull()).isTrue();
+        assertThat(approved.get("recommendations").size()).isEqualTo(2);
+        assertThat(approved.get("recommendations").toString()).doesNotContain("DRAFT explanation");
     }
 
     @Test
