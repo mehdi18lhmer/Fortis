@@ -35,16 +35,23 @@ public class PrivacyService {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final com.fortis.connections.ConnectionService connections;
 
-    public PrivacyService(JdbcClient jdbc, Clock clock, ApplicationEventPublisher events) {
+    public PrivacyService(JdbcClient jdbc, Clock clock, ApplicationEventPublisher events,
+            com.fortis.connections.ConnectionService connections) {
+        this.connections = connections;
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
     }
 
-    /** Erases everything for this user, in one transaction. Repeating it changes nothing. */
+    /**
+     * Erases everything for this user, in one transaction. Repeating it changes nothing. Connected
+     * mailboxes are first revoked at the provider (best effort), so Google drops Fortis's access too.
+     */
     @Transactional
     public Erasure erase(UUID userId) {
+        connections.revokeAllAtProvider(userId);
         jdbc.sql("DELETE FROM users WHERE id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM outbox_events WHERE payload ->> 'userId' = :u").param("u", userId.toString()).update();
         events.publishEvent(new AccountErased(userId));

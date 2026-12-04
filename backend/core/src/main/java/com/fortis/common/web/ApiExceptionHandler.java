@@ -58,6 +58,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI VALIDATION_TYPE = URI.create("https://fortis.app/problems/validation");
     static final URI IDEMPOTENCY_CONFLICT_TYPE = URI.create("https://fortis.app/problems/idempotency-key-conflict");
     static final URI NOT_FOUND_TYPE = URI.create("https://fortis.app/problems/not-found");
+    static final URI GMAIL_UNAVAILABLE_TYPE = URI.create("https://fortis.app/problems/gmail-unavailable");
     static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
     static final URI CONSENT_POLICY_OUTDATED_TYPE = URI.create("https://fortis.app/problems/consent-policy-outdated");
     static final URI RATE_LIMITED_TYPE = URI.create("https://fortis.app/problems/rate-limited");
@@ -102,7 +103,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** 404 — no such discovery / subscription / receipt / consent / chat session for this user. */
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
-            ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class})
+            ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class,
+            com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
@@ -172,6 +174,24 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
      * the user for exactly this consent (sourceType + purpose, showing the policyVersion text), sends
      * POST /v1/consents, then retries.
      */
+    /** 503 — the Gmail connection is switched off or not configured on this server. */
+    @ExceptionHandler(com.fortis.connections.ConnectionExceptions.GmailUnavailable.class)
+    ProblemDetail handleGmailUnavailable(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setType(GMAIL_UNAVAILABLE_TYPE);
+        problem.setTitle("Gmail not available");
+        return problem;
+    }
+
+    /** 400 — the app asked to come back to a link that is not its own. */
+    @ExceptionHandler(com.fortis.connections.ConnectionExceptions.InvalidReturnUri.class)
+    ProblemDetail handleInvalidReturnUri(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setType(VALIDATION_TYPE);
+        problem.setTitle("Invalid request");
+        return problem;
+    }
+
     @ExceptionHandler(ConsentRequiredException.class)
     ProblemDetail handleConsentRequired(ConsentRequiredException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());

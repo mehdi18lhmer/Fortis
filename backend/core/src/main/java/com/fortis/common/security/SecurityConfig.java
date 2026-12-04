@@ -80,6 +80,9 @@ public class SecurityConfig {
     private void configureApi(HttpSecurity http) {
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/ping", "/actuator/health", "/error").permitAll()
+                        // Google's browser redirect carries no Fortis login: the single-use OAuth state
+                        // (ConnectionService.callback) identifies the user instead.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/connections/email/callback").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable());

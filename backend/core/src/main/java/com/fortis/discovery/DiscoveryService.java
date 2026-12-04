@@ -67,6 +67,9 @@ public class DiscoveryService {
     /**
      * @throws DiscoveryUnavailableException when Python could not answer; the worker retries later
      */
+    /** evidence.source_type of a receipt read from a connected mailbox (Gmail). */
+    static final String EMAIL_SOURCE = "EMAIL_RECEIPT";
+
     public Outcome process(UUID userId, UUID evidenceId) {
         // Idempotent: the outbox may deliver the same event twice (e.g. after a crash).
         if (candidates.existsForEvidence(userId, evidenceId)) {
@@ -77,22 +80,28 @@ public class DiscoveryService {
             return Outcome.NO_TEXT;
         }
         // Consent again, right before the text leaves for the AI: the user may have revoked it
-        // since the receipt was saved. (All evidence today is a pasted receipt; a Gmail source will
-        // need its own consent mapping here.)
-        if (!consents.isActive(userId, ReceiptService.CONSENT_SOURCE, ReceiptService.CONSENT_PURPOSE)) {
-            evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, null);
+        // since the receipt was saved. Each source has its own consent: an email from Gmail needs
+        // EMAIL_RECEIPT + DISCOVERY, a pasted receipt DOCUMENT_UPLOAD + DISCOVERY.
+        boolean fromEmail = EMAIL_SOURCE.equals(evidence.findSourceType(userId, evidenceId).orElse(null));
+        String consentSource = fromEmail ? EMAIL_SOURCE : ReceiptService.CONSENT_SOURCE;
+        if (!consents.isActive(userId, consentSource, ReceiptService.CONSENT_PURPOSE)) {
+            transaction.executeWithoutResult(tx -> {
+                evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, null);
+                evidence.markMessageOutcome(userId, evidenceId, "FAILED");
+            });
             return Outcome.CONSENT_MISSING;
         }
 
         String requestId = UUID.randomUUID().toString();
-        ExtractionResponse response = client.extract(
-                new ExtractionRequest(ExtractionRequest.SCHEMA_VERSION, requestId, "PASTED_TEXT", text.get()));
+        ExtractionResponse response = client.extract(new ExtractionRequest(ExtractionRequest.SCHEMA_VERSION, requestId,
+                fromEmail ? EMAIL_SOURCE : "PASTED_TEXT", text.get()));
 
         if (ExtractionResponse.ABSTAINED.equals(response.status())) {
             transaction.executeWithoutResult(tx -> {
                 agentRuns.insertDiscoveryRun(userId, requestId, response.agent(), "ABSTAINED",
                         safeReason(response.abstentionReason()), evidenceId);
                 evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, version(response));
+                evidence.markMessageOutcome(userId, evidenceId, "NOT_BILLING");
             });
             return Outcome.ABSTAINED;
         }
@@ -112,6 +121,7 @@ public class DiscoveryService {
             candidates.insert(userId, evidenceId, checked, version(response),
                     response.agent() == null ? null : response.agent().modelId(), runId);
             evidence.markStatus(userId, evidenceId, newStatus, version(response));
+            evidence.markMessageOutcome(userId, evidenceId, "CANDIDATE_CREATED");
         });
         return Outcome.CANDIDATE_CREATED;
     }
