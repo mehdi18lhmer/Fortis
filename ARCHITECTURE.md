@@ -714,8 +714,8 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/devices/register` | Approved device registration |
 | `POST /v1/usage/daily` | Device-scoped aggregated usage batch |
 | `DELETE /v1/devices/{id}` | Revoke device |
-| `GET /v1/privacy/export` | User data export (format TBD) |
-| `POST /v1/privacy/delete-request` | Request deletion; clearly communicate retention/legal limits |
+| `GET /v1/privacy/export` | User data export: one JSON document, format `fortis-export-v1` (profile, preferences, consents, connections, devices, subscriptions, charges, receipts with their text, discoveries, usage, questionnaires, value assessments, recommendations, feedback, reminders, notifications, chat messages). Leaves out secrets and internal references (token refs, device keys, hashes, idempotency keys, OIDC subject) and anything the app withholds (unapproved-policy value levels, DRAFT recommendations). `Cache-Control: no-store` |
+| `POST /v1/privacy/delete-request` | Erase the account and all its data at once (§20 default: immediate, no tombstone; the users row cascades to every user-owned table, and the user's queued outbox jobs are deleted). Body `{"confirm": "DELETE_ALL_MY_DATA"}`, else 400. 200 `{erasedAt, retained}`: `retained` names what Fortis cannot erase itself (`AI_PROVIDER_COPIES`: receipt text already sent to the AI provider follows that provider's retention). A later sign-in starts a new empty account |
 
 Do not let a public `POST /v1/subscriptions` silently masquerade as automatic evidence-backed discovery: manual corrections/candidates require their own status and provenance.
 
