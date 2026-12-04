@@ -256,7 +256,17 @@
     "planQuestion": "ما هي باقة {{name}} لديك؟",
     "planNeeded": "مطلوب قبل تقديم أي نصيحة.",
     "emptyTitle": "لا توجد تحليلات بعد",
-    "emptyBody": "تظهر التحليلات عندما يعرف Fortis اشتراكًا واحدًا على الأقل."
+    "emptyBody": "تظهر التحليلات عندما يعرف Fortis اشتراكًا واحدًا على الأقل.",
+    "perMoCurrency": "{{currency}} / شهر",
+    "suggestions": "اقتراحات",
+    "usageNotMeasured": "لا يُقاس الاستخدام بعد: لا يوجد جهاز متصل.",
+    "action": {
+      "KEEP": "احتفظ به",
+      "REVIEW": "راجعه",
+      "DOWNGRADE": "خطة أرخص",
+      "COMPARE_ALTERNATIVE": "قارن البدائل",
+      "CONSIDER_CANCELLATION": "فكّر في الإلغاء"
+    }
   },
   "alerts": {
     "title": "التنبيهات",
@@ -304,7 +314,12 @@
     "language": "اللغة",
     "security": "الأمان",
     "support": "الدعم",
-    "version": "الإصدار {{version}}"
+    "version": "الإصدار {{version}}",
+    "deleteBodyAccount": "سيمحو Fortis حسابك وكل ما فيه: الاشتراكات والإيصالات والموافقات والمحادثات. لا يمكن التراجع عن ذلك.",
+    "deleteFailed": "تعذّر حذف بياناتك. تحقّق من اتصالك وحاول مجددًا.",
+    "deletedTitle": "تم حذف بياناتك",
+    "deletedBody": "تم محو حسابك على Fortis وكل ما فيه. نص الإيصالات الذي أُرسل مسبقًا إلى خدمة الذكاء الاصطناعي يخضع لقواعد الاحتفاظ الخاصة بتلك الخدمة.",
+    "devAccount": "حساب المطوّر"
   },
   "auth": {
     "createTitle": "أنشئ حسابك",

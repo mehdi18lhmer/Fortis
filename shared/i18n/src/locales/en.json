@@ -256,7 +256,17 @@
     "planQuestion": "Which {{name}} plan do you have?",
     "planNeeded": "Needed before giving advice.",
     "emptyTitle": "No insights yet",
-    "emptyBody": "Insights appear once Fortis knows about at least one subscription."
+    "emptyBody": "Insights appear once Fortis knows about at least one subscription.",
+    "perMoCurrency": "{{currency}} / mo",
+    "suggestions": "Suggestions",
+    "usageNotMeasured": "Usage isn’t measured yet: no device is connected.",
+    "action": {
+      "KEEP": "Keep",
+      "REVIEW": "Review",
+      "DOWNGRADE": "Cheaper plan",
+      "COMPARE_ALTERNATIVE": "Compare alternatives",
+      "CONSIDER_CANCELLATION": "Consider cancelling"
+    }
   },
   "alerts": {
     "title": "Alerts",
@@ -304,7 +314,12 @@
     "language": "Language",
     "security": "Security",
     "support": "Support",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "deleteBodyAccount": "Fortis will erase your account and everything in it: subscriptions, receipts, consents and chats. This can’t be undone.",
+    "deleteFailed": "Couldn’t delete your data. Check your connection and try again.",
+    "deletedTitle": "Your data was deleted",
+    "deletedBody": "Your Fortis account and everything in it are gone. Receipt text already sent to the AI service follows that service’s own retention rules.",
+    "devAccount": "Developer account"
   },
   "auth": {
     "createTitle": "Create your account",

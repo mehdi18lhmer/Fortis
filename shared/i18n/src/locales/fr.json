@@ -256,7 +256,17 @@
     "planQuestion": "Quelle offre {{name}} avez-vous ?",
     "planNeeded": "Nécessaire avant tout conseil.",
     "emptyTitle": "Pas encore d’analyses",
-    "emptyBody": "Les analyses apparaissent dès que Fortis connaît au moins un abonnement."
+    "emptyBody": "Les analyses apparaissent dès que Fortis connaît au moins un abonnement.",
+    "perMoCurrency": "{{currency}} / mois",
+    "suggestions": "Suggestions",
+    "usageNotMeasured": "L’usage n’est pas encore mesuré : aucun appareil connecté.",
+    "action": {
+      "KEEP": "À garder",
+      "REVIEW": "À revoir",
+      "DOWNGRADE": "Formule moins chère",
+      "COMPARE_ALTERNATIVE": "Comparer les alternatives",
+      "CONSIDER_CANCELLATION": "Envisager de résilier"
+    }
   },
   "alerts": {
     "title": "Alertes",
@@ -304,7 +314,12 @@
     "language": "Langue",
     "security": "Sécurité",
     "support": "Assistance",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "deleteBodyAccount": "Fortis va effacer votre compte et tout son contenu : abonnements, reçus, consentements et conversations. C’est définitif.",
+    "deleteFailed": "Impossible de supprimer vos données. Vérifiez votre connexion et réessayez.",
+    "deletedTitle": "Vos données ont été supprimées",
+    "deletedBody": "Votre compte Fortis et tout son contenu ont été effacés. Le texte des reçus déjà envoyé au service d’IA suit les règles de conservation de ce service.",
+    "devAccount": "Compte développeur"
   },
   "auth": {
     "createTitle": "Créez votre compte",

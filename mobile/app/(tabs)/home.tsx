@@ -19,10 +19,10 @@ import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
 import { Card, Divider, EmptyState, IconButton, LetterTile, PrimaryButton, SecondaryButton, SectionHeader, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
 import { useDisplayUser } from "../../src/features/account/store";
-import { ErrorBox } from "../../src/features/account-subscriptions/AccountSection";
+import { ErrorBox, PendingReviewRow } from "../../src/features/account-subscriptions/AccountSection";
 import { accountHomeSummary, daysFrom, localToday, minorToDecimal } from "../../src/features/account-subscriptions/accountHome";
 import { formatDecimal, toLocalDate } from "../../src/features/account-subscriptions/labels";
-import { fetchSubscriptions } from "../../src/features/account-subscriptions/api";
+import { fetchDiscoveries, fetchSubscriptions } from "../../src/features/account-subscriptions/api";
 import { firstName } from "../../src/features/account/validate";
 import { renewalDateLabel, renewsPhrase, tileFor } from "../../src/features/subscriptions/present";
 import { activeDays, byNextRenewal, HOME_CURRENCY, otherCurrencyCount, topReview, totalMonthly } from "../../src/features/subscriptions/selectors";
@@ -71,7 +71,8 @@ function FloatTile({ icon, size, style }: { icon: IconName; size: number; style:
 }
 
 /** Home for a new account with no subscriptions yet (design screen 16). */
-function EmptyHome() {
+/** @param top shown above the first-receipt art, e.g. "1 to review" while the first receipt waits */
+function EmptyHome({ top }: { top?: ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
@@ -114,6 +115,8 @@ function EmptyHome() {
           </T>
           <IconButton icon="bell" label={t("alerts.title")} badge={unread ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
         </View>
+
+        {top}
 
         <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View style={styles.artFrame} />
@@ -303,12 +306,21 @@ function SkyHome({ model }: { model: HomeModel }) {
 function AccountHome() {
   const { session } = useApiSession();
   const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], true);
+  // Receipts Fortis read that wait for the user's "Is this right?": the user must see them on Home.
+  const pending = useRemote((signal) => fetchDiscoveries(session, signal), [session], true);
   const reload = remote.reload;
+  const reloadPending = pending.reload;
   // Home stays mounted under the tab bar: refresh when the user comes back (e.g. after a new receipt).
-  useFocusEffect(useCallback(() => reload(), [reload]));
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+      reloadPending();
+    }, [reload, reloadPending]),
+  );
 
   const { data, error, loading } = remote;
-  if (data && data.length === 0) return <EmptyHome />;
+  const pendingRow = <PendingReviewRow count={pending.data?.length ?? 0} />;
+  if (data && data.length === 0) return <EmptyHome top={pendingRow} />;
 
   const locale = getLocale();
   const today = localToday();
@@ -333,7 +345,7 @@ function AccountHome() {
       ? { phrase: t("renewal.phrase", { name: first.merchant, when: whenText(first.nextRenewal) }), href: `/account-subscription/${first.id}` }
       : null,
     paused: false,
-    card: null,
+    card: pendingRow,
     rows: (summary?.upcoming ?? []).map((sub) => {
       const days = daysFrom(today, sub.nextRenewal!);
       const date = formatDay(toLocalDate(sub.nextRenewal!));

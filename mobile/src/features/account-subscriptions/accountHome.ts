@@ -9,6 +9,9 @@ import type { ApiSubscription } from "@fortis/contracts";
 /** States that no longer cost anything: not in the total, not in the upcoming renewals. */
 const ENDED: ReadonlySet<ApiSubscription["state"]> = new Set(["CANCELLED_CONFIRMED", "EXPIRED"]);
 
+/** Still costs money: not cancelled or expired. */
+export const isActive = (sub: ApiSubscription) => !ENDED.has(sub.state);
+
 export interface AccountHomeSummary {
   /** Monthly total in the main currency, in minor units; null when nothing could be added. */
   total: { minor: number; currency: string } | null;
@@ -37,7 +40,7 @@ export function minorToDecimal(minor: number): string {
 
 /** @param today the user's local date, YYYY-MM-DD */
 export function accountHomeSummary(subs: ApiSubscription[], today: string, limit = 3): AccountHomeSummary {
-  const active = subs.filter((s) => !ENDED.has(s.state));
+  const active = subs.filter(isActive);
 
   const byCurrency = new Map<string, { minor: number; count: number }>();
   let notCountedCount = 0;
