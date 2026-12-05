@@ -1,95 +1,108 @@
-// Native credentials stay in SecureStore. On web, the session lives in memory.
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { OIDC_AUDIENCE, OIDC_ISSUER } from "../features/account/oidcConfig";
 import { normalizeBaseUrl, type ApiSession } from "./client";
-
-const KEY = "fortis.dev-session.v1";
+import { clearSession, persistSession, restoreSession } from "./sessionStorage";
 
 /** Default backend address for a simulator on this computer (Android emulators use 10.0.2.2). */
-export const DEFAULT_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "http://localhost:8080";
+export const DEFAULT_BASE_URL = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL?.trim() || "http://localhost:8080");
 
-type Status = "loading" | "signedOut" | "signedIn";
+const config = { baseUrl: DEFAULT_BASE_URL, issuer: OIDC_ISSUER, audience: OIDC_AUDIENCE, allowDev: __DEV__ };
+type Status = "loading" | "signedOut" | "signedIn" | "storageError";
 
 interface SessionStore {
   status: Status;
   session: ApiSession | null;
   signIn(session: ApiSession): Promise<void>;
   signOut(): Promise<void>;
+  retryStorage(): void;
 }
 
 const SessionContext = createContext<SessionStore | null>(null);
 
-function parse(raw: string | null): ApiSession | null {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as Record<string, unknown>;
-    if (typeof value.baseUrl !== "string" || typeof value.userId !== "string") return null;
-    if (value.kind === "oidc") {
-      if (value.baseUrl !== normalizeBaseUrl(DEFAULT_BASE_URL) || !value.baseUrl.startsWith("https://")
-          || typeof value.accessToken !== "string" || !value.accessToken
-          || typeof value.expiresAt !== "number" || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now()) {
-        return null;
-      }
-      return {
-        kind: "oidc", baseUrl: value.baseUrl, userId: value.userId,
-        accessToken: value.accessToken, expiresAt: value.expiresAt,
-        name: typeof value.name === "string" ? value.name : "",
-        email: typeof value.email === "string" ? value.email : "",
-      };
-    }
-    return typeof value.password === "string" && value.password
-      ? { baseUrl: value.baseUrl, userId: value.userId, password: value.password } : null;
-  } catch {
-    return null;
-  }
-}
-
 export function ApiSessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [session, setSession] = useState<ApiSession | null>(null);
+  const currentSession = useRef<ApiSession | null>(null);
+  const queue = useRef(Promise.resolve());
+  const updateSession = useCallback((next: ApiSession | null) => {
+    currentSession.current = next;
+    setSession(next);
+  }, []);
 
-  // Hydrate once at launch. Until it finishes, status is "loading": screens must not decide
-  // "signed out" before the stored session has been read.
+  const enqueue = useCallback((action: () => Promise<void>) => {
+    const task = queue.current.then(action);
+    queue.current = task.catch(() => {});
+    return task;
+  }, []);
+
+  const loadStorage = useCallback(() => enqueue(async () => {
+    try {
+      const stored = Platform.OS === "web" ? null : await restoreSession(SecureStore, config);
+      updateSession(stored);
+      setStatus(stored ? "signedIn" : "signedOut");
+    } catch {
+      setStatus("storageError");
+    }
+  }), [enqueue, updateSession]);
+
   useEffect(() => {
-    let alive = true;
-    const read = Platform.OS === "web" ? Promise.resolve(null) : SecureStore.getItemAsync(KEY);
-    read
-      .then(parse)
-      .catch(() => null)
-      .then((stored) => {
-        if (!alive) return;
-        setSession(stored);
-        setStatus(stored ? "signedIn" : "signedOut");
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
+    void loadStorage();
+  }, [loadStorage]);
 
-  const signIn = useCallback(async (next: ApiSession) => {
+  const retryStorage = useCallback(() => {
+    setStatus("loading");
+    void loadStorage();
+  }, [loadStorage]);
+
+  const signIn = useCallback((next: ApiSession) => enqueue(async () => {
     const clean = { ...next, baseUrl: normalizeBaseUrl(next.baseUrl), userId: next.userId.trim() };
-    if (Platform.OS !== "web") await SecureStore.setItemAsync(KEY, JSON.stringify(clean));
-    setSession(clean);
+    if (clean.kind === "oidc" && (Platform.OS === "web" || !config.issuer || !config.audience
+      || clean.baseUrl !== config.baseUrl || !clean.baseUrl.startsWith("https://")
+      || !Number.isFinite(clean.expiresAt) || clean.expiresAt <= Date.now())) {
+      throw new Error("Google sign-in requires a configured native build");
+    }
+    if (clean.kind !== "oidc" && !config.allowDev) throw new Error("Developer credentials require a development build");
+    if (Platform.OS !== "web") await persistSession(SecureStore, clean, config);
+    updateSession(clean);
     setStatus("signedIn");
-  }, []);
+  }), [enqueue, updateSession]);
 
-  const signOut = useCallback(async () => {
-    setSession(null);
+  const signOut = useCallback(() => enqueue(async () => {
+    if (Platform.OS !== "web") await clearSession(SecureStore);
+    updateSession(null);
     setStatus("signedOut");
-    if (Platform.OS !== "web") await SecureStore.deleteItemAsync(KEY);
-  }, []);
+  }), [enqueue, updateSession]);
 
   useEffect(() => {
     if (session?.kind !== "oidc") return;
-    const elapsed = () => {
-      if (session.expiresAt <= Date.now()) void signOut().catch(() => {});
-    };
-    const timer = setTimeout(elapsed, Math.max(0, session.expiresAt - Date.now()));
+    let timer: ReturnType<typeof setTimeout>;
+    function scheduleExpiry(expiresAt: number) {
+      timer = setTimeout(() => {
+        if (currentSession.current !== session) return;
+        if (expiresAt > Date.now()) {
+          scheduleExpiry(expiresAt);
+          return;
+        }
+        void enqueue(async () => {
+          if (currentSession.current !== session) return;
+          try {
+            await clearSession(SecureStore);
+            updateSession(null);
+            setStatus("signedOut");
+          } catch {
+            setStatus("storageError");
+          }
+        });
+      }, Math.min(2_147_483_647, Math.max(0, expiresAt - Date.now())));
+    }
+    scheduleExpiry(session.expiresAt);
     return () => clearTimeout(timer);
-  }, [session, signOut]);
+  }, [session, enqueue, updateSession]);
 
-  const value = useMemo(() => ({ status, session, signIn, signOut }), [status, session, signIn, signOut]);
+  const value = useMemo(() => ({ status, session, signIn, signOut, retryStorage }),
+    [status, session, signIn, signOut, retryStorage]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -2,7 +2,7 @@
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Alert, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../src/components/Icon";
@@ -23,7 +23,7 @@ import { getLocale, t } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
-function Row({ label, children, last, onPress, danger }: { label: string; children: ReactNode; last?: boolean; onPress?: () => void; danger?: boolean }) {
+function Row({ label, children, last, onPress, danger, disabled }: { label: string; children: ReactNode; last?: boolean; onPress?: () => void; danger?: boolean; disabled?: boolean }) {
   const content = (
     <>
       <T size={14} weight="medium" color={danger ? colors.danger : colors.ink} style={{ flex: 1 }}>
@@ -34,7 +34,7 @@ function Row({ label, children, last, onPress, danger }: { label: string; childr
   );
   const style = [styles.row, !last && styles.rowDivider];
   return onPress ? (
-    <Tap onPress={onPress} pressScale={0.99} haptics="selection" style={style} accessibilityLabel={label}>
+    <Tap onPress={onPress} disabled={disabled} pressScale={0.99} haptics="selection" style={style} accessibilityLabel={label}>
       {content}
     </Tap>
   ) : (
@@ -60,6 +60,8 @@ export default function Profile() {
   useFocusEffect(useCallback(() => (signedIn ? reloadAccount() : undefined), [signedIn, reloadAccount]));
   const account = signedIn && remote.data ? accountHomeSummary(remote.data, localToday()) : null;
   const [busy, setBusy] = useState(false);
+  const leaving = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
 
@@ -74,13 +76,25 @@ export default function Profile() {
     }
   };
 
-  const finishDelete = () => {
-    haptic("success");
-    deleteAll();
-    signOut();
-    router.replace("/onboarding");
+  const leaveAccount = async (removeLocalData: boolean) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setSigningOut(true);
+    try {
+      await signOut();
+      if (removeLocalData) deleteAll();
+      haptic("success");
+      router.replace("/onboarding");
+    } catch {
+      haptic("error");
+      Alert.alert(t("auth.storageErrorTitle"), t("auth.signOutError"));
+    } finally {
+      leaving.current = false;
+      setSigningOut(false);
+    }
   };
 
+  // Signed in: erase the account on the backend first; only then sign out and clear this phone.
   const deleteAccount = async () => {
     if (busy) return;
     setBusy(true);
@@ -93,7 +107,7 @@ export default function Profile() {
     }
     setBusy(false);
     Alert.alert(t("profile.deletedTitle"), t("profile.deletedBody"));
-    finishDelete();
+    await leaveAccount(true);
   };
 
   const confirmDelete = () =>
@@ -102,7 +116,7 @@ export default function Profile() {
       {
         text: t("profile.deleteConfirm"),
         style: "destructive",
-        onPress: () => (signedIn ? void deleteAccount() : finishDelete()),
+        onPress: () => void (signedIn ? deleteAccount() : leaveAccount(true)),
       },
     ]);
 
@@ -164,17 +178,15 @@ export default function Profile() {
           <Row label={t("profile.download")} onPress={downloadData}>
             <Icon name="download" size={18} color={colors.muted} />
           </Row>
-          <Row label={t("profile.delete")} onPress={busy ? undefined : confirmDelete} danger last>
+          <Row label={t("profile.delete")} onPress={confirmDelete} disabled={busy || signingOut} danger last>
             <Icon name="trash" size={18} color={colors.danger} />
           </Row>
         </Card>
 
         {status === "signedIn" ? (
           <Card padding={0} style={styles.group}>
-            <Row label={t("auth.signOut")} onPress={() => {
-              signOut();
-              router.replace("/onboarding");
-            }} last>
+            <Row label={t(signingOut ? "auth.signingOut" : "auth.signOut")}
+              disabled={signingOut} onPress={() => void leaveAccount(false)} last>
               <Icon name="chevronRight" size={18} color={colors.muted} />
             </Row>
           </Card>

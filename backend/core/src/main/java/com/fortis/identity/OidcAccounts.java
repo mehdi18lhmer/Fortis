@@ -15,20 +15,28 @@ public class OidcAccounts {
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
+    private final ProfileService profiles;
 
-    public OidcAccounts(JdbcClient jdbc, JsonMapper json) {
+    public OidcAccounts(JdbcClient jdbc, JsonMapper json, ProfileService profiles) {
         this.jdbc = jdbc;
         this.json = json;
+        this.profiles = profiles;
     }
 
     @Transactional
-    public UUID open(Jwt token) {
+    public ProfileService.Profile open(Jwt token) {
         String ref = identityRef(token);
         jdbc.sql("""
                 INSERT INTO users (identity_ref) VALUES (:ref)
                 ON CONFLICT (identity_ref) DO NOTHING
                 """).param("ref", ref).update();
-        return requireActive(token);
+        UUID id = requireActive(token);
+        jdbc.sql("""
+                INSERT INTO user_preferences (user_id, preference_version)
+                VALUES (:id, :version)
+                ON CONFLICT (user_id) DO NOTHING
+                """).param("id", id).param("version", UUID.randomUUID().toString()).update();
+        return profiles.get(id);
     }
 
     public UUID requireActive(Jwt token) {

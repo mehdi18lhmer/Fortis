@@ -12,7 +12,6 @@ import { T } from "../src/components/Text";
 import { LinkButton, PrimaryButton } from "../src/components/ui";
 import { RESEND_SECONDS, useAccount } from "../src/features/account/store";
 import { formatCountdown, isCompleteCode } from "../src/features/account/validate";
-import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
 import { colors, fonts } from "../src/theme";
 
@@ -21,7 +20,6 @@ const LENGTH = 6;
 export default function Verify() {
   const router = useRouter();
   const { account, codeSentAt, verify, resendCode } = useAccount();
-  const { reset } = useSubscriptions();
   const [code, setCode] = useState("");
   const [focused, setFocused] = useState(true);
   const [wrong, setWrong] = useState(false);
@@ -71,7 +69,6 @@ export default function Verify() {
     const result = await verify(code);
     if (result === "ok") {
       haptic("success");
-      reset();
       router.replace("/interests");
     } else if (result === "unavailable") {
       unavailable();

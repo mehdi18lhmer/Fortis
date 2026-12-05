@@ -34,23 +34,31 @@ New accounts start empty. Google sign-in requires the provider setup below. Pass
 
 ## Production identity and profile API
 
-Enable the backend `oidc` Spring profile and set `FORTIS_OIDC_ISSUER` to your
-provider's HTTPS issuer URL and `FORTIS_OIDC_AUDIENCE` to a dedicated Fortis API
-audience. Register the mobile client as an OIDC public client and configure
-Authorization Code with PKCE. The provider must issue signed JWT access tokens
-for the Fortis API audience, distinct from the mobile client's ID token audience.
-Use a user grant for this API audience.
+Enable the backend `oidc` Spring profile. Configure `FORTIS_OIDC_ISSUER` as the
+HTTPS root of your `*.auth0.com` tenant (for example `https://your-tenant.eu.auth0.com/`),
+`FORTIS_OIDC_AUDIENCE` as a dedicated Fortis API audience, and
+`FORTIS_OIDC_CLIENT_ID` as the native app's public client ID. Use Auth0's default
+JWT access-token profile with RS256, a user grant, and Authorization Code with
+PKCE. Spring Boot canonicalizes the tenant root and checks discovery once at
+startup. It requires the exact issuer and same-tenant JWKS URL, forbids redirects,
+and uses Nimbus's in-memory key cache for signing-key rotation.
+Custom domains are unsupported. The backend rejects them at startup before
+making a discovery request, and the mobile app requires the same tenant domain.
+Tokens must include `iat` and `exp` and carry an `azp` matching the native client ID.
 
 After provider sign-in, send the JWT access token in `Authorization: Bearer …`:
 
-- `POST /v1/auth/session` opens the Fortis account and returns its profile. The
-  same issuer and subject resolve to the same account across sign-ins.
+- `POST /v1/auth/session` initializes and returns the Fortis profile along with
+  the verified token issuer, audience, and expiry. The same issuer and subject
+  resolve to the same account across sign-ins.
 - `GET /v1/me` returns the current account's profile, locale, timezone, currency,
   declared interests, context, and preference version.
 - `PUT /v1/me/preferences` replaces `declaredInterests` and optional `context`.
   An empty interests array clears interests. Omitted or null context clears
   context. Optional `locale`, `timezone`, and `defaultCurrency` update account
-  settings when supplied. The response is the updated profile.
+  settings in the same transaction. Each write must include the
+  `preferenceVersion` from the last profile read. If another write has changed
+  it, the API responds with `409 Conflict` and the client must reload the profile.
 
 The backend uses the provider's token for each request.
 
@@ -63,8 +71,8 @@ register `ma.fortis.app://sign-up` as an allowed callback URL. Configure the Goo
 OAuth client in Auth0 with your Google credentials and register Auth0's callback
 URL with Google.
 
-Set the backend's `FORTIS_OIDC_ISSUER` and `FORTIS_OIDC_AUDIENCE` to the Auth0
-issuer and Fortis API identifier. Set the following Expo build variables in
+Use the same issuer, API identifier, and native client ID on both sides.
+Set the following Expo build variables in
 `mobile/.env.local` for local development, or in your build environment:
 
 | Variable | Value |
@@ -75,6 +83,13 @@ issuer and Fortis API identifier. Set the following Expo build variables in
 | `EXPO_PUBLIC_OIDC_AUDIENCE` | Same Fortis API identifier as the backend |
 | `EXPO_PUBLIC_OIDC_GOOGLE_CONNECTION` | Optional connection name, defaults to `google-oauth2` |
 
-Use a development or standalone Expo build to test the native callback scheme.
-Google OAuth secrets belong in Auth0. The native app stores its access token
-in SecureStore and asks the user to sign in again after it expires.
+The `ma.fortis.app` scheme in `mobile/app.json` applies to both the Android
+package and the iOS bundle. Rebuild the development or standalone app after
+changing native linking configuration, and verify that the callback returns to
+Fortis on both platforms. Live Google sign-in is native-only. The Fortis API
+uses bearer headers and has no browser cookie session.
+
+Google OAuth secrets belong in Auth0. Native Fortis stores the verified
+access token in its versioned SecureStore entry. When it expires, Fortis clears
+the entry and requires a new sign-in. Signing out waits for credential deletion
+and shows an error if the device reports a failure.

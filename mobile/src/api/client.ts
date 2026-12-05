@@ -91,7 +91,9 @@ async function request<T>(session: ApiSession | null, method: string, path: stri
 }
 
 export function openOidcSession(baseUrl: string, accessToken: string) {
-  return apiRequest<{ id: string }>(baseUrl, "/v1/auth/session", "POST", `Bearer ${accessToken}`);
+  return apiRequest<{ id: string; issuer: string; audience: string[]; expiresAt: string }>(
+    baseUrl, "/v1/auth/session", "POST", `Bearer ${accessToken}`,
+  );
 }
 
 async function apiRequest<T>(

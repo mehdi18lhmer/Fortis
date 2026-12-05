@@ -1,9 +1,9 @@
-// App state for the subscriptions experience. It starts empty and holds only what the person adds
-// (confirmed receipts). In-memory for now; the Fortis API becomes the source of truth once the
-// subscriptions service exists (ARCHITECTURE.md §5, §11).
+// Guest-only on-device receipt state. Signed-in subscription records come from the Fortis API,
+// with PostgreSQL as the source of truth (ARCHITECTURE.md §5, §11).
 
 import type { PlanOption, Subscription, SubscriptionAlert, SubscriptionCategory } from "@fortis/contracts";
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
+import { useApiSession } from "../../api/session";
 import type { ReceiptDraft } from "./receipt";
 import { slug } from "./selectors";
 
@@ -34,9 +34,10 @@ type Action =
   | { type: "SET_SOURCE"; key: SourceKey; on: boolean }
   | { type: "SET_PAUSED"; on: boolean }
   | { type: "TOGGLE_HIDE_AMOUNTS" }
-  | { type: "SET_REMINDER_DAYS"; days: number }
-  | { type: "DELETE_ALL" }
-  | { type: "RESET" };
+  | { type: "SET_REMINDER_DAYS"; days: number };
+
+type ProfileAction = { profileKey: string; action: Action } | { type: "CLEAR_PROFILE"; profileKey: string };
+type ProfileStates = Record<string, SubscriptionsState>;
 
 const CATEGORY_HINTS: Record<string, SubscriptionCategory[]> = {
   canva: ["DESIGN"], adobe: ["DESIGN"], figma: ["DESIGN"],
@@ -118,12 +119,22 @@ function reducer(state: SubscriptionsState, action: Action): SubscriptionsState 
     case "SET_REMINDER_DAYS":
       return { ...state, reminderDays: action.days };
 
-    case "DELETE_ALL":
-      return initialState();
-
-    case "RESET":
-      return initialState();
   }
+}
+
+export function subscriptionsProfileKey(userId: string | null): string {
+  return userId ? `account:${userId}` : "guest";
+}
+
+export function subscriptionsProfilesReducer(state: ProfileStates, action: ProfileAction): ProfileStates {
+  if ("type" in action) {
+    if (!Object.hasOwn(state, action.profileKey)) return state;
+    const next = { ...state };
+    delete next[action.profileKey];
+    return next;
+  }
+  const profile = state[action.profileKey] ?? initialState();
+  return { ...state, [action.profileKey]: reducer(profile, action.action) };
 }
 
 function initialState(): SubscriptionsState {
@@ -139,12 +150,14 @@ function initialState(): SubscriptionsState {
   };
 }
 
+const EMPTY_STATE = initialState();
+
 interface Store {
   state: SubscriptionsState;
   keepPlan(id: string): void;
   setReminder(id: string, at: string | undefined): void;
   choosePlan(id: string, option: PlanOption): void;
-  /** Saves a confirmed receipt; returns the id of the created or updated subscription. */
+  /** Saves an on-device receipt entry; returns its local id. */
   saveReceipt(draft: Required<Pick<ReceiptDraft, "merchant" | "price" | "cycle" | "nextRenewalAt">> & ReceiptDraft, text: string): string;
   markRead(id: string): void;
   markAllRead(): void;
@@ -154,38 +167,51 @@ interface Store {
   toggleHideAmounts(): void;
   setReminderDays(days: number): void;
   deleteAll(): void;
-  /** Start over with nothing (a new account). */
-  reset(): void;
 }
 
 const StoreContext = createContext<Store | null>(null);
 
 export function SubscriptionsProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const { session } = useApiSession();
+  const profileKey = subscriptionsProfileKey(session?.userId ?? null);
+  const previousProfileKey = useRef(profileKey);
+  const [profiles, dispatch] = useReducer(
+    subscriptionsProfilesReducer,
+    undefined,
+    () => ({ guest: initialState() }),
+  );
+  useEffect(() => {
+    const previous = previousProfileKey.current;
+    previousProfileKey.current = profileKey;
+    if (previous !== profileKey && previous !== "guest") {
+      dispatch({ type: "CLEAR_PROFILE", profileKey: previous });
+    }
+  }, [profileKey]);
+  const state = profiles[profileKey] ?? EMPTY_STATE;
+  const apply = useCallback((action: Action) => dispatch({ profileKey, action }), [dispatch, profileKey]);
 
   const store = useMemo<Store>(
     () => ({
       state,
-      keepPlan: (id) => dispatch({ type: "KEEP_PLAN", id }),
-      setReminder: (id, at) => dispatch({ type: "SET_REMINDER", id, at }),
-      choosePlan: (id, option) => dispatch({ type: "CHOOSE_PLAN", id, option }),
+      keepPlan: (id) => apply({ type: "KEEP_PLAN", id }),
+      setReminder: (id, at) => apply({ type: "SET_REMINDER", id, at }),
+      choosePlan: (id, option) => apply({ type: "CHOOSE_PLAN", id, option }),
       saveReceipt: (draft, text) => {
         const existing = state.subscriptions.find((s) => s.merchant.toLowerCase() === draft.merchant.toLowerCase());
         const id = existing?.id ?? slug(draft.merchant);
-        dispatch({ type: "SAVE_RECEIPT", id, draft, text, now: new Date().toISOString() });
+        apply({ type: "SAVE_RECEIPT", id, draft, text, now: new Date().toISOString() });
         return id;
       },
-      markRead: (id) => dispatch({ type: "MARK_READ", id }),
-      markAllRead: () => dispatch({ type: "MARK_ALL_READ" }),
-      dismissInsight: (id) => dispatch({ type: "DISMISS_INSIGHT", id }),
-      setSource: (key, on) => dispatch({ type: "SET_SOURCE", key, on }),
-      setPaused: (on) => dispatch({ type: "SET_PAUSED", on }),
-      toggleHideAmounts: () => dispatch({ type: "TOGGLE_HIDE_AMOUNTS" }),
-      setReminderDays: (days) => dispatch({ type: "SET_REMINDER_DAYS", days }),
-      deleteAll: () => dispatch({ type: "DELETE_ALL" }),
-      reset: () => dispatch({ type: "RESET" }),
+      markRead: (id) => apply({ type: "MARK_READ", id }),
+      markAllRead: () => apply({ type: "MARK_ALL_READ" }),
+      dismissInsight: (id) => apply({ type: "DISMISS_INSIGHT", id }),
+      setSource: (key, on) => apply({ type: "SET_SOURCE", key, on }),
+      setPaused: (on) => apply({ type: "SET_PAUSED", on }),
+      toggleHideAmounts: () => apply({ type: "TOGGLE_HIDE_AMOUNTS" }),
+      setReminderDays: (days) => apply({ type: "SET_REMINDER_DAYS", days }),
+      deleteAll: () => dispatch({ type: "CLEAR_PROFILE", profileKey }),
     }),
-    [state],
+    [state, apply, dispatch, profileKey],
   );
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
