@@ -111,6 +111,43 @@ export interface ApiChatReply {
   createdAt: string;
 }
 
+/** A verified, official, unexpired plan price in one country (GET /v1/explore/services). */
+export interface ApiPlanPrice {
+  plan: string | null;
+  amount: string; // decimal string, e.g. "39.99"
+  currency: string;
+  billingCycle: string;
+  taxTreatment: "INCLUDED" | "EXCLUDED" | "NOT_APPLICABLE" | "UNKNOWN";
+  sourceUrl: string;
+  retrievedAt: string;
+  verifiedAt: string;
+  expiresAt: string;
+}
+
+/** One curated service on the Explore screen: region, verification date and source always visible. */
+export interface ApiExploreService {
+  id: string;
+  name: string;
+  category: string;
+  regions: string[];
+  description: string | null;
+  availability: "AVAILABLE" | "LIMITED" | "UNKNOWN";
+  catalogVerifiedAt: string;
+  stale: boolean; // the catalog check is old: show "may be out of date"
+  catalogSource: string;
+  matchesInterests: boolean;
+  prices: ApiPlanPrice[]; // empty when no country was asked
+}
+
+/** GET /v1/explore/services?category&country&q&lang&page&size */
+export interface ApiExplorePage {
+  items: ApiExploreService[];
+  page: number;
+  size: number;
+  hasMore: boolean;
+  pricingCountry: string | null;
+}
+
 /** POST /v1/recommendations/{id}/feedback — at least one field. Stored only: changes no label or subscription. */
 export interface ApiRecommendationFeedbackRequest {
   helpfulness?: 1 | 2 | 3 | 4 | 5;
@@ -138,6 +175,12 @@ export interface ApiProblem {
   status?: number;
   detail?: string;
   errors?: { field: string; message: string }[];
+  /** 403 consent-required: the consent to ask for, and the consent text version to show. */
+  sourceType?: string;
+  purpose?: string;
+  policyVersion?: string;
+  /** 409 consent-policy-outdated: the consent text version the server accepts now. */
+  currentPolicyVersion?: string;
 }
 
 // ---- Writing (§18: receipt -> discovery -> confirm; §9.1 questionnaire) ----------------------------

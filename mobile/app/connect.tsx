@@ -1,5 +1,7 @@
-// Connect sources — Setup 5 of 5 (design screen 4). Continue leads to "You're all set".
-// Also reachable from Profile → Data sources, in which case "Done" returns there instead.
+// Connect sources (design screen 4). Three ways in (features/account/flow.ts):
+//   • creating an account: Setup 5 of 5, Continue leads to "You're all set";
+//   • right after logging in (?from=signin): Continue or Skip lead to Home;
+//   • Profile → Data sources (?from=profile): Done returns there.
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -7,19 +9,21 @@ import { Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SetupHeader } from "../src/components/setup";
 import { Icon, type IconName } from "../src/components/Icon";
+import { GmailLogo } from "../src/components/GmailLogo";
 import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { BOTTOM_BAR_SPACE, BottomBar, IconButton, LinkButton, PrimaryButton, ScreenHeader, SkyBackground, SmallButton, Toggle, TopScrim } from "../src/components/ui";
+import { afterConnect } from "../src/features/account/flow";
 import { useDisplayUser } from "../src/features/account/store";
 import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
 import { colors, PAGE_X, radius, shadow } from "../src/theme";
 
-function SourceRow({ icon, title, body, action, disabled }: { icon: IconName; title: string; body: string; action: ReactNode; disabled?: boolean }) {
+function SourceRow({ icon, logo, title, body, action, disabled }: { icon: IconName; logo?: ReactNode; title: string; body: string; action: ReactNode; disabled?: boolean }) {
   return (
     <View style={[styles.row, disabled && styles.rowDisabled]}>
-      <View style={[styles.rowIcon, disabled && { backgroundColor: colors.white }]}>
-        <Icon name={icon} size={20} color={disabled ? colors.muted : colors.primary} />
+      <View style={[styles.rowIcon, disabled || logo ? { backgroundColor: colors.white } : null, logo ? styles.rowLogo : null]}>
+        {logo ?? <Icon name={icon} size={20} color={disabled ? colors.muted : colors.primary} />}
       </View>
       <View style={styles.rowText}>
         <T size={15} weight="semibold">{title}</T>
@@ -35,6 +39,7 @@ export default function Connect() {
   const insets = useSafeAreaInsets();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromProfile = from === "profile";
+  const fromSignIn = from === "signin";
   const { state, setSource } = useSubscriptions();
   const { forwardingAddress } = useDisplayUser();
   const { sources } = state;
@@ -62,7 +67,11 @@ export default function Connect() {
     copyTimer.current = setTimeout(() => setCopied(false), 2000);
   };
 
-  const done = () => (fromProfile ? router.back() : router.replace("/all-set"));
+  const done = () => {
+    const next = afterConnect(from);
+    if (next === "back") router.back();
+    else router.replace(next);
+  };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
   return (
@@ -71,6 +80,9 @@ export default function Connect() {
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: BOTTOM_BAR_SPACE + insets.bottom }]}>
         {fromProfile ? (
           <ScreenHeader title={t("connect.title")} left={<IconButton icon="arrowLeft" label={t("common.back")} onPress={back} />} />
+        ) : fromSignIn ? (
+          // Just logged in: no setup steps, and no way back to the log-in screen.
+          <ScreenHeader title={t("connect.title")} />
         ) : (
           <SetupHeader step={5} onBack={back} />
         )}
@@ -89,15 +101,10 @@ export default function Connect() {
           />
           <SourceRow
             icon="mail"
+            logo={<GmailLogo size={22} />}
             title={t("connect.gmail.title")}
             body={t("connect.gmail.body")}
-            action={
-              sources.gmail ? (
-                <SmallButton label={t("common.connected")} icon="check" variant="outline" onPress={() => setSource("gmail", false)} />
-              ) : (
-                <SmallButton label={t("common.connect")} variant="outline" onPress={() => router.push("/connect-gmail")} />
-              )
-            }
+            action={<SmallButton label={t("gmail.manage")} variant="outline" onPress={() => router.push("/connect-gmail")} />}
           />
           <SourceRow
             icon="file"
@@ -161,6 +168,7 @@ const styles = StyleSheet.create({
   },
   rowDisabled: { backgroundColor: colors.chipMuted, borderStyle: "dashed", borderColor: colors.border, boxShadow: undefined },
   rowIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  rowLogo: { borderWidth: 1, borderColor: colors.line },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   soon: { backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
 });

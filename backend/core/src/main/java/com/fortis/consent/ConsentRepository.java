@@ -63,6 +63,25 @@ public class ConsentRepository {
     }
 
     /**
+     * True if the user has an active consent for this source and purpose. FOR SHARE: inside a
+     * transaction the row stays locked until it ends, so a concurrent revoke (an UPDATE) waits.
+     */
+    public boolean lockActive(UUID userId, String sourceType, String purpose) {
+        return jdbc.sql("""
+                        SELECT id FROM consents
+                         WHERE user_id = :userId AND source_type = :source AND purpose = :purpose
+                           AND revoked_at IS NULL
+                           FOR SHARE
+                        """)
+                .param("userId", userId)
+                .param("source", sourceType)
+                .param("purpose", purpose)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+    }
+
+    /**
      * True if the consent has exactly this scope and policy version. Compared as jsonb in
      * PostgreSQL, so key order and spacing do not matter ({"a":1,"b":2} = {"b":2, "a":1}).
      */
@@ -100,11 +119,15 @@ public class ConsentRepository {
     /**
      * Revokes the consent if it is this user's and still active. The row is KEPT (history).
      *
+     * GREATEST(...): revoked_at is never before granted_at (the CHECK consents_revoked_after_granted).
+     * Clocks can disagree by a few milliseconds (this server vs. PostgreSQL's now() in a seed, or two
+     * app servers), and a revoke must never fail because of that.
+     *
      * @return true if it was revoked now, false if it is not this user's or was already revoked
      */
     public boolean revoke(UUID userId, UUID consentId, Instant revokedAt) {
         return jdbc.sql("""
-                        UPDATE consents SET revoked_at = :revokedAt
+                        UPDATE consents SET revoked_at = GREATEST(CAST(:revokedAt AS timestamptz), granted_at)
                          WHERE user_id = :userId AND id = :id AND revoked_at IS NULL
                         """)
                 .param("revokedAt", revokedAt.atOffset(ZoneOffset.UTC))

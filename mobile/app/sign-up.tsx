@@ -10,10 +10,10 @@ import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { IconButton, PrimaryButton, SecondaryButton } from "../src/components/ui";
+import { AFTER_SIGN_IN } from "../src/features/account/flow";
 import { useGoogleSignIn } from "../src/features/account/google";
 import { useAccount } from "../src/features/account/store";
 import { logInErrors, signUpErrors, type SignUpField } from "../src/features/account/validate";
-import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
 import { colors } from "../src/theme";
 
@@ -21,10 +21,9 @@ type Mode = "signup" | "login";
 
 export default function SignUp() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; from?: string }>();
   const { signUp, logIn } = useAccount();
   const googleSignIn = useGoogleSignIn();
-  const { reset } = useSubscriptions();
 
   const [mode, setMode] = useState<Mode>(params.mode === "login" ? "login" : "signup");
   const [name, setName] = useState("");
@@ -79,28 +78,29 @@ export default function SignUp() {
     if (signup) {
       router.push("/verify");
     } else {
-      reset();
-      router.replace("/home");
+      router.replace(AFTER_SIGN_IN);
     }
   };
 
-  // Development builds only (see submit): the developer login opens Home once it works.
-  const devLogin = () => router.push("/dev/backend?then=home");
-  const continueWithoutAccount = () => {
-    reset();
-    router.replace("/home");
-  };
+  // Development builds only (see submit): the developer login continues like any log-in once it works.
+  const devLogin = () => router.push("/dev/backend?then=connect");
+  const continueWithoutAccount = () => router.replace("/home");
 
   const google = async () => {
     const result = await googleSignIn.start();
     if (result === "ok") {
-      reset();
       haptic("success");
-      router.replace("/home");
+      if (params.from === "gmail") {
+        if (router.canGoBack()) router.back();
+        else router.replace("/connect-gmail");
+      } else {
+        router.replace(AFTER_SIGN_IN);
+      }
     } else if (result !== "cancelled") {
       haptic("error");
-      Alert.alert(t("auth.googleErrorTitle"), t(result === "unavailable"
-        ? "auth.googleUnavailableBody" : "auth.googleErrorBody"));
+      const message = result === "unsupported" ? "auth.googleNativeOnly"
+        : result === "unavailable" ? "auth.googleUnavailableBody" : "auth.googleErrorBody";
+      Alert.alert(t("auth.googleErrorTitle"), t(message));
     }
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));

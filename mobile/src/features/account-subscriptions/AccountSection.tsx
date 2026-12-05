@@ -37,6 +37,21 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry: () => vo
   );
 }
 
+/** "2 to review": receipts Fortis read that wait for the user to confirm. Opens the review list. */
+export function PendingReviewRow({ count }: { count: number }) {
+  const router = useRouter();
+  if (count <= 0) return null;
+  return (
+    <Tap onPress={() => router.push("/discoveries")} haptics="selection" pressScale={0.98} style={styles.pending} accessibilityRole="link">
+      <Icon name="sparkle" size={18} color={colors.primary} />
+      <T size={14} weight="semibold" color={colors.primary} style={{ flex: 1 }}>
+        {t("account.pending.row", { count })}
+      </T>
+      <Icon name="chevronRight" size={18} color={colors.primary} />
+    </Tap>
+  );
+}
+
 export function AccountSection() {
   useLanguage();
   const router = useRouter();
@@ -67,15 +82,7 @@ export function AccountSection() {
     <View style={{ gap: 10 }}>
       <SectionHeader title={t("account.sectionTitle")} />
 
-      {pending.data && pending.data.length > 0 ? (
-        <Tap onPress={() => router.push("/discoveries")} haptics="selection" pressScale={0.98} style={styles.pending} accessibilityRole="link">
-          <Icon name="sparkle" size={18} color={colors.primary} />
-          <T size={14} weight="semibold" color={colors.primary} style={{ flex: 1 }}>
-            {t("account.pending.row", { count: pending.data.length })}
-          </T>
-          <Icon name="chevronRight" size={18} color={colors.primary} />
-        </Tap>
-      ) : null}
+      <PendingReviewRow count={pending.data?.length ?? 0} />
 
       {loading ? (
         <View style={styles.loading} accessibilityLabel={t("account.loading")}>

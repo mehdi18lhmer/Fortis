@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * requests at the same moment cannot both create a consent. The unique index from V10 backs this up.
  */
 @Service
-public class ConsentService {
+public class ConsentService implements ConsentGate {
 
     /** Bound on the stored scope, so a client cannot store large blobs as "consent details". */
     static final int MAX_SCOPE_CHARS = 2000;
@@ -54,6 +54,7 @@ public class ConsentService {
     }
 
     /** The version of the consent text the app must show before asking the user to agree. */
+    @Override
     public String currentPolicyVersion() {
         return currentPolicyVersion;
     }
@@ -104,6 +105,16 @@ public class ConsentService {
             throw new ConsentNotFoundException();
         }
         // It exists and was already revoked: nothing to do.
+    }
+
+    /**
+     * ConsentGate: any ACTIVE consent counts, whatever text version it was given under. A new text
+     * version does not silently cancel what the user already allowed; if a change needs everyone
+     * to agree again, that is a deliberate migration (revoke + ask), not a side effect.
+     */
+    @Override
+    public boolean isActive(UUID userId, String sourceType, String purpose) {
+        return consents.lockActive(userId, sourceType, purpose);
     }
 
     /** The user's consents, active and revoked, newest first. */

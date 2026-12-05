@@ -1,5 +1,6 @@
 package com.fortis.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -14,6 +15,9 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +37,7 @@ import org.springframework.web.client.RestTemplate;
 
 import com.fortis.support.TestcontainersConfiguration;
 import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -43,17 +48,20 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(properties = {
-        "fortis.oidc.issuer=" + OidcProfileIntegrationTest.ISSUER,
-        "fortis.oidc.audience=" + OidcProfileIntegrationTest.AUDIENCE
+        "fortis.oidc.issuer=https://FORTIS-TEST.eu.auth0.com",
+        "fortis.oidc.audience=" + OidcProfileIntegrationTest.AUDIENCE,
+        "fortis.oidc.client-id=" + OidcProfileIntegrationTest.CLIENT_ID
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles({"test", "oidc"})
 class OidcProfileIntegrationTest {
 
-    static final String ISSUER = "https://id.example.com";
+    static final String ISSUER = "https://fortis-test.eu.auth0.com/";
+    static final String CLIENT_ID = "fortis-native-client";
     static final String AUDIENCE = "https://api.fortis.example";
     private static final RSAKey TRUSTED_KEY = signingKey();
 
@@ -72,11 +80,11 @@ class OidcProfileIntegrationTest {
     static RestTemplate mockProviderHttp() {
         var http = new RestTemplate();
         var server = MockRestServiceServer.bindTo(http).ignoreExpectOrder(true).build();
-        server.expect(ExpectedCount.manyTimes(), requestTo(ISSUER + "/.well-known/openid-configuration"))
+        server.expect(ExpectedCount.manyTimes(), requestTo(ISSUER + ".well-known/openid-configuration"))
                 .andRespond(withSuccess("""
-                        {"issuer":"%s","jwks_uri":"%s/.well-known/jwks.json"}
+                        {"issuer":"%s","jwks_uri":"%s.well-known/jwks.json"}
                         """.formatted(ISSUER, ISSUER), MediaType.APPLICATION_JSON));
-        server.expect(ExpectedCount.manyTimes(), requestTo(ISSUER + "/.well-known/jwks.json"))
+        server.expect(ExpectedCount.manyTimes(), requestTo(ISSUER + ".well-known/jwks.json"))
                 .andRespond(withSuccess(new JWKSet(TRUSTED_KEY.toPublicJWK()).toString(), MediaType.APPLICATION_JSON));
         return http;
     }
@@ -90,36 +98,48 @@ class OidcProfileIntegrationTest {
         mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer(alice)))
                 .andExpect(status().isUnauthorized());
 
-        String aliceId = id(open(alice));
+        String aliceId = id(open(alice)
+                .andExpect(jsonPath("$.issuer").value(ISSUER))
+                .andExpect(jsonPath("$.audience[0]").value(AUDIENCE))
+                .andExpect(jsonPath("$.expiresAt").isString())
+                .andExpect(jsonPath("$.locale").value("en"))
+                .andExpect(jsonPath("$.declaredInterests").isEmpty()));
         open(sign(claims(aliceSubject), TRUSTED_KEY)).andExpect(jsonPath("$.id").value(aliceId));
         open(bob).andExpect(jsonPath("$.id").value(not(aliceId)));
 
-        String payload = """
+        String initialVersion = defaults(alice, aliceId);
+        String updatedVersion = savedVersion(save(alice, initialVersion, """
                 {"declaredInterests":[" Music ","Music"],"context":"Family plans",
                  "locale":"fr-MA","timezone":"Africa/Casablanca","defaultCurrency":"MAD"}
-                """;
-        ResultActions saved = save(alice, payload)
+                """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.locale").value("fr-MA"))
                 .andExpect(jsonPath("$.timezone").value("Africa/Casablanca"))
                 .andExpect(jsonPath("$.defaultCurrency").value("MAD"))
                 .andExpect(jsonPath("$.declaredInterests.length()").value(1))
                 .andExpect(jsonPath("$.declaredInterests[0]").value("Music"))
-                .andExpect(jsonPath("$.context").value("Family plans"));
-        String version = json.readTree(saved.andReturn().getResponse().getContentAsString())
-                .get("preferenceVersion").asText();
-        save(alice, payload).andExpect(jsonPath("$.preferenceVersion").value(version));
+                .andExpect(jsonPath("$.context").value("Family plans")));
+        save(alice, updatedVersion, """
+                {"declaredInterests":["Music"],"context":"Family plans"}
+                """).andExpect(status().isOk()).andExpect(jsonPath("$.preferenceVersion").value(updatedVersion));
+        save(alice, initialVersion, """
+                {"declaredInterests":["Travel"],"timezone":"UTC","defaultCurrency":"EUR"}
+                """).andExpect(status().isConflict());
+        save(alice, updatedVersion, """
+                {"declaredInterests":["Travel"],"timezone":"Invalid/Zone"}
+                """).andExpect(status().isBadRequest());
+        save(alice, updatedVersion, """
+                {"declaredInterests":["   "]}
+                """).andExpect(status().isBadRequest());
 
+        mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer(alice)))
+                .andExpect(jsonPath("$.declaredInterests[0]").value("Music"))
+                .andExpect(jsonPath("$.timezone").value("Africa/Casablanca"))
+                .andExpect(jsonPath("$.defaultCurrency").value("MAD"));
         mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer(bob)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.declaredInterests").isEmpty())
                 .andExpect(jsonPath("$.locale").value(is("en")));
-
-        save(alice, """
-                {"declaredInterests":["Travel"],"timezone":"Invalid/Zone"}
-                """).andExpect(status().isBadRequest());
-        mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer(alice)))
-                .andExpect(jsonPath("$.declaredInterests[0]").value("Music"));
     }
 
     @Test
@@ -130,9 +150,18 @@ class OidcProfileIntegrationTest {
                 "malformed-token",
                 sign(claims(subject), signingKey()),
                 sign(claims(subject).issuer("https://other.example"), TRUSTED_KEY),
+                sign(claims(subject).issuer("https://fortis-test.eu.auth0.com"), TRUSTED_KEY),
+                sign(claims(subject).issuer("HTTPS://fortis-test.eu.auth0.com/"), TRUSTED_KEY),
                 sign(claims(subject).audience("mobile-client-id"), TRUSTED_KEY),
                 sign(claims(subject).expirationTime(Date.from(now.minusSeconds(300))), TRUSTED_KEY),
                 sign(claims(subject).expirationTime(null), TRUSTED_KEY),
+                sign(claims(subject).issueTime(null), TRUSTED_KEY),
+                sign(claims(subject).issueTime(Date.from(now.plusSeconds(300))), TRUSTED_KEY),
+                sign(claims(subject).claim("azp", "other-client"), TRUSTED_KEY),
+                sign(claims(subject).claim("azp", null), TRUSTED_KEY),
+                sign(claims("service@clients"), TRUSTED_KEY),
+                sign(claims(subject), TRUSTED_KEY, new JOSEObjectType("at+jwt")),
+                sign(claims(subject), TRUSTED_KEY, null),
                 sign(claims(subject).notBeforeTime(Date.from(now.plusSeconds(300))), TRUSTED_KEY),
                 sign(claims(" "), TRUSTED_KEY));
         for (String token : invalidTokens) {
@@ -163,6 +192,17 @@ class OidcProfileIntegrationTest {
         String upload = """
                 {"idempotencyKey":"google-fixture-1","text":"Canva Pro 110 MAD per month"}
                 """;
+        // Consent first (ARCHITECTURE.md §19.1): refused until the user allows Fortis to read receipts.
+        mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(upload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("https://fortis.app/problems/consent-required"));
+        mvc.perform(post("/v1/consents").header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"sourceType":"DOCUMENT_UPLOAD","purpose":"DISCOVERY","policyVersion":"consent-v1-draft"}
+                                """))
+                .andExpect(status().isCreated());
+
         var created = mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(upload))
                 .andExpect(status().isCreated());
@@ -180,14 +220,62 @@ class OidcProfileIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void concurrentProfileUpdatesDoNotOverwriteOneAnother() throws Exception {
+        String token = token();
+        String version = defaults(token, id(open(token)));
+        var start = new CountDownLatch(1);
+        try (var writers = Executors.newFixedThreadPool(2)) {
+            var first = writers.submit(() -> {
+                start.await();
+                return save(token, version, """
+                        {"declaredInterests":["Music"],"defaultCurrency":"MAD"}
+                        """).andReturn().getResponse().getStatus();
+            });
+            var second = writers.submit(() -> {
+                start.await();
+                return save(token, version, """
+                        {"declaredInterests":["Travel"],"defaultCurrency":"EUR"}
+                        """).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+    }
+
     private ResultActions open(String token) throws Exception {
         return mvc.perform(post("/v1/auth/session").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk());
     }
 
-    private ResultActions save(String token, String payload) throws Exception {
+    private String defaults(String token, String id) throws Exception {
+        ResultActions profile = mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.locale").value("en"))
+                .andExpect(jsonPath("$.timezone").value("UTC"))
+                .andExpect(jsonPath("$.defaultCurrency").value("USD"))
+                .andExpect(jsonPath("$.declaredInterests").isEmpty());
+        String version = savedVersion(profile);
+        assertThat(jdbc.sql("""
+                SELECT preference_version FROM user_preferences
+                 WHERE user_id = :id AND declared_interests = '[]'::jsonb AND context_json = '{}'::jsonb
+                """).param("id", UUID.fromString(id)).query(String.class).single())
+                .isEqualTo(version).isNotBlank();
+        return version;
+    }
+
+    private String savedVersion(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString())
+                .get("preferenceVersion").asText();
+    }
+
+    private ResultActions save(String token, String version, String payload) throws Exception {
+        var body = (ObjectNode) json.readTree(payload);
+        body.put("preferenceVersion", version);
         return mvc.perform(put("/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .contentType(MediaType.APPLICATION_JSON).content(payload));
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
     }
 
     private String id(ResultActions result) throws Exception {
@@ -200,14 +288,18 @@ class OidcProfileIntegrationTest {
 
     private static JWTClaimsSet.Builder claims(String subject) {
         Instant now = Instant.now();
-        return new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject).audience(AUDIENCE)
+        return new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject).audience(AUDIENCE).claim("azp", CLIENT_ID)
                 .issueTime(Date.from(now.minusSeconds(10))).expirationTime(Date.from(now.plusSeconds(600)))
                 .jwtID(UUID.randomUUID().toString());
     }
 
     private static String sign(JWTClaimsSet.Builder claims, RSAKey key) throws JOSEException {
-        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-                claims.build());
+        return sign(claims, key, JOSEObjectType.JWT);
+    }
+
+    private static String sign(JWTClaimsSet.Builder claims, RSAKey key, JOSEObjectType tokenType) throws JOSEException {
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID())
+                .type(tokenType).build(), claims.build());
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();
     }

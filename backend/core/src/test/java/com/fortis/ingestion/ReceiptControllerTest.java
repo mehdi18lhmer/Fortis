@@ -29,6 +29,7 @@ import com.fortis.common.outbox.InMemoryOutbox;
 import com.fortis.common.security.CurrentUser;
 import com.fortis.common.security.NoLoginUsersConfig;
 import com.fortis.common.security.SecurityConfig;
+import com.fortis.support.AllowAllConsents;
 import com.fortis.support.TestUsers;
 import com.fortis.identity.OidcAccounts;
 
@@ -49,7 +50,7 @@ import com.fortis.identity.OidcAccounts;
  */
 @WebMvcTest(ReceiptController.class)
 @Import({ReceiptService.class, InMemoryReceiptRepository.class, InMemoryOutbox.class, ClockConfig.class,
-        SecurityConfig.class, NoLoginUsersConfig.class, CurrentUser.class})
+        SecurityConfig.class, NoLoginUsersConfig.class, CurrentUser.class, AllowAllConsents.class})
 class ReceiptControllerTest {
 
     @MockitoBean

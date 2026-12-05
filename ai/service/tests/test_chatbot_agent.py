@@ -151,3 +151,18 @@ def test_tool_schemas_are_strict_objects():
         assert definition["parameters"]["type"] == "object"
         assert definition["parameters"]["additionalProperties"] is False
     json.dumps(TOOLS)  # serializable as the Groq request needs
+
+
+def test_a_total_is_grounded_only_by_the_financial_summary():
+    summary = ToolRound(
+        calls=(ToolCall("c", "get_financial_summary", {}),),
+        results=(ToolResult("c", "get_financial_summary",
+                            {"totalsByCurrency": [{"currency": "MAD", "monthly": "268.99", "yearly": "3227.88"}]}),),
+    )
+    assert step(FakeGroq(reply("You spend 268.99 MAD a month (3,227.88 MAD a year).")), rounds=[summary]).status == "ANSWER"
+    # The same total without the summary is a sum the model made itself: refused.
+    assert step(FakeGroq(reply("You spend 268.99 MAD a month.")), rounds=[SUBS]).status == "REJECTED"
+
+
+def test_the_model_is_told_to_use_the_summary_for_totals():
+    assert "get_financial_summary" in SYSTEM_PROMPT and "get_financial_summary" in TOOLS

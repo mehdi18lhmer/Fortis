@@ -38,6 +38,7 @@ class ReceiptIntakeIntegrationTest {
     @BeforeEach
     void newUser() {
         user = TestUsers.create(jdbc);
+        TestUsers.grantReceiptConsent(jdbc, user);
     }
 
     private ResultActions send(UUID asUser, String key, String text) throws Exception {
@@ -84,6 +85,7 @@ class ReceiptIntakeIntegrationTest {
     @Test
     void twoUsersMayUseTheSameKey() throws Exception {
         UUID other = TestUsers.create(jdbc);
+        TestUsers.grantReceiptConsent(jdbc, other);
         send(user, "int-key-0004", "Canva Pro 110 MAD").andExpect(status().isCreated());
         send(other, "int-key-0004", "Netflix 99 MAD").andExpect(status().isCreated());
     }

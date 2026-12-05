@@ -27,6 +27,19 @@ public final class TestUsers {
     }
 
     /**
+     * Gives the user the consent a pasted receipt needs (DOCUMENT_UPLOAD + DISCOVERY; §19.1), as if
+     * they had tapped "Allow". Without it POST /v1/evidence/receipts answers 403.
+     */
+    public static UUID grantReceiptConsent(JdbcClient jdbc, UUID userId) {
+        return jdbc.sql("""
+                        INSERT INTO consents (user_id, source_type, purpose, policy_version)
+                        VALUES (:id, 'DOCUMENT_UPLOAD', 'DISCOVERY', 'consent-v1-draft') RETURNING id""")
+                .param("id", userId)
+                .query(UUID.class)
+                .single();
+    }
+
+    /**
      * Makes a MockMvc request run "as" this user, exactly as if HTTP Basic login had succeeded:
      *   mvc.perform(post(...).with(TestUsers.as(userId)))
      */

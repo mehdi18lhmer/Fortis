@@ -26,6 +26,25 @@ ROLE = "research"
 # Bounded iterations (ARCHITECTURE.md §3.5 controls apply to every agent).
 DEFAULT_MAX_TOOL_ROUNDS = 4
 
+# Sent before the last round. That round offers NO tools: Groq answers HTTP 400 when tool_choice is
+# "none" but the model still calls a tool, so the model must not see any tool to call.
+FINAL_ROUND_NOTE = (
+    "The search budget is used up. Answer now with only what the searches above found, with their URLs. "
+    "Say plainly what you could not verify."
+)
+
+# Sent after Groq refused a malformed tool call (HTTP 400 "tool_use_failed", e.g. web_search without
+# its query). The round is used up and the model gets one plain correction; the round limit still holds.
+INVALID_CALL_NOTE = (
+    "Your last tool call was invalid and was not run. Call web_search with a JSON object holding a "
+    "non-empty \"query\" string, or answer with what you already found."
+)
+
+
+def _is_invalid_tool_call(error: Exception) -> bool:
+    """Groq's 400 for a tool call that does not match its schema (the model's mistake, not ours)."""
+    return getattr(error, "code", None) == "tool_use_failed" or "tool call validation failed" in str(error).lower()
+
 BASE_RULES = (
     "You are the Fortis Research Agent. You find the current, official price and billing terms of subscription plans.",
     "Rules:",
@@ -115,15 +134,24 @@ def run_research(
 
     for round_index in range(max_tool_rounds + 1):
         last_round = round_index == max_tool_rounds
-        completion = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            tools=tools.definitions,
-            # On the last round the model must answer with what it has.
-            tool_choice="none" if last_round else "auto",
-        )
+        if last_round:
+            # On the last round the model must answer with what it has: no tools are offered at all.
+            if max_tool_rounds > 0:
+                messages.append({"role": "user", "content": FINAL_ROUND_NOTE})
+            completion = client.chat.completions.create(model=model, messages=messages)
+        else:
+            try:
+                completion = client.chat.completions.create(
+                    model=model, messages=messages, tools=tools.definitions, tool_choice="auto"
+                )
+            except Exception as error:  # noqa: BLE001 - only the malformed-call 400 is handled; the rest propagates
+                if not _is_invalid_tool_call(error):
+                    raise
+                messages.append({"role": "user", "content": INVALID_CALL_NOTE})
+                continue
         message = completion.choices[0].message
-        if not _get(message, "tool_calls"):
+        if last_round or not _get(message, "tool_calls"):
+            # A tool call on the last round (no tools were offered) is ignored: only the text counts.
             return ResearchAnswer(
                 text=_get(message, "content") or "",
                 model=model,
@@ -135,7 +163,7 @@ def run_research(
         messages.append(_assistant_message(message))
         messages.extend(tools.handle_tool_calls(message))
 
-    # Unreachable: the last round forbids tool calls. Kept so the function always returns.
+    # Unreachable: the last round always returns. Kept so the function always returns.
     return ResearchAnswer(text="", model=model, rounds=max_tool_rounds + 1, searches=tuple(searches), hit_round_limit=True)
 
 

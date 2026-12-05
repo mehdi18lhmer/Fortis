@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fortis.common.outbox.Outbox;
 import com.fortis.common.outbox.OutboxEvent;
+import com.fortis.consent.ConsentGate;
 
 /**
  * STEP 3 + STEP 5 — The business rules for receiving a receipt.
@@ -25,19 +26,29 @@ import com.fortis.common.outbox.OutboxEvent;
 @Service
 public class ReceiptService {
 
+    /**
+     * The consent a pasted receipt needs (ARCHITECTURE.md §19.1, §4 "user-provided receipt documents"):
+     * the user gives Fortis a receipt themselves (DOCUMENT_UPLOAD) so Fortis can find subscriptions in
+     * it (DISCOVERY). The Discovery worker checks the same consent again before the text goes to the AI.
+     */
+    public static final String CONSENT_SOURCE = "DOCUMENT_UPLOAD";
+    public static final String CONSENT_PURPOSE = "DISCOVERY";
+
     private final ReceiptRepository repository;
     private final Outbox outbox;
     private final Clock clock;
+    private final ConsentGate consents;
 
     /**
      * CONSTRUCTOR INJECTION: Spring sees this constructor and passes in the beans it needs
      * (the repository, the outbox and the Clock from ClockConfig). We never write "new" for them.
      * The fields are final, so they can never change after the service is built.
      */
-    public ReceiptService(ReceiptRepository repository, Outbox outbox, Clock clock) {
+    public ReceiptService(ReceiptRepository repository, Outbox outbox, Clock clock, ConsentGate consents) {
         this.repository = repository;
         this.outbox = outbox;
         this.clock = clock;
+        this.consents = consents;
     }
 
     /**
@@ -66,10 +77,17 @@ public class ReceiptService {
      * fails (an exception), PostgreSQL rolls BOTH back — no receipt that the worker never sees,
      * and no worker event for a receipt that was not saved.
      *
+     * CONSENT FIRST (§19.1): without an active DOCUMENT_UPLOAD + DISCOVERY consent nothing is saved
+     * and ConsentRequiredException answers 403. The check locks the consent row until this
+     * transaction ends, so a revoke at the same moment waits: the receipt is either saved while the
+     * consent is active, or not at all. A retry of an earlier receipt is checked too: after a revoke,
+     * no intake at all.
+     *
      * @param userId the logged-in user (from CurrentUser in the controller — never from the request)
      */
     @Transactional
     public IntakeResult receive(UUID userId, ReceiptRequest request) {
+        consents.requireActive(userId, CONSENT_SOURCE, CONSENT_PURPOSE);
         Receipt candidate = Receipt.newReceipt(userId, request.idempotencyKey(), request.text(), clock.instant());
 
         // One atomic call: either our candidate is saved, or we get the receipt that already

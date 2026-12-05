@@ -96,14 +96,14 @@
     "title": "Sources",
     "step": "{{n}}/{{total}}",
     "heading": "Où Fortis doit-il chercher ?",
-    "body": "Choisissez-en au moins une. Vous pourrez mettre en pause ou déconnecter chaque source plus tard.",
+    "body": "Choisissez une source maintenant ou configurez-la plus tard.",
     "forward": {
       "title": "Transférer des reçus",
       "body": "Envoyez vos e-mails de facturation à votre adresse Fortis."
     },
     "gmail": {
       "title": "Gmail",
-      "body": "Lecture seule, e-mails de facturation uniquement."
+      "body": "Gérez l’autorisation de rechercher vos reçus d’abonnement."
     },
     "upload": {
       "title": "Importer un reçu",
@@ -146,7 +146,11 @@
     "firstReceipt": "Ajouter votre premier reçu",
     "connectGmail": "Connecter Gmail",
     "tip": "Astuce : transférez n’importe quel reçu à votre adresse Fortis.",
-    "foriA11y": "Fori attend votre premier reçu"
+    "foriA11y": "Fori attend votre premier reçu",
+    "fromAccount": "Depuis votre compte Fortis",
+    "notCounted_one": "{{count}} abonnement sans prix mensuel connu, non compté",
+    "notCounted_other": "{{count}} abonnements sans prix mensuel connu, non comptés",
+    "noUpcoming": "Aucune date de renouvellement connue. Ouvrez un abonnement pour en ajouter une."
   },
   "subs": {
     "title": "Abonnements",
@@ -220,7 +224,12 @@
     "pasteInstead": "Coller le texte à la place",
     "forwardTitle": "Votre adresse Fortis",
     "forwardBody": "Transférez n’importe quel e-mail de facturation à cette adresse. Les nouveaux abonnements apparaissent dans Alertes pour que vous les confirmiez.",
-    "forwardUnavailable": "Votre adresse de transfert est fournie par le serveur Fortis, qui n’est pas encore connecté."
+    "forwardUnavailable": "Votre adresse de transfert est fournie par le serveur Fortis, qui n’est pas encore connecté.",
+    "consentTitle": "Autoriser Fortis à lire vos reçus ?",
+    "consentBody": "Fortis lit les reçus que vous ajoutez ici pour trouver vos abonnements. Le texte du reçu est envoyé à Fortis, où un modèle d’IA le lit. Rien d’autre sur votre téléphone n’est lu. Vous pouvez retirer cette autorisation à tout moment.",
+    "consentAllow": "Autoriser",
+    "consentDeclined": "Fortis a besoin de votre autorisation pour lire ce reçu. Rien n’a été enregistré.",
+    "consentAppOutdated": "Cette version de l’application ne peut pas demander l’autorisation dont Fortis a besoin maintenant. Mettez l’application à jour."
   },
   "insights": {
     "title": "Analyses",
@@ -247,7 +256,17 @@
     "planQuestion": "Quelle offre {{name}} avez-vous ?",
     "planNeeded": "Nécessaire avant tout conseil.",
     "emptyTitle": "Pas encore d’analyses",
-    "emptyBody": "Les analyses apparaissent dès que Fortis connaît au moins un abonnement."
+    "emptyBody": "Les analyses apparaissent dès que Fortis connaît au moins un abonnement.",
+    "perMoCurrency": "{{currency}} / mois",
+    "suggestions": "Suggestions",
+    "usageNotMeasured": "L’usage n’est pas encore mesuré : aucun appareil connecté.",
+    "action": {
+      "KEEP": "À garder",
+      "REVIEW": "À revoir",
+      "DOWNGRADE": "Formule moins chère",
+      "COMPARE_ALTERNATIVE": "Comparer les alternatives",
+      "CONSIDER_CANCELLATION": "Envisager de résilier"
+    }
   },
   "alerts": {
     "title": "Alertes",
@@ -295,7 +314,12 @@
     "language": "Langue",
     "security": "Sécurité",
     "support": "Assistance",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "deleteBodyAccount": "Fortis va effacer votre compte et tout son contenu : abonnements, reçus, consentements et conversations. C’est définitif.",
+    "deleteFailed": "Impossible de supprimer vos données. Vérifiez votre connexion et réessayez.",
+    "deletedTitle": "Vos données ont été supprimées",
+    "deletedBody": "Votre compte Fortis et tout son contenu ont été effacés. Le texte des reçus déjà envoyé au service d’IA suit les règles de conservation de ce service.",
+    "devAccount": "Compte développeur"
   },
   "auth": {
     "createTitle": "Créez votre compte",
@@ -321,6 +345,11 @@
     "googleErrorTitle": "Connexion Google indisponible",
     "googleUnavailableBody": "La connexion Google n’est pas configurée pour cette version.",
     "googleErrorBody": "La connexion avec Google a échoué. Réessayez.",
+    "signingOut": "Déconnexion…",
+    "storageErrorTitle": "Erreur de stockage de la session",
+    "storageReadError": "Fortis n’a pas pu lire ou effacer la session enregistrée. Réessayez.",
+    "signOutError": "Fortis n’a pas pu supprimer votre connexion enregistrée. Réessayez de vous déconnecter.",
+    "googleNativeOnly": "Utilisez l’application Android ou iOS pour vous connecter avec Google.",
     "signOut": "Se déconnecter",
     "errName": "Saisissez votre nom.",
     "errContact": "Saisissez un e-mail ou un numéro valide.",
@@ -351,21 +380,49 @@
     "foriCheer": "Fori saute de joie"
   },
   "gmail": {
-    "title": "Connecter Gmail",
-    "heading": "Fortis ne lit que les e-mails de facturation",
-    "body": "Accès en lecture seule. Vous pouvez vous déconnecter à tout moment dans Profil.",
-    "readTitle": "Ce que nous lisons",
+    "title": "Autorisation Gmail",
+    "heading": "Trouvez vos reçus d’abonnement dans Gmail",
+    "body": "Autorisez la recherche de reçus, puis connectez votre compte Gmail avec Google. Lecture seule ; déconnexion à tout moment.",
+    "readTitle": "E-mails de facturation concernés",
     "read1": "Reçus et factures",
     "read2": "Avis de renouvellement et de changement de prix",
     "read3": "E-mails de fin d’essai gratuit",
-    "neverTitle": "Ce que nous ne faisons jamais",
-    "never1": "Lire vos e-mails personnels",
-    "never2": "Envoyer des e-mails à votre place",
-    "never3": "Voir votre mot de passe",
-    "continue": "Continuer vers Google",
     "forwarding": "Utiliser plutôt le transfert d’e-mails",
     "foriA11y": "Fori cherche avec une loupe",
-    "unavailableBody": "Connecter Gmail nécessite le serveur Fortis et l’accord de Google. Aucun des deux n’est encore en place."
+    "manage": "Autorisations",
+    "checking": "Vérification de votre autorisation Gmail…",
+    "signInRequired": "Connectez-vous pour gérer votre autorisation Gmail.",
+    "loadError": "Fortis n’a pas pu charger votre autorisation Gmail.",
+    "updateError": "Fortis n’a pas pu confirmer la modification. Vérifiez l’état actuel et réessayez si nécessaire.",
+    "permissionSaved": "Autorisation de recherche dans Gmail enregistrée",
+    "permissionInactive": "Recherche dans Gmail désactivée",
+    "draftTerms": "Consentement provisoire. En acceptant, vous autorisez Fortis à utiliser ces e-mails de facturation d’un compte Gmail que vous autoriserez ensuite pour trouver vos abonnements. Vous pouvez retirer cette autorisation ici.",
+    "replacePermission": "Cette autorisation remplacera votre autorisation actuelle de recherche par e-mail.",
+    "termsUnavailable": "Le texte actuel de l’autorisation est indisponible dans cette version de Fortis.",
+    "allow": "Autoriser la recherche de reçus",
+    "revoke": "Retirer l’autorisation",
+    "connect": "Connecter le compte Gmail",
+    "reconnect": "Reconnecter",
+    "notConnected": "Autorisation enregistrée. Connectez maintenant le compte Gmail que Fortis peut lire, sur la page de Google (lecture seule).",
+    "reconnectNeeded": "Google ne permet plus à Fortis de lire ce compte. Reconnectez-le pour continuer à trouver des reçus.",
+    "connectedAs": "Connecté : {{account}}",
+    "checkNow": "Chercher de nouveaux reçus",
+    "disconnect": "Déconnecter Gmail",
+    "disconnectTitle": "Déconnecter Gmail ?",
+    "disconnectBody": "Fortis cesse de lire ce compte et demande à Google de retirer son accès. Les abonnements déjà confirmés restent.",
+    "review": "Voir ce que Fortis a trouvé",
+    "scanQueued": "Fortis va bientôt chercher des reçus.",
+    "scanRunning": "Recherche de reçus dans votre boîte…",
+    "scanDone": "Dernière vérification {{when}} : {{emails}} nouveaux e-mails, {{receipts}} à vérifier.",
+    "scanFailed": "La dernière vérification n’a pas abouti. Réessayez plus tard.",
+    "actionError": "Cela n’a pas marché. Vérifiez votre connexion et réessayez.",
+    "loadConnectionError": "Fortis n’a pas pu charger votre connexion Gmail.",
+    "serverUnavailable": "La connexion d’un compte Gmail n’est pas encore disponible sur ce serveur.",
+    "result": {
+      "connected": "Gmail connecté. Fortis cherche des reçus.",
+      "denied": "Gmail n’a pas été connecté : l’accès en lecture à Gmail est nécessaire.",
+      "failed": "Gmail n’a pas pu être connecté. Réessayez."
+    }
   },
   "usage": {
     "title": "Utilisation des apps",

@@ -1,8 +1,8 @@
 // Profile & privacy (design screen 11).
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
-import type { ReactNode } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Alert, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../src/components/Icon";
@@ -14,11 +14,16 @@ import { Card, IconButton, ScreenHeader, SkyBackground, StatusPill, Tag, Toggle,
 import { useAccount, useDisplayUser } from "../../src/features/account/store";
 import { totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { useApiSession } from "../../src/api/session";
+import { useRemote } from "../../src/api/useRemote";
+import { accountHomeSummary, localToday, minorToDecimal } from "../../src/features/account-subscriptions/accountHome";
+import { deleteMyData, exportMyData, fetchSubscriptions } from "../../src/features/account-subscriptions/api";
+import { formatDecimal } from "../../src/features/account-subscriptions/labels";
+import { getLocale, t } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
-function Row({ label, children, last, onPress, danger }: { label: string; children: ReactNode; last?: boolean; onPress?: () => void; danger?: boolean }) {
+function Row({ label, children, last, onPress, danger, disabled }: { label: string; children: ReactNode; last?: boolean; onPress?: () => void; danger?: boolean; disabled?: boolean }) {
   const content = (
     <>
       <T size={14} weight="medium" color={danger ? colors.danger : colors.ink} style={{ flex: 1 }}>
@@ -29,7 +34,7 @@ function Row({ label, children, last, onPress, danger }: { label: string; childr
   );
   const style = [styles.row, !last && styles.rowDivider];
   return onPress ? (
-    <Tap onPress={onPress} pressScale={0.99} haptics="selection" style={style} accessibilityLabel={label}>
+    <Tap onPress={onPress} disabled={disabled} pressScale={0.99} haptics="selection" style={style} accessibilityLabel={label}>
       {content}
     </Tap>
   ) : (
@@ -43,31 +48,75 @@ export default function Profile() {
   const tabSpace = useTabBarSpace();
   const { state, setPaused, deleteAll } = useSubscriptions();
   const user = useDisplayUser();
-  const { account, signOut } = useAccount();
+  const { signOut } = useAccount();
+  // Any sign-in (Google, password or the developer login) can be signed out of: the app opens Home
+  // whenever a session is stored (features/account/flow.ts), so this is the only way back to log in.
+  const { status, session } = useApiSession();
+  const signedIn = status === "signedIn";
+  // Signed in: the numbers, the export and the deletion are about the Fortis ACCOUNT (backend), not
+  // only what this phone stores.
+  const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], signedIn);
+  const reloadAccount = remote.reload;
+  useFocusEffect(useCallback(() => (signedIn ? reloadAccount() : undefined), [signedIn, reloadAccount]));
+  const account = signedIn && remote.data ? accountHomeSummary(remote.data, localToday()) : null;
+  const [busy, setBusy] = useState(false);
+  const leaving = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
 
   const downloadData = async () => {
-    const data = { exportedAt: new Date().toISOString(), user: { name: user.name, contact: user.contact }, subscriptions, alerts, sources };
     try {
+      const data = signedIn
+        ? await exportMyData(session)
+        : { exportedAt: new Date().toISOString(), user: { name: user.name, contact: user.contact }, subscriptions, alerts, sources };
       await Share.share({ title: t("profile.exportTitle"), message: JSON.stringify(data, null, 2) });
     } catch {
       Alert.alert(t("profile.exportFailed"));
     }
   };
 
+  const leaveAccount = async (removeLocalData: boolean) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setSigningOut(true);
+    try {
+      await signOut();
+      if (removeLocalData) deleteAll();
+      haptic("success");
+      router.replace("/onboarding");
+    } catch {
+      haptic("error");
+      Alert.alert(t("auth.storageErrorTitle"), t("auth.signOutError"));
+    } finally {
+      leaving.current = false;
+      setSigningOut(false);
+    }
+  };
+
+  // Signed in: erase the account on the backend first; only then sign out and clear this phone.
+  const deleteAccount = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await deleteMyData(session);
+    } catch {
+      setBusy(false);
+      Alert.alert(t("profile.deleteFailed"));
+      return;
+    }
+    setBusy(false);
+    Alert.alert(t("profile.deletedTitle"), t("profile.deletedBody"));
+    await leaveAccount(true);
+  };
+
   const confirmDelete = () =>
-    Alert.alert(t("profile.deleteTitle"), t("profile.deleteBody"), [
+    Alert.alert(t("profile.deleteTitle"), t(signedIn ? "profile.deleteBodyAccount" : "profile.deleteBody"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("profile.deleteConfirm"),
         style: "destructive",
-        onPress: () => {
-          haptic("success");
-          deleteAll();
-          signOut();
-          router.replace("/onboarding");
-        },
+        onPress: () => void (signedIn ? deleteAccount() : leaveAccount(true)),
       },
     ]);
 
@@ -84,11 +133,24 @@ export default function Profile() {
           <LinearGradient colors={gradients.avatar} style={styles.avatar}>
             <Icon name="user" size={34} color={colors.white} />
           </LinearGradient>
-          <T size={18} weight="semibold" style={{ marginTop: 6 }}>{user.name}</T>
+          <T size={18} weight="semibold" style={{ marginTop: 6 }}>{user.name || (signedIn ? t("profile.devAccount") : "")}</T>
           <T size={13} color={colors.muted}>{user.contact}</T>
           <View style={styles.tags}>
-            <Tag label={t("profile.subsCount", { count: subscriptions.length })} />
-            <Tag label={t("profile.perMonth", { amount: formatMoney({ amount: totalMonthly(subscriptions), currency: "MAD" }) })} />
+            {signedIn ? (
+              account ? (
+                <>
+                  <Tag label={t("profile.subsCount", { count: account.activeCount })} />
+                  {account.total ? (
+                    <Tag label={t("profile.perMonth", { amount: formatDecimal(minorToDecimal(account.total.minor), account.total.currency, getLocale()) })} />
+                  ) : null}
+                </>
+              ) : null
+            ) : (
+              <>
+                <Tag label={t("profile.subsCount", { count: subscriptions.length })} />
+                <Tag label={t("profile.perMonth", { amount: formatMoney({ amount: totalMonthly(subscriptions), currency: "MAD" }) })} />
+              </>
+            )}
           </View>
         </View>
 
@@ -116,17 +178,15 @@ export default function Profile() {
           <Row label={t("profile.download")} onPress={downloadData}>
             <Icon name="download" size={18} color={colors.muted} />
           </Row>
-          <Row label={t("profile.delete")} onPress={confirmDelete} danger last>
+          <Row label={t("profile.delete")} onPress={confirmDelete} disabled={busy || signingOut} danger last>
             <Icon name="trash" size={18} color={colors.danger} />
           </Row>
         </Card>
 
-        {account ? (
+        {status === "signedIn" ? (
           <Card padding={0} style={styles.group}>
-            <Row label={t("auth.signOut")} onPress={() => {
-              signOut();
-              router.replace("/onboarding");
-            }} last>
+            <Row label={t(signingOut ? "auth.signingOut" : "auth.signOut")}
+              disabled={signingOut} onPress={() => void leaveAccount(false)} last>
               <Icon name="chevronRight" size={18} color={colors.muted} />
             </Row>
           </Card>
