@@ -1,3 +1,7 @@
 # Confirmed false positive: SHA-256 checksum of the synthetic receipt text, not a credential.
 # Exact historical finding only; other commits, files and findings remain scanned.
 bee799245764555a0e040ff993059417db455660:database/seeds/test_data.sql:generic-api-key:83
+
+# Confirmed false positive: fixed TEST-only AES key (the bytes 0..31 in order, base64) used by the
+# Gmail token-vault tests. Not the real FORTIS_TOKEN_ENCRYPTION_KEY, which lives only in .env.
+70900ea8c562b3a25d5a27f5f6e008f16e15014c:backend/core/src/test/resources/application-test.properties:generic-api-key:20
