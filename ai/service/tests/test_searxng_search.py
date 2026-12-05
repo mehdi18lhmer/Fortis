@@ -84,6 +84,21 @@ def test_empty_results_and_empty_query():
     assert tools.search("   ").startswith("Error:")
 
 
+def test_no_results_because_every_engine_refused_is_an_outage():
+    blocked = {"results": [], "unresponsive_engines": [["duckduckgo", "CAPTCHA"], ["google", "Suspended: too many requests"]]}
+    text = SearxngSearchTools("http://localhost:8888", opener=FakeOpener(blocked)).search("q")
+    assert text.startswith("Error:") and "refused" in text
+    # Some engines blocked but others answered: the results are used as usual.
+    partly = {"results": [{"title": "T", "url": "https://a.example", "content": "c"}], "unresponsive_engines": [["duckduckgo", "CAPTCHA"]]}
+    assert "https://a.example" in SearxngSearchTools("http://localhost:8888", opener=FakeOpener(partly)).search("q")
+
+
+def test_results_without_a_real_site_are_skipped():
+    junk = {"results": [{"title": "Ad", "url": "http:///go/v1/AXaKC", "content": "45 MAD"}, {"title": "T", "url": "https://a.example", "content": "c"}]}
+    text = SearxngSearchTools("http://localhost:8888", opener=FakeOpener(junk)).search("q")
+    assert "/go/v1" not in text and "https://a.example" in text
+
+
 def test_handle_tool_calls_answers_every_call():
     tools = SearxngSearchTools("http://localhost:8888", opener=FakeOpener())
     message = SimpleNamespace(tool_calls=[call("a", "web_search", {"query": "q"}), call("b", "get_contents", {}), call("c", "web_search", "not json")])

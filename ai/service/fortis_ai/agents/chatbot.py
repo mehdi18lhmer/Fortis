@@ -32,7 +32,7 @@ from typing import Any
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "chat"
-PROMPT_VERSION = "chat-prompt-v2"
+PROMPT_VERSION = "chat-prompt-v3"
 AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
@@ -64,6 +64,17 @@ TOOLS: dict[str, dict[str, Any]] = {
             "additionalProperties": False,
         },
     },
+    "research_plan_options": {
+        "description": "The official plan prices of a subscription's provider that Fortis VERIFIED on the provider's "
+        "own website, when they were checked, and how the user's price compares with their plan. Use it for questions "
+        "about the official price, a cheaper plan, or whether the user pays more than the official price.",
+        "parameters": {
+            "type": "object",
+            "properties": {"subscription_id": {"type": "string", "description": "id from get_subscriptions"}},
+            "required": ["subscription_id"],
+            "additionalProperties": False,
+        },
+    },
     "get_financial_summary": {
         "description": "Totals of the user's active subscriptions: monthly and yearly, one total per currency "
         "(never converted), and the subscriptions not counted because their amount or cycle is unknown. "
@@ -85,6 +96,8 @@ SYSTEM_PROMPT = "\n".join(
         "- Use the tools to get facts. Use only facts from tool results; never use outside knowledge about prices or plans.",
         "- Copy amounts exactly as the tools give them, with their currency. Never add up, convert or estimate amounts.",
         "  For totals use get_financial_summary. If it lists subscriptions as not counted, say the total leaves them out.",
+        "- Official prices and cheaper plans come only from research_plan_options. Name the source site and the check date. "
+        "If it has no verified price, say so; never quote a price from memory and never call a price difference a tax.",
         "- If the data needed is missing, say so plainly. Never guess.",
         "- A value assessment comes only from get_value_assessment. Repeat it; never make your own judgment of value.",
         "  If it is withheld, say that Fortis has no assessment for it yet.",

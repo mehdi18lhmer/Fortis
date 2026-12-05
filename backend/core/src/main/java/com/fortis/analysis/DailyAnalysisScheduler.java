@@ -14,7 +14,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fortis.common.outbox.Outbox;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 import com.fortis.common.outbox.OutboxEvent;
 
 /**
@@ -34,12 +35,12 @@ public class DailyAnalysisScheduler {
     private static final Logger log = LoggerFactory.getLogger(DailyAnalysisScheduler.class);
 
     private final JdbcClient jdbc;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final Clock clock;
 
-    public DailyAnalysisScheduler(JdbcClient jdbc, Outbox outbox, Clock clock) {
+    public DailyAnalysisScheduler(JdbcClient jdbc, Workflows workflows, Clock clock) {
         this.jdbc = jdbc;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.clock = clock;
     }
 
@@ -70,7 +71,7 @@ public class DailyAnalysisScheduler {
                 .query(UUID.class)
                 .list();
         for (UUID userId : userIds) {
-            outbox.add(new OutboxEvent.New(
+            workflows.start(Workflow.ANALYSIS, userId, userId, "DAILY", new OutboxEvent.New(
                     "analysis:daily:" + userId + ":" + todayUtc,
                     OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                     userId,
