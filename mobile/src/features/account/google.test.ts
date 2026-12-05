@@ -34,6 +34,8 @@ function verifiedSession() {
 
 async function googleSignIn() {
   const { useGoogleSignIn } = await import("./google");
+  // React's hooks are mocked in this file, so the hook runs as a plain function outside a component.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   return useGoogleSignIn();
 }
 
