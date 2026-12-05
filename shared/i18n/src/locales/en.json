@@ -6,7 +6,8 @@
     "profile": "Profile",
     "addReceipt": "Add receipt",
     "cards": "Cards",
-    "pay": "Pay"
+    "pay": "Pay",
+    "chat": "Chat with Fori"
   },
   "common": {
     "next": "Next",
@@ -719,6 +720,33 @@
       "saving": "Saving…",
       "saved": "Saved. The value check updates in a moment.",
       "answered": "{{count}} of 4 answered"
+    }
+  },
+  "chat": {
+    "title": "Ask Fori",
+    "hello": "Hi, I'm Fori!",
+    "intro": "Ask me about your subscriptions. I only use what Fortis knows about your account.",
+    "suggestMonthly": "How much do I pay each month?",
+    "suggestRenewals": "What renews in the next 7 days?",
+    "suggestReview": "Which subscriptions should I review?",
+    "placeholder": "Ask about your subscriptions…",
+    "send": "Send",
+    "thinking": "Fori is reading your data…",
+    "basedOn": "Based on: {{facts}}",
+    "fallback": "I can't answer right now. Please try again in a moment.",
+    "disclaimer": "Fori only reads your Fortis data and never changes anything. Check important details yourself.",
+    "errorRateLimited": "You've asked a lot of questions. Please try again in a little while.",
+    "errorOffline": "Can't reach Fortis. Check your connection and try again.",
+    "errorSignedOut": "Your session has ended. Log in again to keep chatting.",
+    "errorGeneric": "Something went wrong. Please try again.",
+    "signInTitle": "Log in to chat with Fori",
+    "signInBody": "Fori answers from your Fortis account, so you need to be logged in.",
+    "tools": {
+      "subscriptions": "your subscriptions",
+      "renewals": "upcoming renewals",
+      "value": "value check",
+      "recommendations": "suggestions",
+      "spending": "your spending"
     }
   }
 }

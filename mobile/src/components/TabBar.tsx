@@ -111,12 +111,12 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
       <Tap
         haptics="medium"
         pressScale={0.9}
-        onPress={() => router.push("/add-receipt")}
-        accessibilityLabel={t("tabs.addReceipt")}
+        onPress={() => router.push("/chat")}
+        accessibilityLabel={t("tabs.chat")}
         style={[styles.fab, { left: width / 2 - FAB / 2, top: RISE + FAB_CENTER_Y - FAB / 2 }]}
       >
         <LinearGradient colors={gradients.primary} style={styles.fabFill}>
-          <Icon name="plus" size={28} color={colors.white} strokeWidth={2.4} />
+          <Icon name="chat" size={27} color={colors.white} strokeWidth={2.2} />
         </LinearGradient>
       </Tap>
     </View>

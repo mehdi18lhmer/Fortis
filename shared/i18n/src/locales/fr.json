@@ -6,7 +6,8 @@
     "profile": "Profil",
     "addReceipt": "Ajouter un reçu",
     "cards": "Cartes",
-    "pay": "Payer"
+    "pay": "Payer",
+    "chat": "Discuter avec Fori"
   },
   "common": {
     "next": "Suivant",
@@ -719,6 +720,33 @@
       "saving": "Enregistrement…",
       "saved": "Enregistré. L'évaluation se met à jour dans un instant.",
       "answered": "{{count}} sur 4 répondues"
+    }
+  },
+  "chat": {
+    "title": "Demander à Fori",
+    "hello": "Salut, je suis Fori !",
+    "intro": "Pose-moi tes questions sur tes abonnements. J'utilise seulement ce que Fortis sait de ton compte.",
+    "suggestMonthly": "Combien je paie chaque mois ?",
+    "suggestRenewals": "Qu'est-ce qui se renouvelle dans les 7 prochains jours ?",
+    "suggestReview": "Quels abonnements devrais-je revoir ?",
+    "placeholder": "Pose une question sur tes abonnements…",
+    "send": "Envoyer",
+    "thinking": "Fori lit tes données…",
+    "basedOn": "D'après : {{facts}}",
+    "fallback": "Je ne peux pas répondre pour le moment. Réessaie dans un instant.",
+    "disclaimer": "Fori lit seulement tes données Fortis et ne modifie jamais rien. Vérifie toi-même les détails importants.",
+    "errorRateLimited": "Tu as posé beaucoup de questions. Réessaie un peu plus tard.",
+    "errorOffline": "Impossible de joindre Fortis. Vérifie ta connexion et réessaie.",
+    "errorSignedOut": "Ta session est terminée. Reconnecte-toi pour continuer.",
+    "errorGeneric": "Un problème est survenu. Réessaie.",
+    "signInTitle": "Connecte-toi pour discuter avec Fori",
+    "signInBody": "Fori répond à partir de ton compte Fortis : tu dois être connecté.",
+    "tools": {
+      "subscriptions": "tes abonnements",
+      "renewals": "les prochains renouvellements",
+      "value": "le bilan de valeur",
+      "recommendations": "les suggestions",
+      "spending": "tes dépenses"
     }
   }
 }
