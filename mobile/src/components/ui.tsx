@@ -138,10 +138,11 @@ export function PrimaryButton({ label, onPress, icon, disabled, style, size = "l
   );
 }
 
-export function SecondaryButton({ label, onPress, style, icon, disabled }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; icon?: IconName; disabled?: boolean }) {
+/** `logo` (e.g. a brand mark) replaces the line icon when given. */
+export function SecondaryButton({ label, onPress, style, icon, logo, disabled }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; icon?: IconName; logo?: ReactNode; disabled?: boolean }) {
   return (
     <Tap onPress={onPress} disabled={disabled} style={[styles.secondaryButton, style]} accessibilityLabel={label}>
-      {icon ? <Icon name={icon} size={18} color={colors.ink} /> : null}
+      {logo ?? (icon ? <Icon name={icon} size={18} color={colors.ink} /> : null)}
       <T size={15} weight="semibold" numberOfLines={1}>
         {label}
       </T>

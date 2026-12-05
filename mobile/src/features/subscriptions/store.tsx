@@ -107,6 +107,7 @@ function reducer(state: SubscriptionsState, action: Action): SubscriptionsState 
       return { ...state, dismissedInsights: [...state.dismissedInsights, action.id] };
 
     case "SET_SOURCE":
+      if (state.sources[action.key] === action.on) return state; // no change, no re-render
       return { ...state, sources: { ...state.sources, [action.key]: action.on } };
 
     case "SET_PAUSED":

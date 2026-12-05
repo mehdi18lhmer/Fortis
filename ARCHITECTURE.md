@@ -199,10 +199,10 @@ flowchart TB
 
 **Flow:**
 
-1. The user explicitly connects Gmail and consents to the defined purpose. Spring Boot handles OAuth and stores only a reference to the token (the token itself lives in secret storage).
-2. The email connector queries eligible billing messages and retrieves only the necessary fields. It stores message identifiers and a sync cursor so it never rescans the same mail.
+1. The user explicitly connects Gmail and consents to the defined purpose. Spring Boot handles OAuth and stores only a reference to the token (the token itself lives in secret storage). Built as in ADR 0006: authorization code + PKCE + single-use state, scope `gmail.readonly` only, refresh token AES-256-GCM-encrypted with a key kept outside the database, behind the `fortis.gmail.enabled` flag.
+2. The email connector queries eligible billing messages and retrieves only the necessary fields. It stores message identifiers and a sync cursor so it never rescans the same mail. Each new message becomes an `EMAIL_RECEIPT` evidence and follows the same Discovery path as a pasted receipt (ADR 0006).
 3. The Discovery Agent receives **sanitized, untrusted** email text. Groq 120B extracts merchant, plan, billed amount, currency, billing cycle, date, status and the exact supporting snippets/references, using strict structured output in a separate call.
-4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. **Never infer payment completion solely from renewal language.**
+4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. A currency word or symbol quoted from the receipt is turned into its ISO code deterministically (`DH`, `dirham`, `درهم`, `د.م.` → MAD, the Moroccan market default; `€` → EUR; `£` → GBP); ambiguous symbols such as `$` are never guessed. **Never infer payment completion solely from renewal language.**
 5. The backend stores a **proposed discovery** (`discovery_candidates`). The user confirms or corrects it before the canonical subscription is created or updated.
 
 Example extraction (illustrative):
@@ -419,6 +419,8 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `devices` | id, user_id, platform, public_key, last_seen_at, revoked_at | Device-scoped usage credentials |
 | `consents` | id, user_id, source_type, purpose, scope_json, policy_version, granted_at, revoked_at | Consent purpose, scope, timestamp and revocation |
 | `connections` | id, user_id, provider, provider_account_id, encrypted_token_ref, scopes, expires_at, status, sync_cursor, last_sync_at | OAuth metadata (email connections). Tokens live in secret storage, **not** plaintext in the database |
+| `connection_secrets` | id, user_id, key_version, nonce, ciphertext | V1 token vault (ADR 0006): AES-256-GCM ciphertext; the key is outside the database. Referenced by `connections.encrypted_token_ref` |
+| `oauth_states` | state_sha256, user_id, provider, code_verifier, return_uri, expires_at | Pending Google sign-ins: single use, 10 minutes |
 | `email_scan_runs` | id, connection_id, cursor, started_at, completed_at, status, error_code | Manual/initial scan history and incremental sync |
 | `email_message_refs` | id, user_id, connection_id, provider_message_id, received_at, content_hash, processed_at | Deduplication and minimal evidence metadata — **not** an inbox archive |
 | `merchants` | id, normalized_name, aliases, known_app_package_ids, category | Canonical merchant catalog |
@@ -692,30 +694,30 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/consents` | Grant explicit source/purpose consent; only for the current consent text (`policy_version`), else 409. Same terms again = no change; new terms revoke the old consent |
 | `DELETE /v1/consents/{id}` | Revoke consent (row kept as history; repeat = no change) |
 | `GET /v1/consents` | Current consent-text version + the user's consents, active and revoked |
-| `POST /v1/connections/email/start` | Begin approved OAuth connection |
-| `GET /v1/connections/email/callback` | OAuth callback handled securely |
-| `GET /v1/connections` | Status and scopes of connections |
-| `DELETE /v1/connections/{id}` | Disconnect/revoke connector |
-| `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake |
+| `POST /v1/connections/email/start` | Begin approved OAuth connection. Body `{returnUri}` (an allowlisted app link) → `{authorizationUrl}`. Needs `EMAIL_RECEIPT` + `DISCOVERY` consent (else 403 `consent-required`); 400 for another return address; 503 `gmail-unavailable` when the flag is off or not configured |
+| `GET /v1/connections/email/callback` | OAuth callback handled securely: no Fortis login, the single-use state names the user. 302 back to the app with `?gmail=connected\|denied\|failed`; 400 page for an unknown/expired/used state. Tokens never leave the backend |
+| `GET /v1/connections` | `{gmailAvailable, connections}`: status (ACTIVE / ERROR = reconnect / REVOKED), Gmail address, scopes, last scan (status, messages, receipts, error code). No token or reference |
+| `DELETE /v1/connections/{id}` | Disconnect/revoke connector: revoked at Google (best effort), secret deleted, row kept as REVOKED; 404 if not the user's |
+| `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake. Needs an active `DOCUMENT_UPLOAD` + `DISCOVERY` consent, else 403 `consent-required` naming the consent and text version (nothing stored); the Discovery worker re-checks it before the text reaches the AI |
 | `GET /v1/subscriptions` | Canonical subscription list with evidence quality |
 | `GET /v1/subscriptions/{id}` | Own subscription details |
 | `GET /v1/subscriptions/{id}/evidence` | Redacted supporting evidence refs |
 | `GET /v1/subscriptions/{id}/usage` | Observed usage and coverage |
 | `GET /v1/subscriptions/{id}/value-assessment` | Value level, evidence quality, reasons, policy version |
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
-| `POST /v1/connections/email/scan` | Start an approved Gmail scan |
+| `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
 | `POST /v1/discoveries/{id}/confirm` / `reject` | User confirms, corrects or rejects a discovery |
-| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`; the other §3.5 tools come with their data. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
+| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`, `get_financial_summary` (exact monthly/yearly totals per currency, never converted, plus what could not be counted: the model never adds amounts itself); the other §3.5 tools come with their data. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
 | `GET /v1/recommendations` | Drafted user-facing suggestions |
 | `POST /v1/recommendations/{id}/feedback` | User judgment and corrections |
-| `GET /v1/explore/services` | Supported catalog matches, freshness and filters |
+| `GET /v1/explore/services` | Supported catalog matches, freshness and filters. Filters: `category`, `country` (ISO-2), `q` (name/alias), `lang`, `page`, `size` ≤ 50. UNAVAILABLE entries hidden; declared interests first; `stale` when `verified_at` is older than `fortis.catalog.stale-after` (default 90 days, §20 default). Prices only with a `country`, and only VERIFIED + OFFICIAL_PROVIDER + unexpired `PLAN_PRICE` findings, each with its source URL and dates |
 | `GET /v1/notifications` | Alerts and read state |
 | `POST /v1/devices/register` | Approved device registration |
 | `POST /v1/usage/daily` | Device-scoped aggregated usage batch |
 | `DELETE /v1/devices/{id}` | Revoke device |
-| `GET /v1/privacy/export` | User data export (format TBD) |
-| `POST /v1/privacy/delete-request` | Request deletion; clearly communicate retention/legal limits |
+| `GET /v1/privacy/export` | User data export: one JSON document, format `fortis-export-v1` (profile, preferences, consents, connections, devices, subscriptions, charges, receipts with their text, discoveries, usage, questionnaires, value assessments, recommendations, feedback, reminders, notifications, chat messages). Leaves out secrets and internal references (token refs, device keys, hashes, idempotency keys, OIDC subject) and anything the app withholds (value levels and recommendations from a policy version the team has not approved). `Cache-Control: no-store` |
+| `POST /v1/privacy/delete-request` | Erase the account and all its data at once (§20 default: immediate, no tombstone; the users row cascades to every user-owned table, and the user's queued outbox jobs are deleted). Body `{"confirm": "DELETE_ALL_MY_DATA"}`, else 400. 200 `{erasedAt, retained}`: `retained` names what Fortis cannot erase itself (`AI_PROVIDER_COPIES`: receipt text already sent to the AI provider follows that provider's retention). A later sign-in starts a new empty account |
 
 Do not let a public `POST /v1/subscriptions` silently masquerade as automatic evidence-backed discovery: manual corrections/candidates require their own status and provenance.
 
@@ -997,7 +999,8 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Open decision | Temporary implementation default |
 |---|---|
 | Authentication provider/session method | Use Spring Security with a well-supported, tested identity flow; do not roll custom cryptography |
-| Gmail scopes, OAuth owner, consent UI, initial sync mode | Gmail first; build with synthetic/forwarded receipts and fixture emails; keep OAuth behind a feature flag until Google review succeeds |
+| Gmail scopes, OAuth owner, consent UI, initial sync mode | Gmail first; build with synthetic/forwarded receipts and fixture emails; keep OAuth behind a feature flag until Google review succeeds. Built (ADR 0006, proposed): `gmail.readonly`, backend-owned OAuth, on-demand scans of the last 180 days (≤ 30 messages); scheduled re-scans not built |
+| Secret storage for OAuth tokens | **Not chosen yet.** V1 default (ADR 0006): AES-256-GCM in `connection_secrets`, key `FORTIS_TOKEN_ENCRYPTION_KEY` outside the database; swap for a managed secret store behind the `TokenVault` interface |
 | Whether the four agent roles are separate workflows | One Python service, one shared Groq client, per-role instructions and tool permissions |
 | Value policy rubric, questionnaire fields, insufficient-evidence fallback | Conservative, documented `value-v1`; prefer `INSUFFICIENT_EVIDENCE` over a guess; team approval before display |
 | Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |

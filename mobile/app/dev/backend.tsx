@@ -11,6 +11,7 @@ import { DEFAULT_BASE_URL, useApiSession } from "../../src/api/session";
 import { Field, FormScreen, TextField } from "../../src/components/forms";
 import { T } from "../../src/components/Text";
 import { IconButton, PrimaryButton, ScreenHeader, SecondaryButton } from "../../src/components/ui";
+import { AFTER_SIGN_IN } from "../../src/features/account/flow";
 import { t, useLanguage } from "../../src/i18n";
 import { colors } from "../../src/theme";
 
@@ -20,7 +21,8 @@ const DEV_USER_ID = "00000000-0000-4000-8000-00000000d0e5";
 export default function DevBackend() {
   useLanguage();
   const router = useRouter();
-  // ?then=home when opened from the sign-up screen: go into the app after a successful login.
+  // ?then=connect when opened from the log-in screen: continue like any log-in (connect sources, then Home).
+  // ?then=home goes straight to Home.
   const { then } = useLocalSearchParams<{ then?: string }>();
   const { session, signIn, signOut } = useApiSession();
   const [baseUrl, setBaseUrl] = useState(session?.baseUrl ?? DEFAULT_BASE_URL);
@@ -45,7 +47,8 @@ export default function DevBackend() {
     try {
       await apiGet(candidate, "/v1/subscriptions"); // only saved if the backend accepts it
       await signIn(candidate);
-      if (then === "home") router.replace("/home");
+      if (then === "connect") router.replace(AFTER_SIGN_IN);
+      else if (then === "home") router.replace("/home");
       else back();
     } catch (e) {
       // Keep what was typed so the developer can fix it and retry.

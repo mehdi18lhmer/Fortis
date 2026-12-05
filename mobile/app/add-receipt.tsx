@@ -14,7 +14,8 @@ import { T } from "../src/components/Text";
 import { BOTTOM_BAR_SPACE, BottomBar, Card, FilterChips, IconButton, PrimaryButton, ScreenHeader, SecondaryButton, SkyBackground, SmallButton, Tag, TopScrim } from "../src/components/ui";
 import { useDisplayUser } from "../src/features/account/store";
 import { errorMessage } from "../src/features/account-subscriptions/AccountSection";
-import { sendReceipt } from "../src/features/account-subscriptions/api";
+import { grantConsent, sendReceipt } from "../src/features/account-subscriptions/api";
+import { consentNeed } from "../src/features/account-subscriptions/consent";
 import { newIdempotencyKey } from "../src/features/account-subscriptions/review";
 import { isComplete, parseReceipt, type ReceiptDraft } from "../src/features/subscriptions/receipt";
 import { useSubscriptions } from "../src/features/subscriptions/store";
@@ -158,22 +159,41 @@ export default function AddReceipt() {
     router.push(`/subscription/${id}`);
   };
 
-  /** Sends the text to the backend; on success, waits there for the Discovery Agent's proposal. */
-  const send = async () => {
-    if (sending || !text.trim()) return;
-    const key = idempotencyKey ?? newIdempotencyKey();
-    setIdempotencyKey(key);
+  /**
+   * Sends the text to the backend; on success, waits there for the Discovery Agent's proposal.
+   * `allow` = the consent the user just accepted in the dialog below: granted first, then the receipt is sent.
+   */
+  const deliver = async (key: string, allow?: Parameters<typeof grantConsent>[1]) => {
     setSending(true);
     setSendError(undefined);
     try {
+      if (allow) await grantConsent(session, allow);
       const receipt = await sendReceipt(session, { idempotencyKey: key, text: text.trim() });
       haptic("success");
       router.replace(`/receipt-status/${receipt.receiptId}`);
     } catch (error) {
-      setSendError(errorMessage(error)); // keep the text so the user can retry
+      // No consent yet (403, ARCHITECTURE.md §19.1): nothing was saved. Ask, and send again only if allowed.
+      const need = allow ? null : consentNeed(error);
+      if (need?.kind === "ask") {
+        Alert.alert(t("receipt.consentTitle"), t("receipt.consentBody"), [
+          { text: t("common.notNow"), style: "cancel", onPress: () => setSendError(t("receipt.consentDeclined")) },
+          { text: t("receipt.consentAllow"), onPress: () => void deliver(key, need.request) },
+        ]);
+      } else if (need?.kind === "appOutdated") {
+        setSendError(t("receipt.consentAppOutdated"));
+      } else {
+        setSendError(errorMessage(error)); // keep the text so the user can retry
+      }
     } finally {
       setSending(false);
     }
+  };
+
+  const send = () => {
+    if (sending || !text.trim()) return;
+    const key = idempotencyKey ?? newIdempotencyKey();
+    setIdempotencyKey(key);
+    void deliver(key);
   };
 
   const pickFile = async () => {

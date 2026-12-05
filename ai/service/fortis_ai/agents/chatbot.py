@@ -32,7 +32,7 @@ from typing import Any
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "chat"
-PROMPT_VERSION = "chat-prompt-v1"
+PROMPT_VERSION = "chat-prompt-v2"
 AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
@@ -64,6 +64,12 @@ TOOLS: dict[str, dict[str, Any]] = {
             "additionalProperties": False,
         },
     },
+    "get_financial_summary": {
+        "description": "Totals of the user's active subscriptions: monthly and yearly, one total per currency "
+        "(never converted), and the subscriptions not counted because their amount or cycle is unknown. "
+        "Use it for any question about how much the user spends in total.",
+        "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
     "get_recommendations": {
         "description": "The validated suggestions Fortis has shown the user (keep, review, downgrade, ...), "
         "each with its explanation.",
@@ -78,6 +84,7 @@ SYSTEM_PROMPT = "\n".join(
         "- Answer only questions about the user's subscriptions, renewals, costs, value assessments and Fortis suggestions.",
         "- Use the tools to get facts. Use only facts from tool results; never use outside knowledge about prices or plans.",
         "- Copy amounts exactly as the tools give them, with their currency. Never add up, convert or estimate amounts.",
+        "  For totals use get_financial_summary. If it lists subscriptions as not counted, say the total leaves them out.",
         "- If the data needed is missing, say so plainly. Never guess.",
         "- A value assessment comes only from get_value_assessment. Repeat it; never make your own judgment of value.",
         "  If it is withheld, say that Fortis has no assessment for it yet.",

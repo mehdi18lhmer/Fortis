@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
   getItemAsync: vi.fn<(key: string) => Promise<string | null>>(),
   deleteItemAsync: vi.fn<(key: string) => Promise<void>>(),
   deleteAll: vi.fn(),
+  deleteMyData: vi.fn<() => Promise<unknown>>(),
   alert: vi.fn<(title: string, body: string, buttons?: { onPress?: () => void }[]) => void>(),
   router: { replace: vi.fn(), push: vi.fn() },
 }));
@@ -24,6 +25,8 @@ vi.mock("react", async (getOriginal) => ({
     return [initial, vi.fn()];
   },
   useRef: (initial: unknown) => ({ current: initial === null ? fixture.session : initial }),
+  // The profile screen reads the API session from context (main's signed-in account view).
+  useContext: () => ({ status: fixture.status, session: fixture.session, signOut: fixture.signOut }),
   useEffect: (effect: () => void | (() => void)) => fixture.effects.push(effect),
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
@@ -32,7 +35,15 @@ vi.mock("expo-secure-store", () => ({
   getItemAsync: fixture.getItemAsync,
   deleteItemAsync: fixture.deleteItemAsync,
 }));
-vi.mock("expo-router", () => ({ useRouter: () => fixture.router }));
+vi.mock("expo-router", () => ({ useRouter: () => fixture.router, useFocusEffect: () => undefined }));
+vi.mock("./useRemote", () => ({ useRemote: () => ({ data: null, reload: vi.fn() }) }));
+vi.mock("../features/account-subscriptions/api", () => ({
+  deleteMyData: fixture.deleteMyData, exportMyData: vi.fn(), fetchSubscriptions: vi.fn(),
+}));
+vi.mock("../features/account-subscriptions/accountHome", () => ({
+  accountHomeSummary: vi.fn(), localToday: () => "2026-12-05", minorToDecimal: vi.fn(),
+}));
+vi.mock("../features/account-subscriptions/labels", () => ({ formatDecimal: () => "" }));
 vi.mock("expo-constants", () => ({ default: {} }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: "LinearGradient" }));
 vi.mock("react-native", () => ({
@@ -64,7 +75,7 @@ vi.mock("../features/subscriptions/store", () => ({
     deleteAll: fixture.deleteAll,
   }),
 }));
-vi.mock("../i18n", () => ({ t: (key: string) => key }));
+vi.mock("../i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 vi.mock("../lib/format", () => ({ formatMoney: () => "" }));
 vi.mock("../theme", () => ({ colors: {}, gradients: {}, PAGE_X: 0, shadow: {} }));
 
@@ -106,6 +117,7 @@ describe("native session deletion", () => {
     fixture.deleteItemAsync.mockImplementation(async (key) => {
       if (key === oidcKey) throw deletionError;
     });
+    fixture.deleteMyData.mockResolvedValue(undefined); // the backend erasure itself succeeds
   });
 
   afterEach(() => {
@@ -189,6 +201,10 @@ describe("native session deletion", () => {
     expect(fixture.session).not.toBeNull();
     expect(fixture.deleteAll).not.toHaveBeenCalled();
     expect(fixture.router.replace).not.toHaveBeenCalled();
+
+    // Signed in: the account is erased on the backend before the saved session is deleted.
+    expect(fixture.deleteMyData).toHaveBeenCalledOnce();
+    expect(fixture.deleteMyData).toHaveBeenCalledBefore(fixture.deleteItemAsync);
 
     deletion.resolve();
     await vi.waitFor(() => expect(fixture.router.replace).toHaveBeenCalledExactlyOnceWith("/onboarding"));

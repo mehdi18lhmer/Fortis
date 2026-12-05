@@ -136,6 +136,8 @@ function ReviewForm({ discovery, header }: { discovery: ApiDiscovery; header: Re
 
   return (
     <FormScreen
+      // Room between the fields: each one ends with a "From your receipt" quote under its input.
+      contentStyle={{ gap: 16 }}
       footer={
         <View style={{ gap: 10 }}>
           {formError ? <T size={13} color={colors.danger} align="center">{formError}</T> : null}
