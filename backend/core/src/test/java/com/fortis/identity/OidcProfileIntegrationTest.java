@@ -163,6 +163,17 @@ class OidcProfileIntegrationTest {
         String upload = """
                 {"idempotencyKey":"google-fixture-1","text":"Canva Pro 110 MAD per month"}
                 """;
+        // Consent first (ARCHITECTURE.md §19.1): refused until the user allows Fortis to read receipts.
+        mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(upload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("https://fortis.app/problems/consent-required"));
+        mvc.perform(post("/v1/consents").header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"sourceType":"DOCUMENT_UPLOAD","purpose":"DISCOVERY","policyVersion":"consent-v1-draft"}
+                                """))
+                .andExpect(status().isCreated());
+
         var created = mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON).content(upload))
                 .andExpect(status().isCreated());

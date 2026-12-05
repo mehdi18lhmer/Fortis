@@ -88,6 +88,26 @@ _REDACTIONS = (
 REDACTED = "[REDACTED]"
 
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
+
+# Currency words and symbols that name ONE currency, as they appear on receipts. The model often
+# returns the word ("DH", "درهم") instead of the ISO code the prompt asks for; this table turns it into
+# the code deterministically, and only when the word itself is in the quote. "Dirham" and "DH" are
+# read as the Moroccan dirham: Fortis's market is Morocco (default currency MAD); the user confirms
+# every field before it becomes a subscription. Ambiguous symbols ("$", "kr") are not mapped.
+CURRENCY_ALIASES: dict[str, str] = {
+    "dh": "MAD", "dhs": "MAD", "dirham": "MAD", "dirhams": "MAD", "درهم": "MAD", "دراهم": "MAD", "د.م.": "MAD", "د.م": "MAD",
+    "€": "EUR", "euro": "EUR", "euros": "EUR", "يورو": "EUR",
+    "£": "GBP",
+}
+
+
+def normalize_currency(value: str, quote: str) -> str:
+    """ISO code for a currency word/symbol that the quote really contains; otherwise the value unchanged."""
+    v = value.strip()
+    code = CURRENCY_ALIASES.get(v.lower())
+    if code and v.lower() in _collapse(quote).lower():
+        return code
+    return v.upper() if _CURRENCY.match(v.upper()) and v.upper() in _collapse(quote).upper() else v
 _SPACES = re.compile(r"\s+")
 
 
@@ -165,6 +185,8 @@ def check_fields(raw: dict[str, Any], text: str) -> tuple[dict[str, ExtractedFie
             fields[name] = None
             continue
         value, quote = item.get("value"), item.get("quote")
+        if name == "currency" and isinstance(value, str) and isinstance(quote, str):
+            value = normalize_currency(value, quote)
         if isinstance(value, str) and isinstance(quote, str) and _is_grounded(quote, text) and _value_is_valid(name, value, quote):
             fields[name] = ExtractedField(value.strip(), quote.strip())
         else:

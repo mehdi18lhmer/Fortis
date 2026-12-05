@@ -96,14 +96,14 @@
     "title": "Connect Sources",
     "step": "{{n}}/{{total}}",
     "heading": "Where should Fortis look?",
-    "body": "Pick at least one. You can pause or disconnect any of them later.",
+    "body": "Choose a source now, or skip and set one up later.",
     "forward": {
       "title": "Forward receipts",
       "body": "Send billing emails to your Fortis address."
     },
     "gmail": {
       "title": "Gmail",
-      "body": "Read-only, billing emails only."
+      "body": "Manage permission to find subscription receipts."
     },
     "upload": {
       "title": "Upload a receipt",
@@ -146,7 +146,11 @@
     "firstReceipt": "Add your first receipt",
     "connectGmail": "Connect Gmail",
     "tip": "Tip: forward any receipt to your Fortis address.",
-    "foriA11y": "Fori waiting for your first receipt"
+    "foriA11y": "Fori waiting for your first receipt",
+    "fromAccount": "From your Fortis account",
+    "notCounted_one": "{{count}} subscription without a known monthly price, not added",
+    "notCounted_other": "{{count}} subscriptions without a known monthly price, not added",
+    "noUpcoming": "No renewal date known yet. Open a subscription to add one."
   },
   "subs": {
     "title": "Subscriptions",
@@ -220,7 +224,12 @@
     "pasteInstead": "Paste text instead",
     "forwardTitle": "Your Fortis address",
     "forwardBody": "Forward any billing email to this address. New subscriptions show up in Alerts for you to confirm.",
-    "forwardUnavailable": "Your forwarding address comes from the Fortis server, which isn’t connected yet."
+    "forwardUnavailable": "Your forwarding address comes from the Fortis server, which isn’t connected yet.",
+    "consentTitle": "Allow Fortis to read your receipts?",
+    "consentBody": "Fortis reads the receipts you add here to find your subscriptions. The receipt text is sent to Fortis, where an AI model reads it. Nothing else on your phone is read. You can withdraw this permission at any time.",
+    "consentAllow": "Allow",
+    "consentDeclined": "Fortis needs your permission to read this receipt. Nothing was saved.",
+    "consentAppOutdated": "This version of the app can’t ask for the permission Fortis needs now. Please update the app."
   },
   "insights": {
     "title": "Insights",
@@ -247,7 +256,17 @@
     "planQuestion": "Which {{name}} plan do you have?",
     "planNeeded": "Needed before giving advice.",
     "emptyTitle": "No insights yet",
-    "emptyBody": "Insights appear once Fortis knows about at least one subscription."
+    "emptyBody": "Insights appear once Fortis knows about at least one subscription.",
+    "perMoCurrency": "{{currency}} / mo",
+    "suggestions": "Suggestions",
+    "usageNotMeasured": "Usage isn’t measured yet: no device is connected.",
+    "action": {
+      "KEEP": "Keep",
+      "REVIEW": "Review",
+      "DOWNGRADE": "Cheaper plan",
+      "COMPARE_ALTERNATIVE": "Compare alternatives",
+      "CONSIDER_CANCELLATION": "Consider cancelling"
+    }
   },
   "alerts": {
     "title": "Alerts",
@@ -295,7 +314,12 @@
     "language": "Language",
     "security": "Security",
     "support": "Support",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "deleteBodyAccount": "Fortis will erase your account and everything in it: subscriptions, receipts, consents and chats. This can’t be undone.",
+    "deleteFailed": "Couldn’t delete your data. Check your connection and try again.",
+    "deletedTitle": "Your data was deleted",
+    "deletedBody": "Your Fortis account and everything in it are gone. Receipt text already sent to the AI service follows that service’s own retention rules.",
+    "devAccount": "Developer account"
   },
   "auth": {
     "createTitle": "Create your account",
@@ -351,21 +375,49 @@
     "foriCheer": "Fori cheering"
   },
   "gmail": {
-    "title": "Connect Gmail",
-    "heading": "Fortis only reads billing emails",
-    "body": "Read-only access. You can disconnect anytime in Profile.",
-    "readTitle": "What we read",
+    "title": "Gmail permission",
+    "heading": "Find subscription receipts in Gmail",
+    "body": "Allow receipt discovery, then connect your Gmail account with Google. Read-only; disconnect anytime.",
+    "readTitle": "Eligible billing emails",
     "read1": "Receipts and invoices",
     "read2": "Renewal and price-change notices",
     "read3": "Free trial ending emails",
-    "neverTitle": "What we never do",
-    "never1": "Read your personal emails",
-    "never2": "Send emails for you",
-    "never3": "See your password",
-    "continue": "Continue to Google",
     "forwarding": "Use email forwarding instead",
     "foriA11y": "Fori searching with a magnifying glass",
-    "unavailableBody": "Connecting Gmail needs the Fortis server and Google’s approval. Neither is in place yet."
+    "manage": "Permissions",
+    "checking": "Checking your Gmail permission…",
+    "signInRequired": "Sign in to manage your Gmail permission.",
+    "loadError": "Fortis couldn’t load your Gmail permission.",
+    "updateError": "Fortis couldn’t confirm the change. Check the current status and try again if needed.",
+    "permissionSaved": "Gmail discovery permission saved",
+    "permissionInactive": "Gmail discovery permission is off",
+    "draftTerms": "Draft consent. By allowing, you give Fortis permission to use these billing emails from a Gmail account you later authorize to find subscriptions. You can revoke permission here.",
+    "replacePermission": "Allowing this replaces your current email discovery permission.",
+    "termsUnavailable": "The current permission text is unavailable in this version of Fortis.",
+    "allow": "Allow receipt discovery",
+    "revoke": "Revoke permission",
+    "connect": "Connect Gmail account",
+    "reconnect": "Connect again",
+    "notConnected": "Permission saved. Now connect the Gmail account Fortis may read, on Google’s page (read-only).",
+    "reconnectNeeded": "Google no longer lets Fortis read this account. Connect it again to keep finding receipts.",
+    "connectedAs": "Connected as {{account}}",
+    "checkNow": "Check for new receipts",
+    "disconnect": "Disconnect Gmail",
+    "disconnectTitle": "Disconnect Gmail?",
+    "disconnectBody": "Fortis stops reading this account and asks Google to remove its access. Subscriptions you already confirmed stay.",
+    "review": "Review what Fortis found",
+    "scanQueued": "Fortis will look for receipts shortly.",
+    "scanRunning": "Looking for receipts in your inbox…",
+    "scanDone": "Last checked {{when}}: {{emails}} new emails, {{receipts}} to review.",
+    "scanFailed": "The last check didn’t finish. Try again later.",
+    "actionError": "That didn’t work. Check your connection and try again.",
+    "loadConnectionError": "Fortis couldn’t load your Gmail connection.",
+    "serverUnavailable": "Connecting a Gmail account isn’t available on this server yet.",
+    "result": {
+      "connected": "Gmail connected. Fortis is looking for receipts.",
+      "denied": "Gmail wasn’t connected: read access to Gmail is needed.",
+      "failed": "Gmail couldn’t be connected. Please try again."
+    }
   },
   "usage": {
     "title": "App Usage",

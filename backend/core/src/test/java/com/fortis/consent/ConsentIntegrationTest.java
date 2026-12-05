@@ -186,6 +186,21 @@ class ConsentIntegrationTest {
     }
 
     @Test
+    void aRevokeNeverFailsBecauseTheClocksDisagree() throws Exception {
+        // granted_at written by PostgreSQL's clock, 5 s "ahead" of this server's clock.
+        UUID id = jdbc.sql("""
+                        INSERT INTO consents (user_id, source_type, purpose, policy_version, granted_at)
+                        VALUES (:u, 'EMAIL_RECEIPT', 'DISCOVERY', 'consent-v1-draft', now() + interval '5 seconds')
+                        RETURNING id""")
+                .param("u", user).query(UUID.class).single();
+
+        mvc.perform(delete(URL + "/" + id).with(TestUsers.as(user))).andExpect(status().isNoContent());
+
+        assertThat(jdbc.sql("SELECT revoked_at >= granted_at FROM consents WHERE id = :id").param("id", id)
+                .query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
     void anotherUsersConsentIsInvisibleAndCannotBeRevoked() throws Exception {
         UUID stranger = TestUsers.create(jdbc);
         String theirs = JsonPath.read(grant(stranger, body("EMAIL_RECEIPT", "DISCOVERY", "{}", POLICY))

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import com.fortis.common.Sha256;
 import com.fortis.common.outbox.InMemoryOutbox;
 import com.fortis.common.outbox.OutboxEvent;
+import com.fortis.support.AllowAllConsents;
 
 /**
  * STEP 7 — Unit tests for the business rules.
@@ -44,7 +45,7 @@ class ReceiptServiceTest {
     void setUp() {
         repository = new InMemoryReceiptRepository();
         outbox = new InMemoryOutbox();
-        service = new ReceiptService(repository, outbox, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ReceiptService(repository, outbox, Clock.fixed(NOW, ZoneOffset.UTC), new AllowAllConsents());
     }
 
     @Test

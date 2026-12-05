@@ -36,6 +36,8 @@ public record OutboxEvent(
          * worker must check reminders.state first: a CANCELLED reminder must not be sent.
          */
         public static final String REMINDER_DUE = "REMINDER_DUE";
+        /** Scan a Gmail connection for billing emails (connections/GmailScanWorker). */
+        public static final String GMAIL_SCAN_REQUESTED = "GMAIL_SCAN_REQUESTED";
 
         private EventTypes() {
         }

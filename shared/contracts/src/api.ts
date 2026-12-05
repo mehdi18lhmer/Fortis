@@ -153,6 +153,12 @@ export interface ApiProblem {
   status?: number;
   detail?: string;
   errors?: { field: string; message: string }[];
+  /** 403 consent-required: the consent to ask for, and the consent text version to show. */
+  sourceType?: string;
+  purpose?: string;
+  policyVersion?: string;
+  /** 409 consent-policy-outdated: the consent text version the server accepts now. */
+  currentPolicyVersion?: string;
 }
 
 // ---- Writing (§18: receipt -> discovery -> confirm; §9.1 questionnaire) ----------------------------

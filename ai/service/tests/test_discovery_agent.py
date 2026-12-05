@@ -128,3 +128,28 @@ def test_a_failed_call_is_retryable():
 def test_text_size_is_bounded(text):
     with pytest.raises(ValueError):
         extract_receipt(text, client=FakeGroq(answer(full())), model="m")
+
+
+@pytest.mark.parametrize(("receipt", "value", "quote", "code"), [
+    ("Montant : 1 299,00 DH", "DH", "Montant : 1 299,00 DH", "MAD"),
+    ("Montant : 1 299,00 Dhs", "dhs", "1 299,00 Dhs", "MAD"),
+    ("تم الدفع: 49.00 درهم شهريًا", "درهم", "درهم", "MAD"),
+    ("Total : 9,99 €", "€", "9,99 €", "EUR"),
+    ("Total paid: 110.00 mad", "mad", "110.00 mad", "MAD"),  # an ISO code written in lower case
+    ("Montant : 1 299,00 DH", "MAD", "1 299,00 DH", "MAD"),  # the model already gave the code
+])
+def test_currency_words_on_the_receipt_become_their_iso_code(receipt, value, quote, code):
+    reply = {"is_subscription_receipt": True, **{f: None for f in FIELDS}, "currency": {"value": value, "quote": quote}}
+    result = extract_receipt(receipt, client=FakeGroq(answer(reply)), model="m")
+    assert result.fields["currency"] is not None and result.fields["currency"].value == code
+
+
+@pytest.mark.parametrize(("receipt", "value", "quote"), [
+    ("Total: 9.99 $", "$", "9.99 $"),  # "$" names several currencies: never guessed
+    ("Total: 9.99", "DH", "Total: 9.99"),  # the word is not in the quote
+    ("Total: 9.99 DH", "Dollars", "9.99 DH"),
+])
+def test_an_ambiguous_or_ungrounded_currency_is_dropped(receipt, value, quote):
+    reply = {"is_subscription_receipt": True, **{f: None for f in FIELDS}, "currency": {"value": value, "quote": quote}}
+    result = extract_receipt(receipt, client=FakeGroq(answer(reply)), model="m")
+    assert result.fields["currency"] is None and "currency" in result.dropped
