@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import com.fortis.common.ai.AiServiceException;
 import com.fortis.common.outbox.JdbcOutbox;
 import com.fortis.common.outbox.OutboxEvent;
+import com.fortis.orchestration.JobReports;
 
 /**
  * STEP A — Empties the ANALYSIS_REQUESTED events from the outbox (same pattern as
@@ -32,10 +33,12 @@ public class AnalysisWorker {
     static final Duration FIRST_BACKOFF = Duration.ofSeconds(30);
 
     private final JdbcOutbox outbox;
+    private final JobReports reports;
     private final AnalysisService analysis;
 
-    public AnalysisWorker(JdbcOutbox outbox, AnalysisService analysis) {
+    public AnalysisWorker(JdbcOutbox outbox, AnalysisService analysis, JobReports reports) {
         this.outbox = outbox;
+        this.reports = reports;
         this.analysis = analysis;
     }
 
@@ -54,10 +57,12 @@ public class AnalysisWorker {
     }
 
     private void handle(OutboxEvent event) {
+        reports.started(event);
         try {
             UUID userId = UUID.fromString(String.valueOf(event.payload().get("userId")));
             AnalysisService.Outcome outcome = analysis.run(userId, "analysis:" + event.id());
             outbox.markProcessed(event.id());
+            reports.succeeded(event, outcome.status());
             log.info("analysis event={} outcome={} queued={} cancelled={} assessed={}", event.id(), outcome.status(),
                     outcome.remindersQueued(), outcome.remindersCancelled(), outcome.assessments());
         } catch (AiServiceException e) {
@@ -70,6 +75,7 @@ public class AnalysisWorker {
 
     private void retry(OutboxEvent event, String code) {
         boolean gaveUp = outbox.failWithBackoff(event, code, MAX_ATTEMPTS, FIRST_BACKOFF);
+        reports.attemptFailed(event, code, gaveUp);
         log.warn("analysis event={} attempt {} failed with {}{}", event.id(), event.retryCount() + 1, code,
                 gaveUp ? " (gave up)" : "");
     }

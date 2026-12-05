@@ -37,7 +37,11 @@ import com.fortis.users.UserRepository;
  * get_financial_summary gives the totals: the model must never add amounts itself (the AI service refuses
  * an answer with an amount no tool returned), so "how much do I spend?" needs this tool.
  *
- * Not offered yet (§3.5 lists them; they need their data first): get_usage_summary, research_plan_options. The model never sees a tool that is not in {@link #NAMES}.
+ * research_plan_options gives the official prices Fortis VERIFIED on the provider's own site for one
+ * subscription, and the deterministic comparison with the user's price. It only reads stored checks: a
+ * chat question never starts a web search (the user starts one from the subscription screen).
+ *
+ * Not offered yet (§3.5 lists it; it needs its data first): get_usage_summary. The model never sees a tool that is not in {@link #NAMES}.
  */
 @Component
 public class ChatTools {
@@ -47,10 +51,11 @@ public class ChatTools {
     public static final String GET_VALUE_ASSESSMENT = "get_value_assessment";
     public static final String GET_RECOMMENDATIONS = "get_recommendations";
     public static final String GET_FINANCIAL_SUMMARY = "get_financial_summary";
+    public static final String RESEARCH_PLAN_OPTIONS = "research_plan_options";
 
     /** The allowlist sent to the AI service as allowed_tools. */
     public static final List<String> NAMES = List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT,
-            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY);
+            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS);
 
     /** States that no longer cost anything: left out of the totals. */
     private static final Set<String> ENDED = Set.of("CANCELLED_CONFIRMED", "EXPIRED");
@@ -64,10 +69,12 @@ public class ChatTools {
     private final RecommendationQueryRepository recommendations;
     private final UserRepository users;
     private final Clock clock;
+    private final com.fortis.research.ResearchService research;
 
     public ChatTools(SubscriptionQueryRepository subscriptions, ValueAssessmentRepository assessments,
             PolicyApprovals approvals, RecommendationQueryRepository recommendations, UserRepository users,
-            Clock clock) {
+            Clock clock, com.fortis.research.ResearchService research) {
+        this.research = research;
         this.subscriptions = subscriptions;
         this.assessments = assessments;
         this.approvals = approvals;
@@ -86,6 +93,7 @@ public class ChatTools {
             case GET_RECOMMENDATIONS -> Map.of("recommendations",
                     recommendations.findPresented(userId).stream().map(ChatTools::suggestion).toList());
             case GET_FINANCIAL_SUMMARY -> financialSummary(all(userId));
+            case RESEARCH_PLAN_OPTIONS -> planOptions(userId, args.get("subscription_id"));
             default -> error("UNKNOWN_TOOL");
         };
     }
@@ -183,6 +191,30 @@ public class ChatTools {
                 "assessment", map("level", v.level(), "evidenceQuality", v.evidenceQuality(),
                         "provisional", v.provisional(), "usageMissing", v.usageMissing(), "reasons", v.reasons(),
                         "policyVersion", v.policyVersion(), "assessedAt", str(v.assessedAt())));
+    }
+
+    private Map<String, Object> planOptions(UUID userId, Object subscriptionId) {
+        Optional<UUID> id = uuid(subscriptionId);
+        if (id.isEmpty()) {
+            return error("subscription_id must be an id from get_subscriptions");
+        }
+        com.fortis.research.PriceCheckView check;
+        try {
+            check = research.view(userId, id.get());
+        } catch (com.fortis.subscriptions.SubscriptionNotFoundException e) {
+            return error("NOT_FOUND");
+        }
+        var c = check.comparison();
+        return map("subscriptionId", id.get().toString(), "provider", check.provider(), "country", check.country(),
+                "checkStatus", check.status(), "checkedAt", str(check.checkedAt()),
+                "verifiedOfficialPrices", check.officialPrices().stream().map(p -> map("plan", p.plan(), "amount", p.amount(),
+                        "currency", p.currency(), "billingCycle", p.billingCycle(), "taxTreatment", p.taxTreatment(),
+                        "source", p.sourceDomain(), "isUsersPlan", p.matchesYourPlan())).toList(),
+                "comparison", c == null ? null : map("result", c.result(), "usersAmount", c.yourAmount(),
+                        "officialAmount", c.officialAmount(), "difference", c.difference()),
+                "note", "Only prices Fortis read on the provider's own site. NOT_CHECKED, EXPIRED or FAILED: say there is no "
+                        + "current verified price and that the user can tap Check official price on the subscription. Never "
+                        + "explain a difference as tax.");
     }
 
     private static Map<String, Object> card(SubscriptionView s) {

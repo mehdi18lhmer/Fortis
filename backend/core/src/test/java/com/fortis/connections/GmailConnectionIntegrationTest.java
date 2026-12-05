@@ -333,6 +333,10 @@ class GmailConnectionIntegrationTest {
                 .param("u", user.toString()).query(Integer.class).single()).isEqualTo(2);
         var run = jdbc.sql("SELECT status, messages_seen, trigger FROM email_scan_runs WHERE user_id = :u").param("u", user).query().singleRow();
         assertThat(run).containsEntry("status", "COMPLETED").containsEntry("messages_seen", 2).containsEntry("trigger", "INITIAL");
+        // The orchestrator: one finished GMAIL_SCAN run, and one RECEIPT run per new email, started by Gmail.
+        assertThat(jdbc.sql("SELECT workflow || ':' || trigger || ':' || status FROM workflow_runs WHERE user_id = :u ORDER BY workflow")
+                .param("u", user).query(String.class).list())
+                .containsExactly("GMAIL_SCAN:INITIAL:COMPLETED", "RECEIPT:GMAIL:RUNNING", "RECEIPT:GMAIL:RUNNING");
 
         // A second scan sees the same ids: no message is fetched or stored again.
         google.reset();

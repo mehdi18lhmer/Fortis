@@ -722,6 +722,30 @@
       "answered": "{{count}} sur 4 répondues"
     }
   },
+  "priceCheck": {
+    "title": "Prix officiel",
+    "notChecked": "Fortis peut chercher le prix actuel de cette offre sur le site du fournisseur.",
+    "checking": "Vérification du site du fournisseur… cela peut prendre une minute.",
+    "notSupported": "La vérification du prix officiel n’est pas encore disponible pour {{provider}}.",
+    "failed": "La dernière vérification n’a pas abouti. Vous pouvez réessayer.",
+    "expired": "La dernière vérification date de plus d’une semaine.",
+    "found": "Prix lus par Fortis sur le site du fournisseur :",
+    "noneVerified": "Fortis n’a pas pu confirmer de prix officiel sur le site du fournisseur.",
+    "yourPlan": "votre offre",
+    "source": "Source : {{site}} · vérifié le {{date}}",
+    "openSource": "Ouvrir {{site}}",
+    "same": "Vous payez le prix officiel de {{plan}}.",
+    "more": "Vous payez {{difference}} de plus que le prix officiel de {{plan}}. Fortis ne sait pas pourquoi.",
+    "less": "Vous payez {{difference}} de moins que le prix officiel de {{plan}}.",
+    "notComparable": "Votre facture utilise une autre devise ou période que le prix officiel de {{plan}} : impossible de comparer.",
+    "noMatchingPlan": "Fortis n’a pas pu savoir laquelle de ces offres est la vôtre. Vérifiez le nom de l’offre sur votre reçu.",
+    "yourPriceUnknown": "Votre propre prix est inconnu : rien à comparer.",
+    "unverified": "{{count}} autre(s) prix vu(s) seulement dans des résultats de recherche ou sur d’autres sites ne sont pas affichés.",
+    "start": "Vérifier le prix officiel",
+    "again": "Vérifier à nouveau",
+    "tooMany": "Trop de vérifications cette heure-ci. Réessayez plus tard.",
+    "startError": "La vérification n’a pas pu démarrer. Réessayez."
+  },
   "chat": {
     "title": "Demander à Fori",
     "hello": "Salut, je suis Fori !",

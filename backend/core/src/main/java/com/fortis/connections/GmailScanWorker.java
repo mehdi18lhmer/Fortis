@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import com.fortis.common.outbox.JdbcOutbox;
 import com.fortis.common.outbox.OutboxEvent;
+import com.fortis.orchestration.JobReports;
 
 /**
  * Runs queued Gmail scans (GMAIL_SCAN_REQUESTED), like DiscoveryWorker: success -> processed; Google
@@ -27,10 +28,12 @@ public class GmailScanWorker {
     static final Duration FIRST_BACKOFF = Duration.ofMinutes(1);
 
     private final JdbcOutbox outbox;
+    private final JobReports reports;
     private final GmailScanService scans;
 
-    public GmailScanWorker(JdbcOutbox outbox, GmailScanService scans) {
+    public GmailScanWorker(JdbcOutbox outbox, GmailScanService scans, JobReports reports) {
         this.outbox = outbox;
+        this.reports = reports;
         this.scans = scans;
     }
 
@@ -48,12 +51,14 @@ public class GmailScanWorker {
     }
 
     private void handle(OutboxEvent event) {
+        reports.started(event);
         try {
             UUID userId = UUID.fromString(String.valueOf(event.payload().get("userId")));
             UUID connectionId = UUID.fromString(String.valueOf(event.payload().get("connectionId")));
             String trigger = String.valueOf(event.payload().getOrDefault("trigger", "MANUAL"));
             GmailScanService.Outcome outcome = scans.scan(userId, connectionId, trigger);
             outbox.markProcessed(event.id());
+            reports.succeeded(event, outcome.name());
             log.info("gmail scan event={} connection={} outcome={}", event.id(), connectionId, outcome);
         } catch (GmailScanService.ScanUnavailable e) {
             retry(event, "GOOGLE_UNAVAILABLE");
@@ -65,6 +70,7 @@ public class GmailScanWorker {
 
     private void retry(OutboxEvent event, String code) {
         boolean gaveUp = outbox.failWithBackoff(event, code, MAX_ATTEMPTS, FIRST_BACKOFF);
+        reports.attemptFailed(event, code, gaveUp);
         log.warn("gmail scan event={} attempt {} failed with {}{}", event.id(), event.retryCount() + 1, code, gaveUp ? " (gave up)" : "");
     }
 }

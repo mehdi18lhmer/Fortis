@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fortis.common.Sha256;
-import com.fortis.common.outbox.Outbox;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.consent.ConsentGate;
 
@@ -56,21 +57,21 @@ public class GmailScanService {
     private final TokenVault vault;
     private final ConnectionRepository connections;
     private final ConsentGate consents;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
     private final Clock clock;
     private final Duration textRetention;
 
     public GmailScanService(GmailSettings settings, GoogleClient google, TokenVault vault, ConnectionRepository connections,
-            ConsentGate consents, Outbox outbox, JdbcClient jdbc, TransactionTemplate transaction, Clock clock,
+            ConsentGate consents, Workflows workflows, JdbcClient jdbc, TransactionTemplate transaction, Clock clock,
             @Value("${fortis.evidence.text-retention:P90D}") Duration textRetention) {
         this.settings = settings;
         this.google = google;
         this.vault = vault;
         this.connections = connections;
         this.consents = consents;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.jdbc = jdbc;
         this.transaction = transaction;
         this.clock = clock;
@@ -170,7 +171,7 @@ public class GmailScanService {
                     .param("until", Timestamp.from(now.plus(textRetention))).update();
             jdbc.sql("UPDATE email_message_refs SET evidence_id = :e WHERE user_id = :u AND id = :id")
                     .param("e", evidenceId).param("u", userId).param("id", ref.get()).update();
-            outbox.add(new OutboxEvent.New("evidence-received:" + evidenceId, OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
+            workflows.start(Workflow.RECEIPT, userId, evidenceId, "GMAIL", new OutboxEvent.New("evidence-received:" + evidenceId, OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
                     evidenceId, Map.of("evidenceId", evidenceId.toString(), "userId", userId.toString())));
         });
     }

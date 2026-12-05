@@ -237,7 +237,9 @@ The Research Agent uses an LLM to plan tool calls and summarize retrieved eviden
 - **SearXNG (default):** Fortis's own instance (`pnpm infra:up`). Read-only tool `web_search(query)`; the agent targets official sites with `site:<domain>`. Returns title, URL and a short snippet; a price seen only in a snippet is unverified.
 - **Exa (optional):** `web_search(query, objective)` and `get_contents(urls)` through the `exa-py` OpenAI helpers.
 
-The system prompt includes *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/` and a first agent loop in `fortis_ai/agents/research.py` (no persistence or verification yet).
+The system prompt includes *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/` and the agent loop in `fortis_ai/agents/research.py`.
+
+**Official price check — built ([ADR 0007](docs/adr/0007-research-price-check.md), proposed):** `lookup_official_price` is `fortis_ai/agents/price_lookup.py` behind `POST /v1/research/lookup`. Search (agent loop) → our code reads up to 3 official pages → one strict-JSON extraction → deterministic checks (URL from the search, quote in that URL's result/page, amount/currency/plan in the quote). A finding is *verified* only when its host is on the provider's entry in the DRAFT `OFFICIAL_DOMAINS` list and our fetch of the page found the amount, currency and plan; only verified prices reach the app and the chatbot. Only provider + country are sent, never user data. Results are shared across users (7 days; 1 day for "no verified price").
 
 Higher-level operations the Research Agent performs with those tools (proposed):
 
@@ -321,6 +323,39 @@ Implemented in Spring Boot. It listens to accepted events, calls the private Pyt
 
 **V1 orchestration is a workflow, not a free-running autonomous multi-agent conversation.**
 
+**Built ([ADR 0008](docs/adr/0008-workflow-orchestrator.md), proposed):** `backend/core/.../orchestration/`. One definition of every workflow (`Workflow`, version `workflows-v1`), a record of every run and step (`workflow_runs`, `workflow_steps`, V13), and the existing outbox workers report into it.
+
+```mermaid
+flowchart LR
+  subgraph RECEIPT[RECEIPT workflow]
+    D[DISCOVERY<br/>job EVIDENCE_RECEIVED<br/>Discovery Agent] --> R{{USER_REVIEW<br/>user gate:<br/>confirm / reject}}
+    R -- confirm --> A[ANALYSIS<br/>job ANALYSIS_REQUESTED<br/>analyzers + value policy + reminders]
+    R -- reject --> X((ends: REJECTED))
+    D -- not a subscription --> Y((ends: NOT_A_SUBSCRIPTION))
+  end
+  Upload[Receipt upload] --> D
+  Gmail[GMAIL_SCAN workflow<br/>job GMAIL_SCAN_REQUESTED] -- each new email --> D
+  Daily[Daily / questionnaire] --> AW[ANALYSIS workflow]
+  Price[User asks official price] --> PW[PRICE_CHECK workflow<br/>job RESEARCH_LOOKUP_REQUESTED<br/>Research Agent]
+```
+
+| Workflow | Steps | Trigger |
+|---|---|---|
+| `RECEIPT` | `DISCOVERY` → `USER_REVIEW` (gate) → `ANALYSIS` | `UPLOAD`, `GMAIL` |
+| `ANALYSIS` | `ANALYSIS` | `DAILY`, `QUESTIONNAIRE` |
+| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER` |
+| `GMAIL_SCAN` | `GMAIL_SCAN` | `INITIAL`, `MANUAL` |
+
+Rules:
+
+- A job step's outbox event type is fixed in the definition; the orchestrator refuses any other.
+- **No two jobs are chained automatically in V1.** A job is first or right after a user gate, so every hand-off happens inside an existing business transaction (receipt saved, discovery confirmed), together with the run record and the next outbox event.
+- Workers keep their retries. They report `started` / `succeeded` / `endedWorkflow` / `retrying` / `failed` through `JobReports`, found by the outbox idempotency key. Reports never throw, and late or duplicate reports are ignored.
+- Each change locks the run row.
+- Only ids and safe codes are stored.
+
+Runs are shown to the user by `GET /v1/workflows` (§11.1). Finished runs are deleted after 30 days. `REMINDER_DUE` joins when its delivery worker exists. Automatic chaining (e.g. analysis → Recommendation Agent) needs a job factory and `workflows-v2`.
+
 ---
 
 ## 4. Data Sources and Scope
@@ -376,7 +411,7 @@ backend/core/
     chat/                   # chat sessions/messages, user-scoped tool execution
     reminders/              # reminder records from monitoring candidates
     notifications/          # outbox, push/email delivery, scheduling, dedupe
-    orchestration/          # workflow, worker, retries, AI calls, agent run audit
+    orchestration/          # workflow definitions, run/step record, job reports, /v1/workflows (exists, ADR 0008)
     privacy/                # export, source disconnect, deletion/retention
     observability/          # safe traces, metrics, and audit logs
   src/main/resources/db/migration/
@@ -441,7 +476,8 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `analysis_results` | id, analysis_run_id, subscription_id, component, structured_result_json, completeness | Snapshot of versioned deterministic analysis |
 | `value_assessments` | id, user_id, subscription_id, level, evidence_quality, usage_missing, policy_version, reasons_json, assessed_at | **One stable label** read by both the dashboard and the Chatbot |
 | `service_catalog` | id, merchant_id, category, supported_regions, descriptions, source, verified_at, availability_status | Curated services for Explore / alternatives |
-| `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`) |
+| `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status, lookup_id | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`). Price-check rows: `VERIFIED` or `PENDING_VERIFICATION`; `claim_json` keeps the quote, official flag and domain-list version |
+| `research_lookups` | id, provider, provider_name, country, status, requested_by, requested_at, completed_at, findings_count, verified_count, domains_version, error_code | One price-check run (V12). Global, not user-owned (`requested_by` SET NULL on erasure); at most one `QUEUED` per provider + country |
 | `recommendations` | id, user_id, subscription_id, assessment_id, action, explanation, evidence_refs_json, model_version, prompt_version, status, created_at | Auditable suggestion — **never** a payment/cancellation action |
 | `recommendation_feedback` | id, user_id, recommendation_id, helpfulness, correction, user_reported_action, created_at | User judgment and corrections |
 | `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
@@ -453,6 +489,8 @@ The following is a **proposed relational schema**, not a claim that migrations a
 |---|---|---|
 | `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, state | Logical reminder occurrence |
 | `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox for notifications and other side effects |
+| `workflow_runs` | id, user_id, workflow, definition_version, subject_id, trigger, status, current_step, outcome, started_at, updated_at, finished_at | One orchestrator run (V13, ADR 0008); finished runs deleted after 30 days |
+| `workflow_steps` | id, run_id, position, step, kind, status, job_key, attempts, error_code, outcome, started_at, finished_at | Every step of a run; `job_key` = the outbox idempotency key of the job doing it |
 | `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status | Delivery record and read state |
 | `action_approvals` | id, user_id, action_type, target_id, approval_at, status, outcome | Explicit user approval for any future external action |
 
@@ -705,10 +743,14 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}/usage` | Observed usage and coverage |
 | `GET /v1/subscriptions/{id}/value-assessment` | Value level, evidence quality, reasons, policy version |
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
+| `GET /v1/workflows?limit=20` | The user's latest orchestrator runs (limit 1–50), newest first, each with its steps: `{id, workflow, definitionVersion, subjectId, trigger, status, currentStep, outcome, startedAt, updatedAt, finishedAt, steps[{step, kind, status, attempts, errorCode, outcome, startedAt, finishedAt}]}`. Ids and codes only (ADR 0008) |
+| `GET /v1/workflows/{id}` | One run with its steps; 404 if it is not the user's |
+| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion}`; 404 if not the user's |
+| `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
 | `POST /v1/discoveries/{id}/confirm` / `reject` | User confirms, corrects or rejects a discovery |
-| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`, `get_financial_summary` (exact monthly/yearly totals per currency, never converted, plus what could not be counted: the model never adds amounts itself); the other §3.5 tools come with their data. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
+| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`, `get_financial_summary` (exact monthly/yearly totals per currency, never converted, plus what could not be counted: the model never adds amounts itself), `research_plan_options` (verified official prices only, with source and date, plus the backend's comparison with the user's price; reads stored checks and never starts one); the other §3.5 tools come with their data. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
 | `GET /v1/recommendations` | Drafted user-facing suggestions |
 | `POST /v1/recommendations/{id}/feedback` | User judgment and corrections (helpfulness 1–5, corrected value level, reported action, comments). 201; 400 if empty/invalid; 404 if not the user's or never shown (DRAFT). Each call adds a row; stored as a signal only — never changes the policy label, the recommendation or the subscription |
 | `GET /v1/explore/services` | Supported catalog matches, freshness and filters. Filters: `category`, `country` (ISO-2), `q` (name/alias), `lang`, `page`, `size` ≤ 50. UNAVAILABLE entries hidden; declared interests first; `stale` when `verified_at` is older than `fortis.catalog.stale-after` (default 90 days, §20 default). Prices only with a `country`, and only VERIFIED + OFFICIAL_PROVIDER + unexpired `PLAN_PRICE` findings, each with its source URL and dates |
@@ -730,7 +772,7 @@ Spring Boot is the public application boundary; the Python FastAPI service is in
 | `POST /v1/analysis/run` | Backend supplies authorized typed data → versioned analysis result. The existing `run_analysis()` is the core |
 | `POST /v1/discovery/extract` | Sanitized email + metadata → validated extraction candidate; no persistence |
 | `POST /v1/value/assess` | Financial/usage outputs + questionnaire → value level, evidence quality, reasons |
-| `POST /v1/research/lookup` | Provider/plan/country → sourced, dated market findings |
+| `POST /v1/research/lookup` | **Built (ADR 0007).** `{schema_version, request_id, provider, plan?, country}` → `{status: COMPLETED/NO_FINDINGS/PROVIDER_NOT_SUPPORTED, findings[{plan, amount, currency, billing_cycle, tax_treatment, source_url, source_domain, official, verified, quote}], domains_version, searches, dropped, agent}`. 503 with `SEARCH_UNAVAILABLE` / `LLM_CALL_FAILED` / `LLM_RATE_LIMITED` / `LLM_INVALID_OUTPUT` (retry later); 422 for a bad request. The backend sends provider + country only |
 | `POST /v1/recommendations/generate` | Analysis + assessment + research → validated recommendation proposal |
 | `POST /v1/chat/respond` | Scoped conversation context + tool permissions → answer with cited tool facts. One step of the loop: returns `TOOL_CALLS` (allowlisted, object arguments, ≤ 4), `ANSWER`, or `REJECTED` (e.g. an amount no tool returned). No user id is ever sent |
 | `GET /v1/health` | Health/version only; no user data |
@@ -1004,8 +1046,8 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Whether the four agent roles are separate workflows | One Python service, one shared Groq client, per-role instructions and tool permissions |
 | Value policy rubric, questionnaire fields, insufficient-evidence fallback | Conservative, documented `value-v1`; prefer `INSUFFICIENT_EVIDENCE` over a guess; team approval before display |
 | Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |
-| Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current |
-| Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Not set yet**: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
+| Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current. Price check (ADR 0007): country `MA` for everyone until users have a billing country; prices fresh 7 days, "no verified price" 1 day; 10 new checks per user per hour |
+| Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Draft in code (ADR 0007): `official-domains-v1-draft`, 21 providers in `price_lookup.OFFICIAL_DOMAINS`; the team must approve it.** Before that draft: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
 | Permitted Reddit/community access | Off by default; only via compliant, permitted API access; never for model training |
 | Canonical `subscription_id` / `service_id` mapping, money format, time zones, API versions | Decimal strings in JSON, ISO currency, IANA time zones, `schema_version` on every contract |
 | Migration owner / reconciling existing schema | Backend owns migrations; reconcile `database/migrations` (PR #400) with §6 before adding tables |

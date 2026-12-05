@@ -106,7 +106,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
             ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class,
             RecommendationNotFoundException.class,
-            com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class})
+            com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class,
+            com.fortis.orchestration.WorkflowNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
@@ -115,8 +116,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /** 429 — too many chat questions in the last hour (each can cost several AI calls). */
-    @ExceptionHandler(ChatRateLimitedException.class)
-    ProblemDetail handleRateLimited(ChatRateLimitedException ex) {
+    @ExceptionHandler({ChatRateLimitedException.class, com.fortis.research.PriceCheckRateLimitedException.class})
+    ProblemDetail handleRateLimited(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
         problem.setType(RATE_LIMITED_TYPE);
         problem.setTitle("Too many requests");

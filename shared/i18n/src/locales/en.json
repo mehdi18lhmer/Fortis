@@ -722,6 +722,30 @@
       "answered": "{{count}} of 4 answered"
     }
   },
+  "priceCheck": {
+    "title": "Official price",
+    "notChecked": "Fortis can look up this plan’s current price on the provider’s own website.",
+    "checking": "Checking the provider’s website… this can take a minute.",
+    "notSupported": "Official price checks aren’t available for {{provider}} yet.",
+    "failed": "The last check didn’t finish. You can try again.",
+    "expired": "The last check is more than a week old.",
+    "found": "Prices Fortis read on the provider’s own website:",
+    "noneVerified": "Fortis couldn’t confirm an official price on the provider’s website.",
+    "yourPlan": "your plan",
+    "source": "Source: {{site}} · checked {{date}}",
+    "openSource": "Open {{site}}",
+    "same": "You pay the official price of {{plan}}.",
+    "more": "You pay {{difference}} more than the official price of {{plan}}. Fortis doesn’t know why.",
+    "less": "You pay {{difference}} less than the official price of {{plan}}.",
+    "notComparable": "Your bill uses another currency or billing period than the official {{plan}} price, so they can’t be compared.",
+    "noMatchingPlan": "Fortis couldn’t tell which of these plans is yours. Check the plan name on your receipt.",
+    "yourPriceUnknown": "Your own price is unknown, so there’s nothing to compare.",
+    "unverified": "{{count}} other price(s) were seen only in search results or on other sites, so they aren’t shown.",
+    "start": "Check official price",
+    "again": "Check again",
+    "tooMany": "Too many checks in the last hour. Try again later.",
+    "startError": "The check couldn’t start. Try again."
+  },
   "chat": {
     "title": "Ask Fori",
     "hello": "Hi, I'm Fori!",

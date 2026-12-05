@@ -38,6 +38,8 @@ public record OutboxEvent(
         public static final String REMINDER_DUE = "REMINDER_DUE";
         /** Scan a Gmail connection for billing emails (connections/GmailScanWorker). */
         public static final String GMAIL_SCAN_REQUESTED = "GMAIL_SCAN_REQUESTED";
+        /** Look up official plan prices for one provider and country (research/ResearchWorker). */
+        public static final String RESEARCH_LOOKUP_REQUESTED = "RESEARCH_LOOKUP_REQUESTED";
 
         private EventTypes() {
         }
