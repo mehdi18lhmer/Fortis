@@ -111,7 +111,42 @@ export interface ApiChatReply {
   createdAt: string;
 }
 
-/** RFC 9457 problem details, the body of every API error. */
+/** A verified, official, unexpired plan price in one country (GET /v1/explore/services). */
+export interface ApiPlanPrice {
+  plan: string | null;
+  amount: string; // decimal string, e.g. "39.99"
+  currency: string;
+  billingCycle: string;
+  taxTreatment: "INCLUDED" | "EXCLUDED" | "NOT_APPLICABLE" | "UNKNOWN";
+  sourceUrl: string;
+  retrievedAt: string;
+  verifiedAt: string;
+  expiresAt: string;
+}
+
+/** One curated service on the Explore screen: region, verification date and source always visible. */
+export interface ApiExploreService {
+  id: string;
+  name: string;
+  category: string;
+  regions: string[];
+  description: string | null;
+  availability: "AVAILABLE" | "LIMITED" | "UNKNOWN";
+  catalogVerifiedAt: string;
+  stale: boolean; // the catalog check is old: show "may be out of date"
+  catalogSource: string;
+  matchesInterests: boolean;
+  prices: ApiPlanPrice[]; // empty when no country was asked
+}
+
+/** GET /v1/explore/services?category&country&q&lang&page&size */
+export interface ApiExplorePage {
+  items: ApiExploreService[];
+  page: number;
+  size: number;
+  hasMore: boolean;
+  pricingCountry: string | null;
+}/** RFC 9457 problem details, the body of every API error. */
 export interface ApiProblem {
   type?: string;
   title?: string;
