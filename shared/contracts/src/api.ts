@@ -146,7 +146,29 @@ export interface ApiExplorePage {
   size: number;
   hasMore: boolean;
   pricingCountry: string | null;
-}/** RFC 9457 problem details, the body of every API error. */
+}
+
+/** POST /v1/recommendations/{id}/feedback — at least one field. Stored only: changes no label or subscription. */
+export interface ApiRecommendationFeedbackRequest {
+  helpfulness?: 1 | 2 | 3 | 4 | 5;
+  correctedValueLevel?: "HIGH" | "MODERATE" | "LOW";
+  userReportedAction?:
+    | "KEPT" | "REVIEWED" | "DOWNGRADED" | "CANCEL_REQUESTED" | "CANCELLED_REPORTED" | "REPLACED" | "NO_ACTION" | "OTHER";
+  comments?: string; // max 2000 characters
+}
+
+/** 201 answer of POST /v1/recommendations/{id}/feedback. */
+export interface ApiRecommendationFeedback {
+  id: string;
+  recommendationId: string;
+  helpfulness: number | null;
+  correctedValueLevel: "HIGH" | "MODERATE" | "LOW" | null;
+  userReportedAction: string | null;
+  comments: string | null;
+  createdAt: string;
+}
+
+/** RFC 9457 problem details, the body of every API error. */
 export interface ApiProblem {
   type?: string;
   title?: string;

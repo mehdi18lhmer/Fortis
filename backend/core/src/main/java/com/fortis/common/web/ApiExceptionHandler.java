@@ -26,6 +26,7 @@ import com.fortis.discovery.DiscoveryAlreadyReviewedException;
 import com.fortis.discovery.DiscoveryNotFoundException;
 import com.fortis.ingestion.IdempotencyKeyConflictException;
 import com.fortis.ingestion.ReceiptNotFoundException;
+import com.fortis.recommendations.RecommendationNotFoundException;
 import com.fortis.subscriptions.SubscriptionFields;
 import com.fortis.subscriptions.SubscriptionNotFoundException;
 
@@ -101,9 +102,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 404 — no such discovery / subscription / receipt / consent / chat session for this user. */
+    /** 404 — no such discovery / subscription / receipt / consent / chat session / recommendation for this user. */
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
             ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class,
+            RecommendationNotFoundException.class,
             com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
