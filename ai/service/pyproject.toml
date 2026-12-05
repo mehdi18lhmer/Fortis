@@ -19,7 +19,9 @@ dependencies = ["tzdata==2026.6"]
 # Groq (OpenAI-compatible API, ADR 0004) and Exa web search (ADR 0005).
 agents = ["openai>=3.60,<4", "exa-py>=2.29,<3"]
 # The private HTTP API that Spring Boot calls (fortis_ai/api/app.py, ARCHITECTURE.md §11.2).
-api = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+# opentelemetry-api 1.46.0 (pulled in by FastAPI >= 0.165) broke get_logger(): every request crashed
+# with "get_logger() takes 1 positional argument". 1.46.1 fixed it; only that release is excluded.
+api = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "opentelemetry-api!=1.46.0"]
 test = ["pytest>=8", "httpx>=0.27,<1"]
 
 [tool.setuptools.packages.find]
