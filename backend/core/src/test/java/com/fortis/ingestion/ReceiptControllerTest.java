@@ -50,7 +50,8 @@ import com.fortis.identity.OidcAccounts;
  */
 @WebMvcTest(ReceiptController.class)
 @Import({ReceiptService.class, InMemoryReceiptRepository.class, InMemoryOutbox.class, ClockConfig.class,
-        SecurityConfig.class, NoLoginUsersConfig.class, CurrentUser.class, AllowAllConsents.class})
+        SecurityConfig.class, NoLoginUsersConfig.class, CurrentUser.class, AllowAllConsents.class,
+        com.fortis.support.UntrackedWorkflows.class})
 class ReceiptControllerTest {
 
     @MockitoBean

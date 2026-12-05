@@ -137,6 +137,19 @@ class PriceCheckIntegrationTest {
                 .param("p", provider).query().singleRow();
         assertThat(run.get("user_id")).isNull();
         assertThat(run).containsEntry("status", "SUCCEEDED").containsEntry("model_id", "openai/gpt-oss-120b");
+
+        // The orchestrator recorded one PRICE_CHECK run, for the user who started the lookup only.
+        assertThat(priceCheckRun(user)).containsEntry("status", "COMPLETED").containsEntry("outcome", "COMPLETED")
+                .containsEntry("attempts", 1);
+        assertThat(jdbc.sql("SELECT count(*) FROM workflow_runs WHERE user_id = :u").param("u", other)
+                .query(Integer.class).single()).isZero();
+    }
+
+    private java.util.Map<String, Object> priceCheckRun(UUID owner) {
+        return jdbc.sql("""
+                        SELECT r.status, r.outcome, s.attempts FROM workflow_runs r JOIN workflow_steps s ON s.run_id = r.id
+                         WHERE r.user_id = :u AND r.workflow = 'PRICE_CHECK'""")
+                .param("u", owner).query().singleRow();
     }
 
     @Test
@@ -188,6 +201,8 @@ class PriceCheckIntegrationTest {
         mvc.perform(get(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("FAILED"));
         assertThat(jdbc.sql("SELECT error_code FROM research_lookups WHERE provider_name = :p").param("p", provider)
                 .query(String.class).single()).isEqualTo("AI_HTTP_503");
+        assertThat(priceCheckRun(user)).containsEntry("status", "FAILED").containsEntry("outcome", "AI_HTTP_503")
+                .containsEntry("attempts", ResearchWorker.MAX_ATTEMPTS);
         // A failed check can be started again.
         mvc.perform(post(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("CHECKING"));
     }
@@ -199,6 +214,7 @@ class PriceCheckIntegrationTest {
         when(client.lookup(any())).thenThrow(new AiServiceException("AI_HTTP_422"));
         worker.processDue();
         mvc.perform(get(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("FAILED"));
+        assertThat(priceCheckRun(user)).containsEntry("status", "FAILED").containsEntry("outcome", "AI_HTTP_422");
         assertThat(worker.processDue()).isZero();
     }
 

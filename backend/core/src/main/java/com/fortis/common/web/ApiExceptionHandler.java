@@ -106,7 +106,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
             ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class,
             RecommendationNotFoundException.class,
-            com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class})
+            com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class,
+            com.fortis.orchestration.WorkflowNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
