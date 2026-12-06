@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# V13 upgrade regression with legacy chat rows present before V11/V13.
+# Run only against a fresh, disposable PostgreSQL database. Never creates or drops a database.
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+psql_args=(-X -v ON_ERROR_STOP=1)
+relations="$(psql "${psql_args[@]}" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f');")"
+if [[ "$relations" != 0 ]]; then
+    echo 'Refusing V13 upgrade regression: public schema must be empty; use a fresh disposable database.' >&2
+    exit 1
+fi
+
+while IFS= read -r migration; do
+    version="${migration#V}"
+    version="${version%%_*}"
+    if (( version <= 10 )); then
+        echo "Applying $migration"
+        psql "${psql_args[@]}" -q -1 -f "$root/database/migrations/$migration"
+    fi
+done < <(cd "$root/database/migrations" && ls V*__*.sql | sort -V)
+
+psql "${psql_args[@]}" -q -1 <<'SQL'
+INSERT INTO users (id, identity_ref) VALUES
+ ('00000000-0000-4000-8000-000000000091','v13-chat-expired'),
+ ('00000000-0000-4000-8000-000000000092','v13-chat-short-retention');
+INSERT INTO chat_sessions (id,user_id,created_at,retention_until) VALUES
+ ('f0000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000091','2020-01-01T00:00:00Z','2020-01-02T00:00:00Z'),
+ ('f0000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000092','2020-01-01T00:00:00Z','2020-01-13T00:00:00Z');
+INSERT INTO chat_messages (id,user_id,session_id,role,content,created_at) VALUES
+ ('f1000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000091','f0000000-0000-4000-8000-000000000091','USER','legacy content past session deadline','2020-01-03T00:00:00Z'),
+ ('f1000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000092','f0000000-0000-4000-8000-000000000092','USER','legacy content inside session deadline','2020-01-03T00:00:00Z');
+SQL
+
+for migration in V11__privacy_and_provenance.sql V12__delivery_charges_identity_and_retention.sql V13__preserve_chat_retention_deadlines.sql; do
+    echo "Applying $migration"
+    psql "${psql_args[@]}" -q -1 -f "$root/database/migrations/$migration"
+done
+
+psql "${psql_args[@]}" -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM chat_message_contents WHERE message_id='f1000000-0000-4000-8000-000000000091')
+       OR NOT EXISTS (SELECT 1 FROM chat_messages WHERE id='f1000000-0000-4000-8000-000000000091'
+                      AND content_ref IS NULL AND content_purged_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'FAIL: V13 did not purge legacy content whose session deadline predates message creation';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM chat_message_contents c JOIN chat_sessions s USING (user_id)
+                    WHERE c.message_id='f1000000-0000-4000-8000-000000000092'
+                      AND c.retention_until=s.retention_until AND c.retention_until='2020-01-13T00:00:00Z') THEN
+        RAISE EXCEPTION 'FAIL: V13 changed a valid earlier session deadline';
+    END IF;
+    RAISE NOTICE 'PASS: V13 preserves or immediately enforces legacy chat retention deadlines';
+END $$;
+SQL

@@ -2,7 +2,7 @@
 
 Fortis helps users understand subscriptions from sources they authorize. PostgreSQL keeps the canonical records. Spring Boot checks users, consent, validation and transactions; Python receives authorized inputs and returns analysis. The database does not make payments or cancel subscriptions.
 
-Twelve ordered migration files create and harden 33 tables. V1–V7 replace the earlier initial schema and require a fresh database; V8–V12 add traceability, renewal provenance, consent enforcement, normalized source links, retention, delivery bookkeeping, case-insensitive email identity and timestamp triggers. For commands, tests and the migration boundary, use [database/README.md](database/README.md).
+Thirteen ordered migration files create and harden 33 tables. V1–V7 replace the earlier initial schema and require a fresh database; V8–V13 add traceability, renewal provenance, consent enforcement, normalized source links, retention, delivery bookkeeping, case-insensitive email identity, timestamp triggers, and V13 retention/reminder-link corrections. For commands, tests and the migration boundary, use [database/README.md](database/README.md).
 
 ## The 33 tables
 
@@ -109,6 +109,6 @@ The reminder worker and delivery audit exist; external push/email delivery still
 
 ## Testing and fixtures
 
-Run `PGDATABASE=fortis_test bash database/tests/run_tests.sh` against a fresh disposable database. It applies V1–V13, loads the seed twice, compares all fixture contents, and checks ownership, approvals, snapshots, proposals, deduplication, unknown/zero usage, finite money and deletion. The suite targets PostgreSQL 17.
+Run `PGDATABASE=fortis_test bash database/tests/run_tests.sh` against a fresh disposable database. It applies V1–V13, loads the seed twice, compares all fixture contents, and checks ownership, approvals, snapshots, proposals, deduplication, unknown/zero usage, finite money, deletion, and V13 constraints. `database/tests/v13_upgrade_test.sh` separately requires an empty disposable database, applies V1–V10, inserts legacy chat rows, then checks V11–V13 upgrade behavior. The suite targets PostgreSQL 17.
 
 Fixtures use synthetic names, reserved `.test` emails, protected fixture references and illustrative outputs. `ON CONFLICT DO NOTHING` prevents duplicate insertion and preserves existing values; it does not refresh fixtures after they change. Use a new disposable database to test a new fixture definition.

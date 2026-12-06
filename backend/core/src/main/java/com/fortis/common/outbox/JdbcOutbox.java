@@ -42,6 +42,9 @@ public class JdbcOutbox implements Outbox {
     @Override
     public void add(OutboxEvent.New event) {
         UUID userId = event.userId();
+        if (userId == null && isUserOwnedEvent(event.eventType())) {
+            throw new IllegalArgumentException("User-owned outbox events require an explicit owner");
+        }
         validatePayloadOwner(event.payload(), userId);
         // ON CONFLICT ... DO NOTHING: a second event with the same idempotency key is ignored.
         // CAST(... AS jsonb): we send the JSON as text and PostgreSQL turns it into JSONB.
@@ -59,17 +62,24 @@ public class JdbcOutbox implements Outbox {
                 .update();
     }
 
+    private static boolean isUserOwnedEvent(String eventType) {
+        return OutboxEvent.EventTypes.EVIDENCE_RECEIVED.equals(eventType)
+                || OutboxEvent.EventTypes.ANALYSIS_REQUESTED.equals(eventType)
+                || OutboxEvent.EventTypes.REMINDER_DUE.equals(eventType);
+    }
+
     private static void validatePayloadOwner(Map<String, Object> payload, UUID ownerId) {
-        Object raw = payload.get("userId");
-        if (raw == null) raw = payload.get("user_id");
-        if (raw == null) return; // ownership is supplied explicitly by the producer
-        try {
-            UUID payloadOwner = UUID.fromString(raw.toString());
-            if (!payloadOwner.equals(ownerId)) {
-                throw new IllegalArgumentException("Outbox payload owner does not match explicit event owner");
+        for (String key : List.of("userId", "user_id")) {
+            Object raw = payload.get(key);
+            if (raw == null) continue;
+            try {
+                UUID payloadOwner = UUID.fromString(raw.toString());
+                if (!payloadOwner.equals(ownerId)) {
+                    throw new IllegalArgumentException("Outbox payload owner does not match explicit event owner");
+                }
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Outbox payload has an invalid or mismatched " + key, e);
             }
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Outbox payload has an invalid or mismatched user id", e);
         }
     }
 
