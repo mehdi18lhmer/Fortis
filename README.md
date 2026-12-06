@@ -30,7 +30,7 @@ cd ai/service && python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]" && python -m pytest   # Python analyzer tests
 ```
 
-New accounts start empty. Google sign-in requires the provider setup below. Password sign-in, Gmail mailbox access, and receipt forwarding are still pending.
+New accounts start empty. Google and Auth0-hosted email/password sign-in require the provider setup below. Gmail mailbox access and receipt forwarding are still pending.
 
 ## Production identity and profile API
 
@@ -62,14 +62,45 @@ After provider sign-in, send the JWT access token in `Authorization: Bearer …`
 
 The backend uses the provider's token for each request.
 
-### Google sign-in in Expo
+### Google and email/password sign-in in Expo
 
-The Google button uses an Auth0 Google social connection with Authorization
-Code and PKCE. In Auth0, create a Native application and a Fortis API with a
-dedicated RS256 audience. Enable the Google connection for the Native app and
-register `ma.fortis.app://sign-up` as an allowed callback URL. Configure the Google
-OAuth client in Auth0 with your Google credentials and register Auth0's callback
-URL with Google.
+Both methods use the Auth0 Native application and Fortis API with a dedicated
+RS256 audience, Authorization Code and PKCE. Register
+`ma.fortis.app://sign-up` as an allowed callback URL.
+
+The Google button uses an Auth0 Google social connection. Enable it for the
+Native app, configure the Google OAuth client in Auth0, and register Auth0's
+callback URL with Google.
+
+Email/password uses Auth0 Universal Login and the tenant's database connection.
+Enable that connection for the Native app and enable its email-verification
+flow. Register `ma.fortis.app://sign-up` as an allowed application callback
+URL. Configure the tenant's verification email and deploy this Post Login
+Action:
+
+```js
+exports.onExecutePostLogin = async (event, api) => {
+  const strategy = event.connection.strategy;
+  const emailVerified = event.user.email_verified === true;
+  if (strategy === "auth0" && !emailVerified) {
+    api.access.deny("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.");
+    return;
+  }
+  api.accessToken.setCustomClaim("https://fortis.app/connection_strategy", strategy);
+  api.accessToken.setCustomClaim("https://fortis.app/email_verified", emailVerified);
+};
+```
+
+The Action must run for both supported login connections. The backend accepts
+only the `auth0` and `google-oauth2` strategies and rejects tokens without these
+signed claims, so a missing Action fails closed.
+
+Auth0 sends and verifies the email link. After verifying, the user returns to
+Fortis and signs in again. Fortis does not receive or store passwords, send
+verification emails, or generate verification codes. The backend requires the
+signed claims above and rejects tokens missing them or identifying an
+unverified database login. UserInfo is used only for optional display details;
+its availability does not determine whether an otherwise valid session opens.
 
 Use the same issuer, API identifier, and native client ID on both sides.
 Set the following Expo build variables in
@@ -82,6 +113,7 @@ Set the following Expo build variables in
 | `EXPO_PUBLIC_OIDC_CLIENT_ID` | Auth0 Native application's public client ID |
 | `EXPO_PUBLIC_OIDC_AUDIENCE` | Same Fortis API identifier as the backend |
 | `EXPO_PUBLIC_OIDC_GOOGLE_CONNECTION` | Optional connection name, defaults to `google-oauth2` |
+| `EXPO_PUBLIC_OIDC_DATABASE_CONNECTION` | Auth0 database connection name, defaults to `Username-Password-Authentication` |
 
 The `ma.fortis.app` scheme in `mobile/app.json` applies to both the Android
 package and the iOS bundle. Rebuild the development or standalone app after
@@ -92,7 +124,9 @@ uses bearer headers and has no browser cookie session.
 Google OAuth secrets belong in Auth0. Native Fortis stores the verified
 access token in its versioned SecureStore entry. When it expires, Fortis clears
 the entry and requires a new sign-in. Signing out waits for credential deletion
-and shows an error if the device reports a failure.
+and shows an error if the device reports a failure. Live email/password
+verification and Google sign-in must be tested against the configured Auth0
+tenant before production use.
 
 ### OAuth token encryption key rotation
 

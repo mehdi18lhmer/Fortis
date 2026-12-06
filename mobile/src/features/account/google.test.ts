@@ -39,6 +39,13 @@ async function googleSignIn() {
   return useGoogleSignIn();
 }
 
+async function emailPasswordSignIn(mode: "signup" | "login", email: string) {
+  const { useEmailPasswordSignIn } = await import("./emailPassword");
+  // React's hooks are mocked in this file, so the hook runs as a plain function outside a component.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  return useEmailPasswordSignIn(mode, email);
+}
+
 describe("Continue with Google", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -48,6 +55,7 @@ describe("Continue with Google", () => {
     vi.stubEnv("EXPO_PUBLIC_OIDC_CLIENT_ID", "fortis-native");
     vi.stubEnv("EXPO_PUBLIC_OIDC_AUDIENCE", apiUrl);
     vi.stubEnv("EXPO_PUBLIC_OIDC_GOOGLE_CONNECTION", "");
+    vi.stubEnv("EXPO_PUBLIC_OIDC_DATABASE_CONNECTION", "");
     vi.stubGlobal("fetch", fixture.fetch);
     fixture.useAuthRequest.mockReturnValue([{ codeVerifier: "pkce-verifier" }, null, fixture.prompt]);
     fixture.prompt.mockResolvedValue({ type: "success", params: { code: "provider-code" } });
@@ -170,5 +178,64 @@ describe("Continue with Google", () => {
     await expect(start()).resolves.toBe("unavailable");
     expect(fixture.useAuthRequest).toHaveBeenCalledWith(expect.anything(), null);
     expect(fixture.prompt).not.toHaveBeenCalled();
+  });
+
+  it("starts Auth0-hosted email sign-up with PKCE and opens a session before optional profile lookup", async () => {
+    const { start } = await emailPasswordSignIn("signup", "person@example.com");
+    expect(fixture.useAuthRequest).toHaveBeenCalledWith(expect.objectContaining({
+      usePKCE: true,
+      extraParams: {
+        audience: apiUrl,
+        connection: "Username-Password-Authentication",
+        prompt: "login",
+        screen_hint: "signup",
+        login_hint: "person@example.com",
+      },
+    }), expect.objectContaining({ authorizationEndpoint: `${issuer}/authorize` }));
+
+    await expect(start()).resolves.toBe("ok");
+    expect(fixture.fetch).toHaveBeenNthCalledWith(1, `${apiUrl}/v1/auth/session`, expect.anything());
+    expect(fixture.fetch).toHaveBeenNthCalledWith(2, `${issuer}/userinfo`, expect.anything());
+    expect(fixture.signIn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      kind: "oidc",
+      email: "test@example.com",
+    }));
+    expect(fixture.exchange).toHaveBeenCalledWith(expect.objectContaining({
+      extraParams: { code_verifier: "pkce-verifier" },
+    }), expect.anything());
+  });
+
+  it("does not require UserInfo to be available after the Fortis API validates the session", async () => {
+    fixture.fetch.mockImplementation(async (url) => {
+      if (url === `${apiUrl}/v1/auth/session`) return Response.json(verifiedSession());
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const { start } = await emailPasswordSignIn("login", "person@example.com");
+    expect(fixture.useAuthRequest).toHaveBeenCalledWith(expect.objectContaining({
+      extraParams: {
+        audience: apiUrl,
+        connection: "Username-Password-Authentication",
+        prompt: "login",
+        login_hint: "person@example.com",
+      },
+    }), expect.anything());
+
+    await expect(start()).resolves.toBe("ok");
+    expect(fixture.fetch).toHaveBeenCalledTimes(2);
+    expect(fixture.exchange).toHaveBeenCalledOnce();
+    expect(fixture.signIn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ email: "", name: "" }));
+  });
+
+  it("recognizes the Auth0 action's unverified-email denial without exposing provider text", async () => {
+    fixture.prompt.mockResolvedValue({
+      type: "error",
+      error: { code: "access_denied", description: "EMAIL_NOT_VERIFIED: Verify your email." },
+    });
+    const { start } = await emailPasswordSignIn("login", "person@example.com");
+
+    await expect(start()).resolves.toBe("verification-required");
+    expect(fixture.exchange).not.toHaveBeenCalled();
+    expect(fixture.fetch).not.toHaveBeenCalled();
+    expect(fixture.signIn).not.toHaveBeenCalled();
   });
 });

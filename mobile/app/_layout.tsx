@@ -66,7 +66,6 @@ export default function RootLayout() {
                 name="sign-up"
                 options={{ animation: "slide_from_right" }}
               />
-              <Stack.Screen name="verify" />
               <Stack.Screen name="(setup)/interests" />
               <Stack.Screen name="connect" />
               <Stack.Screen name="(setup)/all-set" options={{ animation: "fade", gestureEnabled: false }} />

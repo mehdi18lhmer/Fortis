@@ -1,5 +1,5 @@
-// Connect sources (design screen 4). Three ways in (features/account/flow.ts):
-//   • creating an account: Setup 5 of 5, Continue leads to "You're all set";
+// Connect sources. Three ways in (features/account/flow.ts):
+//   • creating an account: Setup 4 of 4, Continue leads to "You're all set";
 //   • right after logging in (?from=signin): Continue or Skip lead to Home;
 //   • Profile → Data sources (?from=profile): Done returns there.
 import * as Clipboard from "expo-clipboard";
@@ -84,7 +84,7 @@ export default function Connect() {
           // Just logged in: no setup steps, and no way back to the log-in screen.
           <ScreenHeader title={t("connect.title")} />
         ) : (
-          <SetupHeader step={5} onBack={back} />
+          <SetupHeader step={4} onBack={back} />
         )}
 
         <View style={styles.intro}>

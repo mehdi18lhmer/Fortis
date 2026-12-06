@@ -20,7 +20,9 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -37,6 +39,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 @Configuration
 public class SecurityConfig {
+
+    private static final String CONNECTION_STRATEGY_CLAIM = "https://fortis.app/connection_strategy";
+    private static final String EMAIL_VERIFIED_CLAIM = "https://fortis.app/email_verified";
 
     @Bean
     @Profile("!oidc")
@@ -90,6 +95,19 @@ public class SecurityConfig {
         OAuth2TokenValidator<Jwt> subjectValidator = new JwtClaimValidator<String>("sub",
                 subject -> subject != null && !subject.isBlank() && subject.length() <= 255
                         && !subject.endsWith("@clients"));
+        OAuth2TokenValidator<Jwt> authenticationMethodValidator = jwt -> {
+            Object strategy = jwt.getClaims().get(CONNECTION_STRATEGY_CLAIM);
+            Object emailVerified = jwt.getClaims().get(EMAIL_VERIFIED_CLAIM);
+            boolean supportedStrategy = "auth0".equals(strategy) || "google-oauth2".equals(strategy);
+            boolean validVerification = emailVerified instanceof Boolean
+                    && (!"auth0".equals(strategy) || Boolean.TRUE.equals(emailVerified));
+            if (supportedStrategy && validVerification) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "Required Fortis authentication claims are missing or invalid",
+                            null));
+        };
         OAuth2TokenValidator<Jwt> issuedAtValidator = new JwtClaimValidator<Instant>("iat",
                 issuedAt -> issuedAt != null && !issuedAt.isAfter(clock.instant().plusSeconds(60)));
 
@@ -106,7 +124,8 @@ public class SecurityConfig {
             return claimsConverter.convert(claims);
         });
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
-                tokenType, audienceValidator, partyValidator, subjectValidator, issuedAtValidator));
+                tokenType, audienceValidator, partyValidator, subjectValidator, authenticationMethodValidator,
+                issuedAtValidator));
         return decoder;
     }
 
