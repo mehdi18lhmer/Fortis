@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "../src/api/client";
 import { useApiSession } from "../src/api/session";
 import { Fori } from "../src/components/fori/Fori";
+import { GlassDock } from "../src/components/GlassDock";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
@@ -470,7 +471,7 @@ export default function Chat() {
           </View>
         </ScrollView>
 
-        <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={[styles.composer, { paddingBottom: inCall ? Math.max(insets.bottom, 12) : 10 }]}>
           {inCall ? (
             <View style={styles.callBar} accessibilityLiveRegion="polite">
               <View style={styles.callDot} />
@@ -524,6 +525,7 @@ export default function Chat() {
             {t("chat.disclaimer")}
           </T>
         </View>
+        {!inCall ? <View style={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: Math.max(insets.bottom, 12) }}><GlassDock selected="chat" /></View> : null}
       </KeyboardAvoidingView>
       <TopScrim />
     </View>
