@@ -5,6 +5,8 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { LayoutAnimation, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GlassDock } from "../src/components/GlassDock";
+import { useTabBarSpace } from "../src/components/TabBar";
 import { Icon, type IconName } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
@@ -46,6 +48,7 @@ function copyFor(alert: SubscriptionAlert, sub: Subscription): { title: string; 
 export default function Alerts() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const dockSpace = useTabBarSpace();
   const { state, markRead, markAllRead, setReminderDays } = useSubscriptions();
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -104,7 +107,7 @@ export default function Alerts() {
   return (
     <View style={styles.screen}>
       <SkyBackground />
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: dockSpace }]} showsVerticalScrollIndicator={false}>
         <ScreenHeader
           title={t("alerts.title")}
           left={<IconButton icon="arrowLeft" label={t("common.back")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))} />}
@@ -165,6 +168,7 @@ export default function Alerts() {
           </Tap>
         </View>
       </ScrollView>
+      <View style={{ position: "absolute", left: 18, right: 18, bottom: Math.max(insets.bottom, 12) }}><GlassDock selected="alerts" /></View>
       <TopScrim />
     </View>
   );
