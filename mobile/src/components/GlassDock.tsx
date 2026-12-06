@@ -8,6 +8,7 @@ import { Icon, type IconName } from "./Icon";
 import { Tap } from "./Tap";
 
 export const DOCK_ITEMS = [
+  { name: "home", icon: "home", label: "tabs.home", route: "/(tabs)/home" },
   { name: "chat", icon: "chat", label: "tabs.chat", route: "/chat" },
   { name: "subscriptions", icon: "subs", label: "tabs.subs", route: "/(tabs)/subscriptions" },
   { name: "insights", icon: "bulb", label: "tabs.insights", route: "/(tabs)/insights" },
@@ -15,7 +16,7 @@ export const DOCK_ITEMS = [
   { name: "profile", icon: "user", label: "tabs.profile", route: "/(tabs)/profile" },
 ] as const;
 
-/** Shared five-destination dock; native glass is optional and never sacrifices contrast. */
+/** Shared navigation dock; native glass is optional and never sacrifices contrast. */
 export function GlassDock({ selected, onSelect }: { selected?: string; onSelect?: (name: string) => void }) {
   const router = useRouter();
   // Start opaque until the accessibility preference is known.
