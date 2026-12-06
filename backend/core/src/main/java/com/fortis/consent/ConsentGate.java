@@ -19,6 +19,9 @@ public interface ConsentGate {
      */
     boolean isActive(UUID userId, String sourceType, String purpose);
 
+    /** True if the user has an active consent for this source, purpose and provider scope. */
+    boolean isActiveForProvider(UUID userId, String sourceType, String purpose, String provider);
+
     /** The consent text version the app must show when asking (see ConsentService). */
     String currentPolicyVersion();
 
@@ -28,6 +31,12 @@ public interface ConsentGate {
      */
     default void requireActive(UUID userId, String sourceType, String purpose) {
         if (!isActive(userId, sourceType, purpose)) {
+            throw new ConsentRequiredException(sourceType, purpose, currentPolicyVersion());
+        }
+    }
+
+    default void requireActiveForProvider(UUID userId, String sourceType, String purpose, String provider) {
+        if (!isActiveForProvider(userId, sourceType, purpose, provider)) {
             throw new ConsentRequiredException(sourceType, purpose, currentPolicyVersion());
         }
     }

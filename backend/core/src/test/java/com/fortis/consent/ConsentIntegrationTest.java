@@ -135,6 +135,24 @@ class ConsentIntegrationTest {
     }
 
     @Test
+    void emailProviderConsentsAreIndependent() throws Exception {
+        grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{\"provider\":\"GMAIL\"}", POLICY))
+                .andExpect(status().isCreated());
+        grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{\"provider\":\"OUTLOOK\"}", POLICY))
+                .andExpect(status().isCreated());
+
+        assertThat(activeRows(user)).isEqualTo(2);
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "GMAIL")).isTrue();
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "OUTLOOK")).isTrue();
+
+        grant(user, body("EMAIL_RECEIPT", "DISCOVERY",
+                "{\"provider\":\"GMAIL\",\"folders\":[\"INBOX\"]}", POLICY)).andExpect(status().isCreated());
+        assertThat(activeRows(user)).isEqualTo(2);
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "GMAIL")).isTrue();
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "OUTLOOK")).isTrue();
+    }
+
+    @Test
     void anOutdatedConsentTextIs409AndNothingIsStored() throws Exception {
         grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{}", "consent-v0"))
                 .andExpect(status().isConflict())

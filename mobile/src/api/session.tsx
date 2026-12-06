@@ -14,6 +14,7 @@ type Status = "loading" | "signedOut" | "signedIn" | "storageError";
 interface SessionStore {
   status: Status;
   session: ApiSession | null;
+  loginGeneration: number;
   signIn(session: ApiSession): Promise<void>;
   signOut(): Promise<void>;
   retryStorage(): void;
@@ -24,6 +25,7 @@ const SessionContext = createContext<SessionStore | null>(null);
 export function ApiSessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [session, setSession] = useState<ApiSession | null>(null);
+  const [loginGeneration, setLoginGeneration] = useState(0);
   const currentSession = useRef<ApiSession | null>(null);
   const queue = useRef(Promise.resolve());
   const updateSession = useCallback((next: ApiSession | null) => {
@@ -67,6 +69,7 @@ export function ApiSessionProvider({ children }: { children: ReactNode }) {
     if (Platform.OS !== "web") await persistSession(SecureStore, clean, config);
     updateSession(clean);
     setStatus("signedIn");
+    setLoginGeneration((generation) => generation + 1);
   }), [enqueue, updateSession]);
 
   const signOut = useCallback(() => enqueue(async () => {
@@ -101,8 +104,8 @@ export function ApiSessionProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [session, enqueue, updateSession]);
 
-  const value = useMemo(() => ({ status, session, signIn, signOut, retryStorage }),
-    [status, session, signIn, signOut, retryStorage]);
+  const value = useMemo(() => ({ status, session, loginGeneration, signIn, signOut, retryStorage }),
+    [status, session, loginGeneration, signIn, signOut, retryStorage]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

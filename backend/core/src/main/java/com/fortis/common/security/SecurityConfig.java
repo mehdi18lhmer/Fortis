@@ -47,7 +47,7 @@ public class SecurityConfig {
 
     @Bean
     @Profile("oidc")
-    SecurityFilterChain oidcSecurity(HttpSecurity http, JwtDecoder decoder) throws Exception {
+    SecurityFilterChain oidcSecurity(HttpSecurity http, @Qualifier("oidcDecoder") JwtDecoder decoder) throws Exception {
         configureApi(http);
         return http.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.decoder(decoder))).build();
     }
@@ -129,9 +129,9 @@ public class SecurityConfig {
     private void configureApi(HttpSecurity http) {
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/ping", "/actuator/health", "/error").permitAll()
-                        // Google's browser redirect carries no Fortis login: the single-use OAuth state
-                        // (ConnectionService.callback) identifies the user instead.
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/connections/email/callback").permitAll()
+                        // Provider redirects carry no Fortis login: the single-use OAuth state identifies the user.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/v1/connections/email/callback", "/v1/connections/outlook/callback").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable());

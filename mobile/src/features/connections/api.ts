@@ -16,7 +16,7 @@ export interface ApiLastScan {
 
 export interface ApiConnection {
   id: string;
-  provider: "GMAIL";
+  provider: "GMAIL" | "OUTLOOK";
   account: string | null;
   status: ConnectionStatus;
   scopes: string[];
@@ -28,10 +28,13 @@ export interface ApiConnection {
 
 export interface ApiConnectionList {
   gmailAvailable: boolean;
+  outlookAvailable: boolean;
+  outlookScanPending?: boolean;
   connections: ApiConnection[];
 }
 
 export type GmailResult = "connected" | "denied" | "failed";
+export type OutlookResult = "connected" | "denied" | "failed" | "admin_required";
 
 export function listConnections(session: ApiSession, signal?: AbortSignal) {
   return apiGet<ApiConnectionList>(session, "/v1/connections", { signal });
@@ -41,8 +44,16 @@ export function startGmailConnection(session: ApiSession, returnUri: string) {
   return apiSend<{ authorizationUrl: string }>(session, "POST", "/v1/connections/email/start", { returnUri });
 }
 
+export function startOutlookConnection(session: ApiSession, returnUri: string) {
+  return apiSend<{ authorizationUrl: string }>(session, "POST", "/v1/connections/outlook/start", { returnUri });
+}
+
 export function scanGmail(session: ApiSession) {
   return apiSend<{ connectionId: string }>(session, "POST", "/v1/connections/email/scan");
+}
+
+export function scanOutlook(session: ApiSession) {
+  return apiSend<{ connectionId: string }>(session, "POST", "/v1/connections/outlook/scan");
 }
 
 export function disconnect(session: ApiSession, id: string) {
@@ -52,6 +63,11 @@ export function disconnect(session: ApiSession, id: string) {
 /** The user's current (not disconnected) Gmail connection, if any. */
 export function liveGmail(list: ApiConnectionList | undefined): ApiConnection | undefined {
   return list?.connections.find((c) => c.provider === "GMAIL" && c.revokedAt === null && c.status !== "REVOKED");
+}
+
+/** The user's current (not disconnected) Outlook connection, if any. */
+export function liveOutlook(list: ApiConnectionList | undefined): ApiConnection | undefined {
+  return list?.connections.find((c) => c.provider === "OUTLOOK" && c.revokedAt === null && c.status !== "REVOKED");
 }
 
 /** True while the latest scan is still running (the screen checks again shortly). */
@@ -64,4 +80,10 @@ export function gmailResult(url: string): GmailResult {
   const match = /[?&]gmail=([a-z]+)/.exec(url);
   const value = match?.[1];
   return value === "connected" || value === "denied" ? value : "failed";
+}
+
+export function outlookResult(url: string): OutlookResult {
+  const match = /[?&]outlook=([a-z_]+)/.exec(url);
+  const value = match?.[1];
+  return value === "connected" || value === "denied" || value === "admin_required" ? value : "failed";
 }

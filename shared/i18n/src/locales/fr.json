@@ -105,6 +105,14 @@
       "title": "Gmail",
       "body": "Gérez l’autorisation de rechercher vos reçus d’abonnement."
     },
+    "outlook": {
+      "title": "Outlook",
+      "body": "Gérez la recherche manuelle de reçus d’abonnement."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "body": "Connectez Outlook pour rechercher des reçus d’abonnement à votre demande."
+    },
     "upload": {
       "title": "Importer un reçu",
       "body": "Facture PDF ou capture d’écran."
@@ -397,7 +405,7 @@
     "permissionSaved": "Autorisation de recherche dans Gmail enregistrée",
     "permissionInactive": "Recherche dans Gmail désactivée",
     "draftTerms": "Consentement provisoire. En acceptant, vous autorisez Fortis à utiliser ces e-mails de facturation d’un compte Gmail que vous autoriserez ensuite pour trouver vos abonnements. Vous pouvez retirer cette autorisation ici.",
-    "replacePermission": "Cette autorisation remplacera votre autorisation actuelle de recherche par e-mail.",
+    "replacePermission": "Cette autorisation met à jour votre autorisation Gmail.",
     "termsUnavailable": "Le texte actuel de l’autorisation est indisponible dans cette version de Fortis.",
     "allow": "Autoriser la recherche de reçus",
     "revoke": "Retirer l’autorisation",
@@ -422,6 +430,61 @@
       "connected": "Gmail connecté. Fortis cherche des reçus.",
       "denied": "Gmail n’a pas été connecté : l’accès en lecture à Gmail est nécessaire.",
       "failed": "Gmail n’a pas pu être connecté. Réessayez."
+    }
+  },
+  "outlook": {
+    "title": "Autorisation Outlook",
+    "heading": "Trouvez vos reçus d’abonnement dans Outlook",
+    "body": "Outlook est connecté uniquement pour accéder à la boîte mail ; cela ne change pas votre connexion à Fortis. Microsoft accorde Mail.Read pour toute la boîte, mais Fortis ne recherche que les e-mails de facturation dans la boîte de réception lorsque vous touchez « Vérifier ». Aucun scan automatique.",
+    "readTitle": "Ce que fait Fortis",
+    "read1": "Mail.Read couvre toute la boîte. Fortis recherche les e-mails de la boîte de réception liés aux abonnements, pas les autres messages.",
+    "read2": "Fortis ne lit les détails des messages correspondants qu’après votre demande. Aucun scan en arrière-plan.",
+    "read3": "Le texte sélectionné est envoyé au service Discovery de Fortis pour extraction et peut être traité par son fournisseur d’IA.",
+    "foriA11y": "Fori recherche dans Outlook",
+    "account": "Outlook",
+    "manage": "Autorisations",
+    "checking": "Vérification de votre autorisation Outlook…",
+    "signInRequired": "Connectez-vous à Fortis pour connecter Outlook.",
+    "loadError": "Fortis n’a pas pu charger votre autorisation Outlook.",
+    "loadConnectionError": "Fortis n’a pas pu charger votre connexion Outlook.",
+    "updateError": "Fortis n’a pas pu confirmer la modification. Vérifiez l’état actuel et réessayez si nécessaire.",
+    "actionError": "Cela n’a pas marché. Vérifiez votre connexion et réessayez.",
+    "serverUnavailable": "La connexion Outlook n’est pas encore disponible sur ce serveur.",
+    "permissionSaved": "Autorisation Outlook enregistrée",
+    "permissionInactive": "Recherche dans Outlook désactivée",
+    "draftTerms": "Consentement provisoire. En acceptant, vous autorisez Fortis à traiter les e-mails de la boîte de réception liés aux abonnements du compte Outlook que vous autoriserez. L’autorisation Mail.Read de Microsoft est plus large et peut accéder à toute la boîte ; Fortis limite ses recherches aux messages liés aux abonnements et ne lance un scan qu’à votre demande. Vous pouvez retirer l’autorisation Fortis ici.",
+    "termsUnavailable": "Le texte actuel de l’autorisation est indisponible dans cette version de Fortis.",
+    "allowAndConnect": "Autoriser et connecter Outlook",
+    "updatePermission": "Accepter l’autorisation mise à jour",
+    "revoke": "Retirer l’autorisation",
+    "connect": "Connecter Outlook",
+    "reconnect": "Reconnecter Outlook",
+    "reconnectNeeded": "Microsoft ne permet plus à Fortis de lire ce compte. Reconnectez-le pour continuer.",
+    "connectedAs": "Connecté : {{account}}",
+    "checkNow": "Rechercher des e-mails d’abonnement",
+    "disconnect": "Déconnecter Outlook",
+    "disconnectTitle": "Déconnecter Outlook ?",
+    "disconnectBody": "Fortis supprime son jeton Outlook enregistré et cesse tout accès futur. Microsoft peut encore afficher Fortis comme application autorisée ; retirez-la aussi dans les paramètres de votre compte ou organisation Microsoft pour révoquer cette autorisation. Les abonnements confirmés restent.",
+    "review": "Voir ce que Fortis a trouvé",
+    "scanNever": "Pas encore vérifié. Fortis ne lancera un scan que lorsque vous toucherez le bouton.",
+    "scanRunning": "Recherche d’e-mails d’abonnement dans la boîte de réception…",
+    "scanStatusUnavailable": "Le statut de la vérification est indisponible. Actualisez pour réessayer.",
+    "scanStatusTimeout": "La vérification est toujours en attente. Actualisez pour consulter son statut.",
+    "refreshStatus": "Actualiser le statut",
+    "scanDone": "Dernière vérification {{when}} : {{emails}} nouveaux messages, {{receipts}} à vérifier.",
+    "scanFailed": "La dernière vérification n’a pas abouti. Réessayez plus tard.",
+    "browserClosed": "La connexion Microsoft a été fermée. Aucune boîte n’a été connectée.",
+    "later": "Pas maintenant",
+    "promptTitle": "Connecter Outlook ?",
+    "promptBody": "Connectez Outlook pour trouver vos reçus d’abonnement. Si vous ignorez cette étape, Fortis vous le redemandera à votre prochaine connexion.",
+    "promptConnect": "Connecter",
+    "promptCheckFailedTitle": "Autorisation Outlook non vérifiée",
+    "promptCheckFailedBody": "Fortis n’a pas pu vérifier votre connexion Outlook. Réessayez dans Sources.",
+    "result": {
+      "connected": "Outlook est connecté. Aucun scan n’a commencé ; touchez le bouton pour chercher des e-mails quand vous le souhaitez.",
+      "denied": "Outlook n’a pas été connecté. Fortis n’a pas scanné votre boîte.",
+      "failed": "Outlook n’a pas pu être connecté. Réessayez.",
+      "admin_required": "Votre organisation Microsoft professionnelle ou scolaire doit faire approuver cette application par un administrateur. Fortis ne peut pas scanner avant cette approbation."
     }
   },
   "usage": {

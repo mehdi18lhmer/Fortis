@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiSession } from "../../api/client";
-import { grantGmailDiscoveryConsent, listConsents, revokeConsent } from "./api";
+import { grantGmailDiscoveryConsent, grantOutlookDiscoveryConsent, listConsents, revokeConsent } from "./api";
 
 const session: ApiSession = {
   kind: "oidc",
@@ -17,6 +17,10 @@ const terms = {
   purpose: "DISCOVERY",
   scope: { provider: "GMAIL" },
   policyVersion: "consent-v1-draft",
+};
+const outlookTerms = {
+  ...terms,
+  scope: { provider: "OUTLOOK" },
 };
 const consent = { ...terms, id: "consent-1", active: true, revokedAt: null, grantedAt: "2026-12-01T09:00:00Z" };
 
@@ -38,6 +42,18 @@ describe("Gmail discovery consent API", () => {
       method: "GET",
       headers: expect.objectContaining({ Authorization: "Bearer test-token" }),
     }));
+  });
+
+  describe("Outlook discovery consent API", () => {
+    it("submits a separate Outlook-scoped consent", async () => {
+      const fetchImpl = respond(Response.json({ ...consent, scope: outlookTerms.scope }, { status: 201 }));
+
+      await grantOutlookDiscoveryConsent(session);
+      expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(outlookTerms),
+      }));
+    });
   });
 
   it("submits the exact Gmail discovery terms shown by the app", async () => {

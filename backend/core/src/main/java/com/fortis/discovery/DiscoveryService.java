@@ -84,7 +84,11 @@ public class DiscoveryService {
         // EMAIL_RECEIPT + DISCOVERY, a pasted receipt DOCUMENT_UPLOAD + DISCOVERY.
         boolean fromEmail = EMAIL_SOURCE.equals(evidence.findSourceType(userId, evidenceId).orElse(null));
         String consentSource = fromEmail ? EMAIL_SOURCE : ReceiptService.CONSENT_SOURCE;
-        if (!consents.isActive(userId, consentSource, ReceiptService.CONSENT_PURPOSE)) {
+        String provider = fromEmail ? evidence.findConnectionProvider(userId, evidenceId).orElse(null) : null;
+        boolean consentActive = provider == null
+                ? consents.isActive(userId, consentSource, ReceiptService.CONSENT_PURPOSE)
+                : consents.isActiveForProvider(userId, consentSource, ReceiptService.CONSENT_PURPOSE, provider);
+        if (!consentActive) {
             transaction.executeWithoutResult(tx -> {
                 evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, null);
                 evidence.markMessageOutcome(userId, evidenceId, "FAILED");
