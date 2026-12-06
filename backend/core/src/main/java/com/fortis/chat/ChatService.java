@@ -31,6 +31,8 @@ public class ChatService {
 
     static final int MAX_TOOL_ROUNDS = 3;
     static final int HISTORY_TURNS = 20;
+    /** How many past questions and answers the app shows when the chat opens again. */
+    static final int SHOWN_MESSAGES = 100;
     static final String FALLBACK_ANSWER = "Sorry, I can't answer that right now. Your subscriptions and renewals"
             + " are still up to date on the Subscriptions screen.";
 
@@ -64,7 +66,7 @@ public class ChatService {
 
     /** What the agent loop produced. @param runStatus the agent_runs status */
     private record Outcome(String answer, boolean fallback, String runStatus, List<String> toolsUsed,
-            ChatStepResponse.Agent agent) {
+            ChatStepResponse.Agent agent, List<ChatAction> actions) {
     }
 
     /**
@@ -88,8 +90,30 @@ public class ChatService {
                     outcome.answer(), outcome.toolsUsed(), runId, now);
             chats.touchSession(userId, question.sessionId(), now, now.plus(retention));
             return new ChatReply(question.sessionId(), answer.id(), outcome.answer(), outcome.toolsUsed(),
-                    outcome.fallback(), answer.createdAt());
+                    outcome.fallback(), answer.createdAt(), outcome.actions());
         });
+    }
+
+    /** The user's latest conversation that has not expired, to show again (ADR 0009); NONE if there is none. */
+    public ChatHistory latest(UUID userId) {
+        return chats.latestSession(userId, clock.instant())
+                .map(session -> new ChatHistory(session.id(), session.retentionUntil(),
+                        chats.shownMessages(userId, session.id(), SHOWN_MESSAGES).stream()
+                                .map(m -> new ChatHistory.Message(m.id(), m.role(), m.content(), m.toolNames(),
+                                        m.fallback(), m.createdAt()))
+                                .toList()))
+                .orElse(ChatHistory.NONE);
+    }
+
+    /**
+     * Deletes one of the user's conversations now ("New chat"). The agent_runs audit rows stay: they hold no text.
+     *
+     * @throws ChatSessionNotFoundException if it is not this user's (or already deleted)
+     */
+    public void delete(UUID userId, UUID sessionId) {
+        if (!tx.execute(status -> chats.deleteSession(userId, sessionId))) {
+            throw new ChatSessionNotFoundException();
+        }
     }
 
     private Question save(UUID userId, UUID sessionId, String text) {
@@ -113,6 +137,7 @@ public class ChatService {
                 .toList();
         List<ChatStepRequest.ToolRound> rounds = new ArrayList<>();
         List<String> used = new ArrayList<>();
+        List<ChatStepRequest.ToolResult> allResults = new ArrayList<>();
         ChatStepResponse.Agent lastAgent = null;
 
         for (int step = 0; step <= MAX_TOOL_ROUNDS; step++) {
@@ -133,7 +158,8 @@ public class ChatService {
                     if (response.answer() == null || response.answer().isBlank()) {
                         return fallback("FALLBACK_USED", "AI_EMPTY_ANSWER", used, lastAgent);
                     }
-                    return new Outcome(response.answer().strip(), false, "SUCCEEDED", List.copyOf(used), lastAgent);
+                    return new Outcome(response.answer().strip(), false, "SUCCEEDED", List.copyOf(used), lastAgent,
+                            ChatAction.from(allResults));
                 }
                 case ChatStepResponse.TOOL_CALLS -> {
                     List<ChatStepRequest.ToolCall> calls = response.toolCalls() == null ? List.of() : response.toolCalls();
@@ -151,6 +177,7 @@ public class ChatService {
                         used.add(call.name());
                     }
                     rounds.add(new ChatStepRequest.ToolRound(calls, results));
+                    allResults.addAll(results);
                 }
                 case ChatStepResponse.REJECTED -> {
                     return fallback("REJECTED_BY_VALIDATOR", "REJECTED_" + response.rejectionReason(), used, lastAgent);
@@ -166,6 +193,6 @@ public class ChatService {
     private Outcome fallback(String runStatus, String code, List<String> used, ChatStepResponse.Agent agent) {
         // A code only: never the question, the answer or a tool result (§13).
         log.warn("chat fallback: {}", code);
-        return new Outcome(FALLBACK_ANSWER, true, runStatus, List.copyOf(used), agent);
+        return new Outcome(FALLBACK_ANSWER, true, runStatus, List.copyOf(used), agent, List.of());
     }
 }

@@ -155,6 +155,62 @@ public class ChatRepository {
                 .single();
     }
 
+    /** A conversation the app shows again. @param retentionUntil when it will be deleted */
+    public record Session(UUID id, Instant retentionUntil) {
+    }
+
+    /** A stored question or answer, as the app shows it. @param fallback the answer was Fortis's fixed fallback */
+    public record Shown(UUID id, String role, String content, List<String> toolNames, boolean fallback, Instant createdAt) {
+    }
+
+    /** The user's most recent conversation that has not expired, if any. */
+    public java.util.Optional<Session> latestSession(UUID userId, Instant now) {
+        return jdbc.sql("""
+                        SELECT id, retention_until FROM chat_sessions
+                         WHERE user_id = :userId AND (retention_until IS NULL OR retention_until > :now)
+                         ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC
+                         LIMIT 1
+                        """)
+                .param("userId", userId)
+                .param("now", utc(now))
+                .query((rs, n) -> new Session(rs.getObject("id", UUID.class),
+                        rs.getObject("retention_until", OffsetDateTime.class) == null ? null
+                                : rs.getObject("retention_until", OffsetDateTime.class).toInstant()))
+                .optional();
+    }
+
+    /** The last `limit` questions and answers of the session, oldest first, with each answer's fallback flag. */
+    public List<Shown> shownMessages(UUID userId, UUID sessionId, int limit) {
+        List<Shown> newestFirst = jdbc.sql("""
+                        SELECT m.id, m.role, m.content, m.tool_names_json::text AS tools, m.created_at,
+                               (m.role = 'ASSISTANT' AND COALESCE(r.status, 'FALLBACK_USED') <> 'SUCCEEDED') AS fallback
+                          FROM chat_messages m
+                          LEFT JOIN agent_runs r ON r.id = m.agent_run_id
+                         WHERE m.user_id = :userId AND m.session_id = :sessionId
+                           AND m.role IN ('USER', 'ASSISTANT') AND m.content IS NOT NULL
+                         ORDER BY m.created_at DESC, m.id DESC
+                         LIMIT :limit
+                        """)
+                .param("userId", userId)
+                .param("sessionId", sessionId)
+                .param("limit", limit)
+                .query((rs, n) -> new Shown(rs.getObject("id", UUID.class), rs.getString("role"), rs.getString("content"),
+                        List.of(json.readValue(rs.getString("tools"), String[].class)), rs.getBoolean("fallback"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+                .list();
+        List<Shown> shown = new ArrayList<>(newestFirst);
+        Collections.reverse(shown);
+        return shown;
+    }
+
+    /** Deletes one of the user's conversations and its messages. @return false if it is not this user's */
+    public boolean deleteSession(UUID userId, UUID sessionId) {
+        return jdbc.sql("DELETE FROM chat_sessions WHERE user_id = :userId AND id = :id")
+                .param("userId", userId)
+                .param("id", sessionId)
+                .update() > 0;
+    }
+
     /** Deletes expired conversations; their messages go with them (ON DELETE CASCADE). */
     public int deleteExpired(Instant now) {
         return jdbc.sql("DELETE FROM chat_sessions WHERE retention_until IS NOT NULL AND retention_until <= :now")

@@ -41,6 +41,10 @@ import com.fortis.users.UserRepository;
  * subscription, and the deterministic comparison with the user's price. It only reads stored checks: a
  * chat question never starts a web search (the user starts one from the subscription screen).
  *
+ * get_pending_discoveries and get_agent_activity (ADR 0009) connect the assistant to the other agents: what the
+ * Discovery Agent proposed and the user has not reviewed yet, and what the orchestrator ran lately (receipt
+ * reading, analysis, price checks, Gmail scans). Both only read.
+ *
  * Not offered yet (§3.5 lists it; it needs its data first): get_usage_summary. The model never sees a tool that is not in {@link #NAMES}.
  */
 @Component
@@ -52,10 +56,12 @@ public class ChatTools {
     public static final String GET_RECOMMENDATIONS = "get_recommendations";
     public static final String GET_FINANCIAL_SUMMARY = "get_financial_summary";
     public static final String RESEARCH_PLAN_OPTIONS = "research_plan_options";
+    public static final String GET_PENDING_DISCOVERIES = "get_pending_discoveries";
+    public static final String GET_AGENT_ACTIVITY = "get_agent_activity";
 
     /** The allowlist sent to the AI service as allowed_tools. */
     public static final List<String> NAMES = List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT,
-            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS);
+            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY);
 
     /** States that no longer cost anything: left out of the totals. */
     private static final Set<String> ENDED = Set.of("CANCELLED_CONFIRMED", "EXPIRED");
@@ -70,11 +76,16 @@ public class ChatTools {
     private final UserRepository users;
     private final Clock clock;
     private final com.fortis.research.ResearchService research;
+    private final com.fortis.discovery.DiscoveryReviewService discoveries;
+    private final AgentActivityRepository activity;
 
     public ChatTools(SubscriptionQueryRepository subscriptions, ValueAssessmentRepository assessments,
             PolicyApprovals approvals, RecommendationQueryRepository recommendations, UserRepository users,
-            Clock clock, com.fortis.research.ResearchService research) {
+            Clock clock, com.fortis.research.ResearchService research,
+            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity) {
         this.research = research;
+        this.discoveries = discoveries;
+        this.activity = activity;
         this.subscriptions = subscriptions;
         this.assessments = assessments;
         this.approvals = approvals;
@@ -94,6 +105,8 @@ public class ChatTools {
                     recommendations.findPresented(userId).stream().map(ChatTools::suggestion).toList());
             case GET_FINANCIAL_SUMMARY -> financialSummary(all(userId));
             case RESEARCH_PLAN_OPTIONS -> planOptions(userId, args.get("subscription_id"));
+            case GET_PENDING_DISCOVERIES -> pendingDiscoveries(userId);
+            case GET_AGENT_ACTIVITY -> agentActivity(userId);
             default -> error("UNKNOWN_TOOL");
         };
     }
@@ -212,9 +225,52 @@ public class ChatTools {
                         "source", p.sourceDomain(), "isUsersPlan", p.matchesYourPlan())).toList(),
                 "comparison", c == null ? null : map("result", c.result(), "usersAmount", c.yourAmount(),
                         "officialAmount", c.officialAmount(), "difference", c.difference()),
-                "note", "Only prices Fortis read on the provider's own site. NOT_CHECKED, EXPIRED or FAILED: say there is no "
-                        + "current verified price and that the user can tap Check official price on the subscription. Never "
-                        + "explain a difference as tax.");
+                "note", noteFor(check.status(), check.officialPrices().isEmpty()));
+    }
+
+    /** Fields the Discovery Agent read from a receipt; never the receipt's quotes (they are not needed to answer). */
+    private static final List<String> DISCOVERY_FIELDS = List.of("merchant", "plan", "amount", "currency", "billing_cycle",
+            "renewal_date");
+
+    private Map<String, Object> pendingDiscoveries(UUID userId) {
+        List<Map<String, Object>> pending = discoveries.pending(userId).stream().map(c -> {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            for (String f : DISCOVERY_FIELDS) {
+                fields.put(f, c.fields().get(f));
+            }
+            return map("fields", fields, "quality", c.quality(), "foundAt", str(c.createdAt()));
+        }).toList();
+        return map("pendingReview", pending,
+                "note", "Subscriptions the Discovery Agent read from the user's receipts. They are NOT subscriptions yet: "
+                        + "the user must confirm or correct each one on the review screen.");
+    }
+
+    private Map<String, Object> agentActivity(UUID userId) {
+        List<Map<String, Object>> runs = activity.recent(userId).stream()
+                .map(r -> map("workflow", r.workflow(), "trigger", r.trigger(), "status", r.status(),
+                        "currentStep", r.currentStep(), "outcome", r.outcome(), "about", r.about(),
+                        "startedAt", str(r.startedAt()), "finishedAt", str(r.finishedAt())))
+                .toList();
+        return map("runs", runs,
+                "note", "Newest first. RECEIPT: the Discovery Agent reads a receipt, then the user reviews it, then the "
+                        + "analyzers run. ANALYSIS: costs, renewals and the value policy. PRICE_CHECK: the Research Agent "
+                        + "checks official prices. GMAIL_SCAN: Gmail is searched for receipts. WAITING_FOR_USER means the "
+                        + "user has something to review.");
+    }
+
+    /** What the model must say about a price check, by its state (ADR 0009: the button comes only with NOT_CHECKED/EXPIRED/FAILED). */
+    static String noteFor(String status, boolean noVerifiedPrice) {
+        String rules = " Only prices Fortis read on the provider's own site count. Never explain a difference as tax.";
+        return switch (status) {
+            case "NOT_CHECKED", "EXPIRED", "FAILED" -> "There is no current verified price. Say so, and say the user can "
+                    + "check it now with the button under your answer." + rules;
+            case "CHECKING" -> "Fortis is checking the official prices right now. Say so; offer nothing else." + rules;
+            case "NOT_SUPPORTED" -> "Fortis cannot check this provider's official prices yet. Say so." + rules;
+            default -> noVerifiedPrice
+                    ? "Fortis checked the provider's own site at checkedAt and could not verify any price. Say exactly that; "
+                            + "do NOT offer another check (there is no button)." + rules
+                    : "Verified official prices: name the source site and the check date." + rules;
+        };
     }
 
     private static Map<String, Object> card(SubscriptionView s) {
