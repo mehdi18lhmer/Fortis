@@ -1,0 +1,81 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "recommendation:analysis:00000000-0000-4000-8000-00000000b101",
+  "as_of": "2026-12-06",
+  "includes_all_subscriptions": true,
+  "items": [
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c101",
+      "merchant": "Spotify",
+      "plan": "Premium Individual",
+      "state": "CONFIRMED_BILLING",
+      "price": {"amount": "59.9900", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {
+        "level": "HIGH",
+        "evidence_quality": "PARTIAL",
+        "provisional": true,
+        "usage_missing": true,
+        "policy_version": "value-v1-draft",
+        "reasons": ["POLICY_DRAFT", "USAGE_MISSING", "STRONG_DECLARED_VALUE"]
+      },
+      "questionnaire": {
+        "response_id": "00000000-0000-4000-8000-00000000d101",
+        "questionnaire_version": "q-v1",
+        "importance": 5,
+        "satisfaction": 5,
+        "affordability": "COMFORTABLE",
+        "replaceability": "HARD",
+        "purpose": "PERSONAL"
+      },
+      "renewal": {"next_renewal": "2026-12-15", "basis": "USER_PROVIDED"},
+      "price_check": null,
+      "usage": null
+    },
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c102",
+      "merchant": "Adobe",
+      "plan": "Creative Cloud",
+      "state": "CONFIRMED_BILLING",
+      "price": {"amount": "1200.0000", "currency": "MAD", "billing_cycle": "YEARLY"},
+      "assessment": {
+        "level": "LOW",
+        "evidence_quality": "PARTIAL",
+        "provisional": true,
+        "usage_missing": true,
+        "policy_version": "value-v1-draft",
+        "reasons": ["POLICY_DRAFT", "USAGE_MISSING", "LOW_DECLARED_VALUE", "BUDGET_STRAIN"]
+      },
+      "questionnaire": {
+        "response_id": "00000000-0000-4000-8000-00000000d102",
+        "questionnaire_version": "q-v1",
+        "importance": 2,
+        "satisfaction": 1,
+        "affordability": "STRETCH",
+        "replaceability": "EASY",
+        "purpose": "WORK"
+      },
+      "renewal": {"next_renewal": "2027-01-10", "basis": "STATED_ON_EVIDENCE"},
+      "price_check": null,
+      "usage": null
+    },
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c103",
+      "merchant": "Shahid",
+      "plan": null,
+      "state": "LIKELY",
+      "price": {"amount": "49.0000", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {
+        "level": "INSUFFICIENT_EVIDENCE",
+        "evidence_quality": "INSUFFICIENT",
+        "provisional": false,
+        "usage_missing": true,
+        "policy_version": "value-v1-draft",
+        "reasons": ["POLICY_DRAFT", "QUESTIONNAIRE_MISSING", "USAGE_MISSING"]
+      },
+      "questionnaire": null,
+      "renewal": null,
+      "price_check": null,
+      "usage": null
+    }
+  ]
+}

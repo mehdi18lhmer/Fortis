@@ -1,0 +1,58 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "recommendation:analysis:00000000-0000-4000-8000-00000000b101",
+  "rules_version": "recommendation-rules-v1",
+  "items": [
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c101",
+      "status": "VALIDATED",
+      "action": "KEEP",
+      "explanation": "Spotify costs 59.99 MAD per month. You rated it 5 of 5 for importance and 5 of 5 for satisfaction. It renews on 2026-12-15.",
+      "facts_used": [
+        "COST",
+        "QUESTIONNAIRE",
+        "RENEWAL"
+      ],
+      "allowed_actions": [
+        "KEEP"
+      ],
+      "rejection_reasons": []
+    },
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c102",
+      "status": "VALIDATED",
+      "action": "REVIEW",
+      "explanation": "Adobe Creative Cloud costs about 100.00 MAD per month. You rated your satisfaction 1 of 5 and said it is a stretch for your budget. It renews on 2027-01-10, so you may want to review it before then. Nothing is cancelled automatically.",
+      "facts_used": [
+        "COST",
+        "QUESTIONNAIRE",
+        "RENEWAL"
+      ],
+      "allowed_actions": [
+        "REVIEW"
+      ],
+      "rejection_reasons": []
+    },
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c103",
+      "status": "REJECTED",
+      "action": null,
+      "explanation": null,
+      "facts_used": [],
+      "allowed_actions": [
+        "KEEP"
+      ],
+      "rejection_reasons": [
+        "CONTRADICTS_VALUE_LEVEL",
+        "KEEP_PRESENTED_AS_BENEFICIAL",
+        "UNCERTAINTY_NOT_STATED"
+      ]
+    }
+  ],
+  "agent": {
+    "model_id": "openai/gpt-oss-120b",
+    "prompt_version": "recommendation-prompt-v1",
+    "agent_version": "recommendation-agent-0.1.0",
+    "latency_ms": 0
+  }
+}
