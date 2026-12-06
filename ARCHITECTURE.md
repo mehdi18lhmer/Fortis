@@ -921,7 +921,7 @@ Not allowed: raw email bodies, password/token values, full private receipts, arb
 
 ### Offline evaluation (ADR 0015)
 
-`ai/service/evals/` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports each metric with its numerator and denominator. It measures the **guardrails**, not a real model's quality, and is never reported as production accuracy. The CI gate is "every mismatch with a label is a documented known gap", not a score threshold. Live-model evaluation is a separate, later tier.
+`ai/service/evals/` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports each metric with its numerator and denominator. It measures the **guardrails**, not a real model's quality, and is never reported as production accuracy. The CI gate is "every mismatch with a label is a documented known gap", not a score threshold. The live tier (`ai/service/evals/live/`, V1: Discovery, Recommendation, Fori) runs a few synthetic cases through the production entry points against Groq. It is opt-in only (`FORTIS_EVAL_LIVE=1`, `--execute`, a key in the environment), capped at 10 cases and 10 calls, never runs in CI, and is never compared with offline scores.
 
 ---
 

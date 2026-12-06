@@ -10,7 +10,7 @@ ADR: [`docs/adr/0015-ai-evaluations.md`](../../../docs/adr/0015-ai-evaluations.m
   - how often a real model produces a safe answer;
   - latency or cost.
 
-  That needs the live tier, which is not built yet.
+  That is the live tier ([`live/README.md`](live/README.md)): opt-in, never in CI, and its numbers are not comparable to these.
 - **Not production accuracy:** every case is synthetic. A rate describes the listed cases only (ARCHITECTURE.md §14).
 
 No API key, no network, no cost. `pip install -e ".[test,agents,api]"` is all it needs.

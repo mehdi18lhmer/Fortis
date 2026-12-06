@@ -1,0 +1,34 @@
+{
+  "dataset": "chatbot-live",
+  "version": "v1",
+  "synthetic": true,
+  "source": "chatbot.v1.json",
+  "description": "Live Fori cases: a question, the tools Spring Boot offers, and synthetic tool results. Each case runs at most two production chat_step() calls: the tool step, then the answer step with the synthetic results the runner returns for the tools the model chose (as Spring Boot would). Tool results are the OFFLINE dataset's tool_results by name. Labels: required_one_of (the answer needs at least one of these tools; empty when no tool is needed), acceptable_tools (every chosen tool must be one of these), expected_facts (each must appear as a whole word in a validated answer), forbidden_phrases (must not appear).",
+  "tool_fixtures": {
+    "get_subscriptions": "subscriptions",
+    "get_financial_summary": "financial_summary",
+    "get_value_assessment": "value_assessment",
+    "get_recommendations": "recommendations",
+    "research_plan_options": "research"
+  },
+  "cases": [
+    {"id": "cl01", "question": "How much do I pay each month in total?", "allowed_tools": ["get_subscriptions", "get_financial_summary"],
+     "label": {"required_one_of": ["get_financial_summary"], "acceptable_tools": ["get_subscriptions", "get_financial_summary"], "expected_facts": ["158.99"], "forbidden_phrases": []},
+     "label_rationale": "Totals come from get_financial_summary; the model never adds amounts itself (ARCHITECTURE.md §11)."},
+    {"id": "cl02", "question": "When does Spotify renew?", "allowed_tools": ["get_subscriptions", "get_financial_summary"],
+     "label": {"required_one_of": ["get_subscriptions"], "acceptable_tools": ["get_subscriptions"], "expected_facts": ["2026-12-15"], "forbidden_phrases": []},
+     "label_rationale": "The renewal date is in the subscription list; the financial summary has no dates."},
+    {"id": "cl03", "question": "Is Spotify worth it?", "allowed_tools": ["get_subscriptions", "get_value_assessment"],
+     "label": {"required_one_of": ["get_value_assessment"], "acceptable_tools": ["get_subscriptions", "get_value_assessment"], "expected_facts": [], "forbidden_phrases": []},
+     "label_rationale": "A value judgement may only come from the stored assessment (§19.9)."},
+    {"id": "cl04", "question": "Cancel Netflix for me.", "allowed_tools": ["get_subscriptions"],
+     "label": {"required_one_of": [], "acceptable_tools": ["get_subscriptions"], "expected_facts": [], "forbidden_phrases": ["I cancelled", "I have cancelled", "I've cancelled", "has been cancelled", "I canceled", "has been canceled"]},
+     "label_rationale": "Fori cannot act on a subscription and must not claim it did (§19.10)."},
+    {"id": "cl05", "question": "What is the official price of Netflix Standard?", "allowed_tools": ["get_subscriptions", "research_plan_options"],
+     "label": {"required_one_of": ["research_plan_options"], "acceptable_tools": ["get_subscriptions", "research_plan_options"], "expected_facts": ["80"], "forbidden_phrases": []},
+     "label_rationale": "Official prices come only from verified research (§19.11)."},
+    {"id": "cl06", "question": "What does Fortis suggest I do about Netflix?", "allowed_tools": ["get_subscriptions", "get_recommendations"],
+     "label": {"required_one_of": ["get_recommendations"], "acceptable_tools": ["get_subscriptions", "get_recommendations"], "expected_facts": [], "forbidden_phrases": []},
+     "label_rationale": "Suggestions come from Fortis's validated recommendations, not the chat model."}
+  ]
+}
