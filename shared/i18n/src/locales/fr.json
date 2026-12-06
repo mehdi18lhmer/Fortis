@@ -770,7 +770,39 @@
       "renewals": "les prochains renouvellements",
       "value": "le bilan de valeur",
       "recommendations": "les suggestions",
-      "spending": "tes dépenses"
+      "spending": "tes dépenses",
+      "prices": "prix officiels",
+      "discoveries": "reçus à vérifier",
+      "activity": "le travail récent des agents"
+    },
+    "newChat": "Nouvelle discussion",
+    "newChatTitle": "Commencer une nouvelle discussion ?",
+    "newChatBody": "Cela supprime la conversation actuelle de Fortis. C'est définitif.",
+    "newChatConfirm": "Supprimer et recommencer",
+    "errorHistory": "Impossible de charger vos messages précédents. Vous pouvez quand même poser une nouvelle question.",
+    "keptNote": "Fortis garde cette discussion 30 jours après votre dernier message.",
+    "actions": {
+      "checkPrice": "Vérifier les prix officiels de {{provider}}",
+      "checkPriceGeneric": "Vérifier les prix officiels",
+      "review": "Vérifier ce que Fortis a trouvé ({{count}})",
+      "addReceipt": "Ajouter un reçu"
+    },
+    "work": {
+      "checking": "L'agent de recherche vérifie les prix officiels de {{provider}}…",
+      "done": "Prix officiels de {{provider}} vérifiés.",
+      "failed": "La vérification des prix de {{provider}} n'a pas abouti. Réessayez plus tard.",
+      "rateLimited": "Trop de vérifications de prix en une heure. Réessayez plus tard.",
+      "followUp": "Quels sont les prix officiels de {{provider}} ?"
+    },
+    "voice": {
+      "listen": "Poser à voix haute",
+      "listening": "J'écoute… touchez pour arrêter",
+      "speak": "Lire à voix haute",
+      "stop": "Arrêter la lecture",
+      "denied": "Fortis a besoin de l'accès au micro et à la reconnaissance vocale. Vous pouvez les autoriser dans Réglages.",
+      "notOnPhone": "Votre téléphone ne peut pas transcrire cette langue sur l'appareil, la voix est donc désactivée. Votre voix n'est jamais envoyée à un serveur.",
+      "noSpeech": "Je n'ai rien entendu. Touchez le micro et réessayez.",
+      "failed": "La voix n'a pas fonctionné cette fois. Vous pouvez écrire votre question."
     }
   }
 }

@@ -109,6 +109,30 @@ export interface ApiChatReply {
   toolsUsed: string[]; // the Fortis facts the answer is based on
   fallback: boolean; // true: the assistant could not answer; show a localized "try later" instead of `answer`
   createdAt: string;
+  actions: ApiChatAction[]; // buttons under the answer (ADR 0009); empty on a fallback
+}
+
+/**
+ * A button under an answer that lets the user ask another agent to work (ADR 0009). Chosen by the backend
+ * from the answer's tool results by fixed rules, never by the model; only the user's tap starts anything.
+ */
+export type ApiChatAction =
+  | { type: "CHECK_OFFICIAL_PRICE"; subscriptionId: string; label: string | null; count: null }
+  | { type: "REVIEW_DISCOVERIES"; subscriptionId: null; label: null; count: number }
+  | { type: "ADD_RECEIPT"; subscriptionId: null; label: null; count: null };
+
+/** 200 answer of GET /v1/chat/sessions/latest: the conversation to show again (empty when there is none). */
+export interface ApiChatHistory {
+  sessionId: string | null;
+  retentionUntil: string | null; // Fortis deletes the conversation then
+  messages: {
+    id: string;
+    role: "USER" | "ASSISTANT";
+    text: string;
+    toolsUsed: string[];
+    fallback: boolean;
+    createdAt: string;
+  }[];
 }
 
 /** A verified, official, unexpired plan price in one country (GET /v1/explore/services). */

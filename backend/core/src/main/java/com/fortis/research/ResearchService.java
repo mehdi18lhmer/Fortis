@@ -59,12 +59,17 @@ public class ResearchService {
     }
 
     /**
-     * How long an answer counts as current. "No verified price" expires sooner than found prices: it can
-     * come from a bad search day (engines rate-limiting), and a week of "no price" would hide real ones.
+     * How long an answer counts as current. An answer without a single verified price (nothing found, or
+     * only prices whose page could not confirm them) expires sooner than verified prices: it can come from a
+     * bad search day (engines rate-limiting, a page that did not load), and a week of "no price" would hide
+     * real ones. The user sees nothing from such an answer anyway, since unverified prices are never shown.
      */
+    private Duration keep(ResearchRepository.Lookup lookup) {
+        return "NO_FINDINGS".equals(lookup.status()) || lookup.verifiedCount() == 0 ? noFindingsFreshness : freshness;
+    }
+
     private boolean fresh(ResearchRepository.Lookup lookup, Instant now) {
-        Duration keep = "NO_FINDINGS".equals(lookup.status()) ? noFindingsFreshness : freshness;
-        return lookup.completedAt() != null && lookup.completedAt().plus(keep).isAfter(now);
+        return lookup.completedAt() != null && lookup.completedAt().plus(keep(lookup)).isAfter(now);
     }
 
     /** "Disney+" -> "disney", "YouTube Premium" -> "youtubepremium" (the same key the AI service uses). */
@@ -138,7 +143,7 @@ public class ResearchService {
         }
         return new PriceCheckView(status, sub.merchant(), country,
                 answered.map(ResearchRepository.Lookup::completedAt).orElse(null),
-                answered.map(l -> l.completedAt().plus(freshness)).orElse(null),
+                answered.map(l -> l.completedAt().plus(keep(l))).orElse(null),
                 marked, answered.map(l -> repository.unverifiedCount(l.id())).orElse(0), comparison,
                 answered.map(ResearchRepository.Lookup::domainsVersion).orElse(null));
     }

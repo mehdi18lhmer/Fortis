@@ -13,7 +13,9 @@ import java.util.UUID;
  * @param toolsUsed the Fortis facts the answer is based on, in call order (e.g. get_subscriptions)
  * @param fallback  true when the assistant could not answer (AI down, refused answer, too many steps):
  *                  `answer` is then Fortis's fixed fallback text, not a model's
+ * @param actions   buttons to show under the answer (ADR 0009), chosen by fixed rules from the tool results;
+ *                  empty on a fallback
  */
 public record ChatReply(UUID sessionId, UUID messageId, String answer, List<String> toolsUsed, boolean fallback,
-        Instant createdAt) {
+        Instant createdAt, List<ChatAction> actions) {
 }

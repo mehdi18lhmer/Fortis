@@ -49,4 +49,13 @@ class ChatFinancialSummaryTest {
     void theToolIsOnTheAllowlist() {
         assertThat(ChatTools.NAMES).contains(ChatTools.GET_FINANCIAL_SUMMARY);
     }
+
+    @org.junit.jupiter.api.Test
+    void thePriceNoteNeverOffersACheckThatJustFoundNothing() {
+        assertThat(ChatTools.noteFor("NOT_CHECKED", true)).contains("button under your answer");
+        assertThat(ChatTools.noteFor("EXPIRED", true)).contains("button under your answer");
+        assertThat(ChatTools.noteFor("DONE", true)).contains("could not verify any price").contains("do NOT offer another check");
+        assertThat(ChatTools.noteFor("DONE", false)).contains("source site and the check date").doesNotContain("button");
+        assertThat(ChatTools.noteFor("CHECKING", true)).contains("checking").doesNotContain("button under");
+    }
 }

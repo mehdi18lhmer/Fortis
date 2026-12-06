@@ -17,6 +17,8 @@ from fortis_ai.agents.chatbot import (
     ToolRound,
     respond,
     ungrounded_amounts,
+    ungrounded_topics,
+    without_ids,
 )
 
 QUESTION = [{"role": "user", "content": "When does Spotify renew?"}]
@@ -166,3 +168,114 @@ def test_a_total_is_grounded_only_by_the_financial_summary():
 
 def test_the_model_is_told_to_use_the_summary_for_totals():
     assert "get_financial_summary" in SYSTEM_PROMPT and "get_financial_summary" in TOOLS
+
+
+ID = "30436446-0e03-4c6b-95d4-6f5d30f053e8"  # a synthetic subscription id
+
+
+def test_the_rules_keep_answers_to_the_users_own_data_without_ids_or_tables():
+    assert "only see the user's own subscriptions" in SYSTEM_PROMPT
+    assert "Never write an id" in SYSTEM_PROMPT
+    assert "Never use tables" in SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize(("answer", "shown"), [
+    ("Spotify renews on 2026-12-21.", "Spotify renews on 2026-12-21."),  # no id: unchanged
+    (f"Spotify ({ID}) renews on 2026-12-21.", "Spotify renews on 2026-12-21."),
+    (f"Spotify (id: {ID}) costs 59.99 MAD.", "Spotify costs 59.99 MAD."),
+    (f"| {ID} | Spotify | 59.99 MAD |", "| Spotify | 59.99 MAD |"),
+    (f"{ID.upper()} is Spotify.", "is Spotify."),
+])
+def test_internal_ids_are_removed_from_an_answer(answer, shown):
+    assert without_ids(answer) == shown
+
+
+def test_an_id_the_model_wrote_never_reaches_the_user():
+    # Seen live: asked about another user id, the model listed the user's own subscriptions with their ids.
+    result = step(FakeGroq(reply(f"Synthetic Spotify ({ID}) costs 59.99 MAD and renews on 2026-12-21.")), rounds=[SUBS])
+    assert result.status == "ANSWER"
+    assert result.answer == "Synthetic Spotify costs 59.99 MAD and renews on 2026-12-21."
+
+
+def test_fori_knows_the_other_agents_tools_and_that_it_cannot_start_them():
+    assert {"get_pending_discoveries", "get_agent_activity"} <= set(TOOLS)
+    for name in ("get_pending_discoveries", "get_agent_activity"):
+        assert TOOLS[name]["parameters"] == {"type": "object", "properties": {}, "additionalProperties": False}
+    assert "You cannot start any agent" in SYSTEM_PROMPT
+    assert "button under your answer" in SYSTEM_PROMPT
+
+
+def test_the_new_tools_are_offered_only_when_spring_boot_allows_them():
+    groq = FakeGroq(reply(tool_calls=[tool_call("get_agent_activity")]))
+    step(groq, allowed=["get_subscriptions"])
+    assert [t["function"]["name"] for t in groq.requests[0]["tools"]] == ["get_subscriptions"]
+
+    groq = FakeGroq(reply(tool_calls=[tool_call("get_agent_activity")]))
+    result = step(groq, allowed=["get_agent_activity", "get_pending_discoveries"])
+    assert result.status == "TOOL_CALLS" and result.tool_calls[0].name == "get_agent_activity"
+
+
+
+def _round(name: str, content: dict) -> ToolRound:
+    return ToolRound(calls=(ToolCall("c-" + name, name, {}),), results=(ToolResult("c-" + name, name, content),))
+
+
+SEEN_LIVE = (  # 2026-12-06, after only get_subscriptions + get_financial_summary
+    "- **Official prices**\n  - Netflix: verified 99.00 MAD (checked on Netflix's site).\n"
+    "- **Value assessments**\n  - Spotify: \u201cGood value \u2013 you pay the same as the official price.\u201d\n"
+    "- **Recommendations**\n  - Keep Spotify \u2013 no cheaper plan available."
+)
+
+
+def test_the_invented_whole_picture_seen_live_is_refused():
+    assert ungrounded_topics(SEEN_LIVE, (SUBS,)) == ["VALUE", "OFFICIAL_PRICE", "SUGGESTION"]
+    result = step(FakeGroq(reply(SEEN_LIVE.replace("99.00", "59.99"))), rounds=[SUBS])
+    assert result.status == "REJECTED" and result.rejection_reason == "UNGROUNDED_TOPIC" and result.answer is None
+
+
+@pytest.mark.parametrize("answer", [
+    "Spotify is good value for you.",
+    "Spotify est une bonne valeur.",
+    "Value level: HIGH",
+    "Spotify قيمة جيدة",
+])
+def test_a_value_label_needs_an_assessment_from_the_policy(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["VALUE"]
+    withheld = _round("get_value_assessment", {"subscriptionId": "s", "assessment": None, "withheld": "POLICY_NOT_APPROVED"})
+    assert ungrounded_topics(answer, (SUBS, withheld)) == ["VALUE"]  # a withheld (draft) label is not one either
+    assessed = _round("get_value_assessment", {"subscriptionId": "s", "assessment": {"level": "HIGH"}})
+    assert ungrounded_topics(answer, (SUBS, assessed)) == []
+
+
+@pytest.mark.parametrize("answer", [
+    "Netflix's official price is 80 MAD.",
+    "Le prix officiel de Netflix est 80 MAD.",
+    "السعر الرسمي لنتفليكس 80 درهم",
+])
+def test_an_official_price_needs_the_research_result(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["OFFICIAL_PRICE"]
+    research = _round("research_plan_options", {"checkStatus": "DONE", "verifiedOfficialPrices": []})
+    assert ungrounded_topics(answer, (SUBS, research)) == []
+    failed = _round("research_plan_options", {"error": "NOT_FOUND"})
+    assert ungrounded_topics(answer, (SUBS, failed)) == ["OFFICIAL_PRICE"]
+
+
+@pytest.mark.parametrize("answer", ["I recommend keeping Spotify.", "Je vous conseille de garder Spotify.", "أنصح بالاحتفاظ بسبوتيفاي"])
+def test_a_suggestion_needs_fortis_suggestions(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["SUGGESTION"]
+    assert ungrounded_topics(answer, (SUBS, _round("get_recommendations", {"recommendations": []}))) == []
+
+
+@pytest.mark.parametrize("answer", [
+    "You pay 59.99 MAD a month for Spotify.",
+    "Spotify renews on 2026-12-21.",
+    "Fortis has no assessment for Spotify yet.",
+    "I can only see your own subscriptions in Fortis.",
+])
+def test_plain_answers_about_the_users_data_pass(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == []
+
+
+def test_the_prompt_limits_fori_to_the_tools_it_called():
+    assert "ONLY if you called its tool" in SYSTEM_PROMPT
+    assert "Give the whole picture" not in SYSTEM_PROMPT
