@@ -28,7 +28,7 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `fortis_ai/tools/searxng.py` | agents | Self-hosted SearXNG `web_search` tool (default provider; standard library only) |
 | `fortis_ai/agents/research.py` | 7 (start) | Minimal Research Agent loop: Groq plans searches, SearXNG (or Exa) retrieves, answer cites URLs. No persistence or verification yet |
 | `tests/test_agents_config.py`, `tests/test_research_agent.py`, `tests/test_searxng_search.py` | agents | Unit tests with fake Groq/Exa/SearXNG (no keys, no network) |
-| `fortis_ai/policies/recommendation_rules.py` | 8 | Recommendation rules (no LLM): allowed actions per level, the facts the model sees, every validator ([ADR 0011](../../docs/adr/0011-recommendation-agent.md)) |
+| `fortis_ai/policies/recommendation_rules.py` | 8 | Recommendation rules (no LLM): allowed actions per level, the facts the model sees, every validator ([ADR 0012](../../docs/adr/0012-recommendation-agent.md)) |
 | `fortis_ai/agents/recommendation.py` | 8 | Recommendation Agent: one strict-JSON Groq call per user, per-item validation |
 | `fortis_ai/api/recommendation_wire.py` | 8 | Contract of `POST /v1/recommendations/generate` |
 | `tests/test_recommendation_rules.py`, `tests/test_recommendation_agent.py`, `tests/test_api_recommendation.py` | 8 | Rules, agent (fake Groq) and endpoint tests |
@@ -86,7 +86,7 @@ assert result.policy_status == "DRAFT"
 
 Run `python -m pytest tests/test_value.py` from `ai/service`, or `python -m pytest` for the full service suite. The existing analyzer JSON boundary is still undecided; `Decimal`, `Fraction` and date fields need explicit wire encoding when private HTTP is implemented. Do not change the stored policy level through an LLM or turn LOW into automatic cancellation.
 
-## Recommendation Agent (Milestone 8, ADR 0011)
+## Recommendation Agent (Milestone 8, ADR 0012)
 
 Replaces the backend's fixed template sentences with personalized ones, without giving the model any authority.
 **Python side built; the Spring Boot integration is not built yet**, so nothing calls it in the running app.
@@ -99,13 +99,13 @@ Replaces the backend's fixed template sentences with personalized ones, without 
   `LOW` → REVIEW; `INSUFFICIENT_EVIDENCE` → KEEP. The model never changes the level.
 - **Limitation, `INSUFFICIENT_EVIDENCE` → KEEP:** kept for backend compatibility, but it means *"no change
   suggested yet"*, never *"keeping it is good"*. The explanation must say Fortis does not know enough yet, and
-  endorsement wording is rejected. Do not count or show such a KEEP as a positive verdict (ADR 0011 §1).
+  endorsement wording is rejected. Do not count or show such a KEEP as a positive verdict (ADR 0012 §1).
 - **What the model sees:** per item an opaque key (`s1`, …), merchant and plan (redacted, fenced), the billed price,
   the Financial Analyzer's monthly equivalent, the user's monthly total in that currency (only when every
   subscription could be counted), the stored assessment, questionnaire scores, a renewal date (only
   `STATED_ON_EVIDENCE` / `USER_PROVIDED`, in the future, not during a trial), a verified price comparison and
   optional usage. **Never** user ids, subscription UUIDs, questionnaire response ids, notes, e-mails or receipts.
-- **Validators** (`recommendation_rules.check`, full list in ADR 0011 §3): action in the allowed set; every
+- **Validators** (`recommendation_rules.check`, full list in ADR 0012 §3): action in the allowed set; every
   amount, date and currency from the item's money/date facts (never from a merchant or plan name; no percentages,
   relative dates or currency symbols that are not the item's); usage frequency only with usage data and adequate
   coverage, and no "never uses" at all; official price only from the verified check, its own domain and its own

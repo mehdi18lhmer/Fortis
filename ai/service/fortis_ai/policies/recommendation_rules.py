@@ -1,4 +1,4 @@
-"""Recommendation rules: what the Recommendation Agent may suggest and say (ARCHITECTURE.md §3.4, §10, ADR 0011).
+"""Recommendation rules: what the Recommendation Agent may suggest and say (ARCHITECTURE.md §3.4, §10, ADR 0012).
 
 Deterministic and pure: no LLM, no network, no clock, no database. Three jobs:
 
@@ -15,7 +15,7 @@ Deterministic and pure: no LLM, no network, no clock, no database. Three jobs:
    §19.7, §19.10, §19.11). For INSUFFICIENT_EVIDENCE, KEEP only means "no change suggested yet": the text must
    say Fortis does not know enough, and must not present keeping it as good.
 
-A rejected item is not an error: the backend shows its deterministic template instead (ADR 0011 §4).
+A rejected item is not an error: the backend shows its deterministic template instead (ADR 0012 §4).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from fortis_ai.schemas.money import to_display
 RULES_VERSION = "recommendation-rules-v1"
 
 KEEP, REVIEW = "KEEP", "REVIEW"
-ACTIONS = (KEEP, REVIEW)  # V1 (ADR 0011 §1): never DOWNGRADE, COMPARE_ALTERNATIVE or CONSIDER_CANCELLATION
+ACTIONS = (KEEP, REVIEW)  # V1 (ADR 0012 §1): never DOWNGRADE, COMPARE_ALTERNATIVE or CONSIDER_CANCELLATION
 
 LEVELS = ("HIGH", "MODERATE", "LOW", "INSUFFICIENT_EVIDENCE")
 _ALLOWED: dict[str, tuple[str, ...]] = {
@@ -655,7 +655,7 @@ def check(facts: dict[str, Any], action: str, explanation: str, facts_used: list
     if any(pattern.search(claims) for lvl, pattern in _LEVEL_WORDS.items() if lvl != level):
         reasons.append("CONTRADICTS_VALUE_LEVEL")
     if level == "INSUFFICIENT_EVIDENCE":
-        # KEEP here only means "no change suggested yet" (ADR 0011 §1): never that keeping it is good.
+        # KEEP here only means "no change suggested yet" (ADR 0012 §1): never that keeping it is good.
         if _ENDORSEMENT.search(claims) or _KEEP_AS_FINE.search(claims):
             reasons.append("KEEP_PRESENTED_AS_BENEFICIAL")
         if not _UNCERTAINTY.search(claims):

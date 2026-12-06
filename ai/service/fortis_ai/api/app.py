@@ -15,7 +15,7 @@ Implemented now:
   each with its source URL, whether the source is the provider's official site, and whether this
   service read that page itself and found the same price (``agents/price_lookup.py``).
 - ``POST /v1/recommendations/generate`` — one user's analyzed subscriptions in (no user id), a validated
-  KEEP / REVIEW suggestion or ``REJECTED`` per item out (``recommendation_wire.py``, ADR 0011). Spring Boot
+  KEEP / REVIEW suggestion or ``REJECTED`` per item out (``recommendation_wire.py``, ADR 0012). Spring Boot
   stores its deterministic template for every rejected item and when this endpoint answers 503.
 
 Nothing is stored here: Spring Boot owns all data (§19 invariant 3).

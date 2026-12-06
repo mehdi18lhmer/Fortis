@@ -1,4 +1,4 @@
-# ADR 0011 — Recommendation Agent: personalized KEEP / REVIEW suggestions with per-item template fallback
+# ADR 0012 — Recommendation Agent: personalized KEEP / REVIEW suggestions with per-item template fallback
 
 **Status:** Proposed (Python side built on 2026-12-06; Spring Boot integration not built; awaiting the project owner's review).
 

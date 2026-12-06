@@ -1,4 +1,4 @@
-"""Recommendation rules (ADR 0011): allowed actions, the facts the model sees, and every validator.
+"""Recommendation rules (ADR 0012): allowed actions, the facts the model sees, and every validator.
 
 Pure functions: no model, no network. All data is synthetic.
 """

@@ -1,4 +1,4 @@
-"""JSON contract of ``POST /v1/recommendations/generate`` (ARCHITECTURE.md §3.4, §11.2, ADR 0011).
+"""JSON contract of ``POST /v1/recommendations/generate`` (ARCHITECTURE.md §3.4, §11.2, ADR 0012).
 
 Spring Boot sends what it already holds for one user's analysis run: the raw prices (same shape as
 ``/v1/value/assess``), the stored value assessments, the questionnaire answers (never notes), renewal dates

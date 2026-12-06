@@ -1,4 +1,4 @@
-"""POST /v1/recommendations/generate (ADR 0011) with a fake Groq client: no network, no real key."""
+"""POST /v1/recommendations/generate (ADR 0012) with a fake Groq client: no network, no real key."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ CANVA_ID = "0b6f1c3e-1111-4a2b-9c3d-123456789abc"
 NETFLIX_ID = "7d2e9a10-2222-4b3c-8d4e-abcdefabcdef"
 PATH = "/v1/recommendations/generate"
 
-# The request Spring Boot will send (the contract for the backend; keep in step with ADR 0011).
+# The request Spring Boot will send (the contract for the backend; keep in step with ADR 0012).
 BODY = {
     "schema_version": "ai-api-v1",
     "request_id": "recommendation:analysis:42",

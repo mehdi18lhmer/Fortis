@@ -1,4 +1,4 @@
-"""Regression tests from the pre-commit quality and security review of the Recommendation Agent (ADR 0011).
+"""Regression tests from the pre-commit quality and security review of the Recommendation Agent (ADR 0012).
 
 Each "bypass" case passed validation before the review; each "legitimate" case was wrongly rejected before it
 (or must keep passing). Nothing here calls Groq: a fake client stands in for it.

@@ -1,4 +1,4 @@
-"""Recommendation Agent: personalized KEEP / REVIEW suggestions (ARCHITECTURE.md §3.4, §10, ADR 0011).
+"""Recommendation Agent: personalized KEEP / REVIEW suggestions (ARCHITECTURE.md §3.4, §10, ADR 0012).
 
 The agent only PROPOSES; deterministic code decides what is safe to show:
 
