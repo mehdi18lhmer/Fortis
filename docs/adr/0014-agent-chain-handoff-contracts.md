@@ -44,6 +44,23 @@ The Python endpoints stay stateless steps. Triggers, ordering, idempotency keys,
 - The 30 s margin below 150 s is for these overruns and a short queue wait. It is not a guarantee.
 - A deadline never produces a partial answer. An unread page would leave an official price unverified, and "no verified price" is cached for a day (ADR 0007).
 
+#### Call budgets for every agent endpoint (built, 2026-12-06)
+
+Each agent makes **one** Groq attempt per request, with its **SDK retries off**. Its timeout leaves at least 5 s below the backend's HTTP read timeout for that endpoint. The backend already retries or falls back. An SDK retry only kept calling Groq, and paying for it, after the backend had stopped waiting. For Discovery, the worker's own retry then started a second extraction while the first was still running.
+
+| Endpoint | Python Groq timeout | SDK retries | Backend read timeout (unchanged) | Backend on failure |
+|---|---|---|---|---|
+| `/v1/discovery/extract` | 25 s (`discovery.TIMEOUT_SECONDS`) | 0 (was 2, with 30 s) | 30 s `fortis.ai.timeout` | `DiscoveryWorker` retries with backoff |
+| `/v1/chat/step` | 15 s (`chatbot.TIMEOUT_SECONDS`) | 0 (was 2, with 20 s) | 20 s `fortis.chat.step-timeout` (45 s per message) | fallback answer |
+| `/v1/research/lookup` | at most 40 s per call, inside the 120 s budget | 0 | 150 s `fortis.research.lookup-timeout` | `ResearchWorker` retries |
+| `/v1/recommendations/generate` | 25 s | 0 | not built (about 40 s recommended) | per-item template |
+
+- These are **limits per attempt, not end-to-end deadlines.** The SDK applies the timeout to each phase of a request: connecting, each read, writing, and waiting for a connection from its pool. A server that keeps sending slowly can take longer, DNS is not covered, and time queued in the web server before the handler runs is not counted. Only the research lookup also has a budget with checkpoints across several calls (above).
+- Failures keep their codes: `LLM_CALL_FAILED` for a timeout, a rate limit (429) or a server error. Prompts, schemas, model settings, outputs and validation do not change.
+- **Trade-off:** a short Groq outage or rate limit is no longer retried inside one request. Discovery waits for the worker's next attempt; chat shows its fallback answer. Groq's `retry-after` is no longer honoured inside one request.
+- Whether 25 s and 15 s are long enough for real receipts and questions has not been measured. A supervised live run should check latency before rollout.
+- `tests/test_agent_call_budgets.py` checks this through the real entry points and the real OpenAI SDK, with only the network replaced. It reads the backend's timeouts from `application.properties` and the Java clients, without changing them. If the backend lowers a timeout, the test fails.
+
 ### 3. Monthly totals only for a confirmed whole set (built)
 
 - `POST /v1/recommendations/generate` takes an optional `includes_all_subscriptions` field: a strict boolean, default `false`.
@@ -95,6 +112,12 @@ The Python endpoints stay stateless steps. Triggers, ordering, idempotency keys,
 
 ## Tests
 
+- `ai/service/tests/test_agent_call_budgets.py`: through the real entry points and the real OpenAI SDK, with only the network replaced:
+  - Discovery and chat send one request, with 25 s and 15 s timeouts;
+  - a timeout, connection timeout, 429 or 503 is not retried and keeps `LLM_CALL_FAILED`;
+  - the request bodies are unchanged;
+  - the Research and Recommendation clients are unchanged;
+  - each timeout plus 5 s fits inside the backend's read timeout, read from `application.properties`.
 - `ai/service/tests/test_research_deadline.py`: fake clock, no sleeping. Covers:
   - the capped per-call timeouts;
   - each step refused without enough time (Groq call, search round, page fetch, page read while checking);
