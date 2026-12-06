@@ -170,7 +170,7 @@ public class EncryptedTokenVault implements TokenVault {
                          WHERE key_version <> :active
                          ORDER BY created_at, id
                          LIMIT :limit
-                         FOR UPDATE SKIP LOCKED
+                         FOR UPDATE
                         """)
                 .param("active", activeKeyVersion).param("limit", batchSize)
                 .query(SECRET_ROW_MAPPER).list();
