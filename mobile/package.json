@@ -48,9 +48,11 @@
     "react-native": "0.86.3",
     "react-native-background-timer": "2.4.1",
     "react-native-get-random-values": "~1.11.0",
+    "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
+    "react-native-worklets": "0.10.1",
     "three": "0.170.0"
   },
   "devDependencies": {

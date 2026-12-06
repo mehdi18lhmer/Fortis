@@ -5,16 +5,15 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { LayoutAnimation, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GlassDock } from "../src/components/GlassDock";
-import { useTabBarSpace } from "../src/components/TabBar";
-import { Icon, type IconName } from "../src/components/Icon";
-import { haptic, Tap } from "../src/components/Tap";
-import { T } from "../src/components/Text";
-import { Card, EmptyState, FilterChips, IconButton, ScreenHeader, SectionHeader, SkyBackground, TopScrim } from "../src/components/ui";
-import { useSubscriptions } from "../src/features/subscriptions/store";
-import { t } from "../src/i18n";
-import { cycleLabel, daysUntil, formatAgo, formatDay, formatMoney, formatWhen } from "../src/lib/format";
-import { colors, gradients, PAGE_X, radius, shadow } from "../src/theme";
+import { useTabBarSpace } from "../../src/components/TabBar";
+import { Icon, type IconName } from "../../src/components/Icon";
+import { haptic, Tap } from "../../src/components/Tap";
+import { T } from "../../src/components/Text";
+import { Card, EmptyState, FilterChips, IconButton, ScreenHeader, SectionHeader, SkyBackground, TopScrim } from "../../src/components/ui";
+import { useSubscriptions } from "../../src/features/subscriptions/store";
+import { t } from "../../src/i18n";
+import { cycleLabel, daysUntil, formatAgo, formatDay, formatMoney, formatWhen } from "../../src/lib/format";
+import { colors, gradients, PAGE_X, radius, shadow } from "../../src/theme";
 
 type Filter = "all" | "RENEWAL" | "FOUND" | "NEEDS_INFO";
 
@@ -168,7 +167,6 @@ export default function Alerts() {
           </Tap>
         </View>
       </ScrollView>
-      <View style={{ position: "absolute", left: 18, right: 18, bottom: Math.max(insets.bottom, 12) }}><GlassDock selected="alerts" /></View>
       <TopScrim />
     </View>
   );
