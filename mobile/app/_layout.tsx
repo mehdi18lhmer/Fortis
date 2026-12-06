@@ -76,7 +76,6 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
               <Stack.Screen name="subscription/[id]" />
               <Stack.Screen name="account-subscription/[id]" />
-              <Stack.Screen name="alerts" />
               <Stack.Screen name="chat" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
               <Stack.Screen
                 name="add-receipt"
