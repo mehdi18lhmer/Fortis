@@ -1,0 +1,59 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "recommendation:analysis:00000000-0000-4000-8000-00000000b001",
+  "as_of": "2026-12-06",
+  "includes_all_subscriptions": true,
+  "items": [
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c001",
+      "merchant": "Canva",
+      "plan": "Pro",
+      "state": "CONFIRMED_BILLING",
+      "price": {"amount": "110.0000", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {
+        "level": "MODERATE",
+        "evidence_quality": "PARTIAL",
+        "provisional": true,
+        "usage_missing": true,
+        "policy_version": "value-v1-draft",
+        "reasons": ["POLICY_DRAFT", "USAGE_MISSING", "MIXED_VALUE_SIGNALS"]
+      },
+      "questionnaire": {
+        "response_id": "00000000-0000-4000-8000-00000000d001",
+        "questionnaire_version": "q-v1",
+        "importance": 3,
+        "satisfaction": 2,
+        "affordability": "STRETCH",
+        "replaceability": "EASY",
+        "purpose": "WORK"
+      },
+      "renewal": {"next_renewal": "2026-12-21", "basis": "STATED_ON_EVIDENCE"},
+      "price_check": {
+        "result": "YOU_PAY_MORE",
+        "official_plan": "Canva Pro",
+        "official_amount": "99.00",
+        "currency": "MAD",
+        "billing_cycle": "MONTHLY",
+        "difference": "11",
+        "source_domain": "canva.com",
+        "checked_on": "2026-12-01"
+      },
+      "usage": null
+    },
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c002",
+      "merchant": "Netflix",
+      "plan": null,
+      "state": "LIKELY",
+      "price": {"amount": "99.00", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {
+        "level": "INSUFFICIENT_EVIDENCE",
+        "evidence_quality": "INSUFFICIENT",
+        "provisional": false,
+        "usage_missing": true,
+        "policy_version": "value-v1-draft",
+        "reasons": ["POLICY_DRAFT", "QUESTIONNAIRE_MISSING", "USAGE_MISSING"]
+      }
+    }
+  ]
+}

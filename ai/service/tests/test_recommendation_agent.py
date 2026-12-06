@@ -65,10 +65,15 @@ GOOD_NETFLIX = {"item": "s2", "action": "KEEP",
                 "facts_used": ["COST", "QUESTIONNAIRE"]}
 
 
-def run(reply, items=None, **kwargs):
+def run(reply, items=None, includes_all_subscriptions=False, **kwargs):
     groq = FakeGroq(answer(reply) if not isinstance(reply, SimpleNamespace) else reply, **kwargs)
-    result = agent.generate(items if items is not None else [item()], AS_OF, client=groq, model="test-model")
+    result = agent.generate(items if items is not None else [item()], AS_OF, client=groq, model="test-model",
+                            includes_all_subscriptions=includes_all_subscriptions)
     return result, groq
+
+
+def sent_facts(groq) -> list[dict]:
+    return json.loads(groq.requests[0]["messages"][1]["content"].split("\n", 1)[1].rsplit("\n", 1)[0])
 
 
 # --- happy path and request shape ----------------------------------------------------------------------
@@ -120,14 +125,47 @@ def test_the_model_never_sees_ids_notes_or_personal_details():
 
 
 def test_the_user_total_is_given_only_when_every_subscription_could_be_counted():
-    _, groq = run({"recommendations": []}, items=[item(), item(NETFLIX_ID, **NETFLIX)])
-    facts = json.loads(groq.requests[0]["messages"][1]["content"].split("\n", 1)[1].rsplit("\n", 1)[0])
+    _, groq = run({"recommendations": []}, items=[item(), item(NETFLIX_ID, **NETFLIX)], includes_all_subscriptions=True)
+    facts = sent_facts(groq)
     assert facts[0]["monthly_total_same_currency"] == {"amount": "209.00", "currency": "MAD", "subscriptions_counted": 2}
 
     unknown = item(NETFLIX_ID, **{**NETFLIX, "financial": monthly_equivalent(None, None, "MONTHLY")})
-    _, groq = run({"recommendations": []}, items=[item(), unknown])
-    facts = json.loads(groq.requests[0]["messages"][1]["content"].split("\n", 1)[1].rsplit("\n", 1)[0])
-    assert facts[0]["monthly_total_same_currency"] is None  # never a partial sum
+    _, groq = run({"recommendations": []}, items=[item(), unknown], includes_all_subscriptions=True)
+    assert sent_facts(groq)[0]["monthly_total_same_currency"] is None  # never a partial sum
+
+
+def test_no_total_without_the_backend_confirming_the_whole_set():
+    # Default: the request may be one batch of a larger set, so adding its items would be a partial sum.
+    _, groq = run({"recommendations": []}, items=[item(), item(NETFLIX_ID, **NETFLIX)])
+    assert [f["monthly_total_same_currency"] for f in sent_facts(groq)] == [None, None]
+
+
+def test_a_batch_of_a_larger_set_gets_no_total_even_when_every_price_is_known():
+    _, groq = run({"recommendations": []}, items=[item(), item(NETFLIX_ID, **NETFLIX)], includes_all_subscriptions=False)
+    assert all(f["monthly_total_same_currency"] is None for f in sent_facts(groq))
+    # Each item still has its own cost: only the whole-portfolio figure is withheld.
+    assert all(f["monthly_equivalent"] is not None for f in sent_facts(groq))
+
+
+def test_a_single_item_follow_up_gets_no_total():
+    for confirmed in (False, True):  # one subscription is never "a total", confirmed or not
+        _, groq = run({"recommendations": []}, items=[item()], includes_all_subscriptions=confirmed)
+        assert sent_facts(groq)[0]["monthly_total_same_currency"] is None
+
+
+def test_a_total_mentioned_without_the_confirmed_set_is_rejected():
+    # The model invents the sum of the batch: no MONTHLY_TOTAL fact exists, so the amount is ungrounded.
+    claim = {"item": "s1", "action": "REVIEW",
+             "explanation": "Canva costs 110.00 MAD per month, part of the 209.00 MAD you spend each month. "
+                            "You rated it 2 out of 5 for satisfaction, so it may be worth a look.",
+             "facts_used": ["COST", "MONTHLY_TOTAL", "QUESTIONNAIRE"]}
+    both = [item(), item(NETFLIX_ID, **NETFLIX)]
+    result, _ = run({"recommendations": [claim]}, items=both)
+    assert result.items[0].status == agent.REJECTED
+    assert set(result.items[0].rejection_reasons) == {"UNGROUNDED_AMOUNT", "FACT_NOT_AVAILABLE"}
+    # The same sentence is grounded once the backend confirms these are all the user's subscriptions.
+    result, _ = run({"recommendations": [claim]}, items=both, includes_all_subscriptions=True)
+    assert result.items[0].status == agent.VALIDATED
 
 
 # --- prompt injection -----------------------------------------------------------------------------------

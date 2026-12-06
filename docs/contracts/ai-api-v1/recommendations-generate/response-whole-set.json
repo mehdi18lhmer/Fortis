@@ -1,0 +1,44 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "recommendation:analysis:00000000-0000-4000-8000-00000000b001",
+  "rules_version": "recommendation-rules-v1",
+  "items": [
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c001",
+      "status": "VALIDATED",
+      "action": "REVIEW",
+      "explanation": "You pay 110.00 MAD a month for Canva Pro, 11.00 MAD more than the official price on canva.com checked on 2026-12-01. It renews on 2026-12-21, so it may be worth a look before then.",
+      "facts_used": [
+        "COST",
+        "PRICE_CHECK",
+        "RENEWAL"
+      ],
+      "allowed_actions": [
+        "KEEP",
+        "REVIEW"
+      ],
+      "rejection_reasons": []
+    },
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c002",
+      "status": "REJECTED",
+      "action": null,
+      "explanation": null,
+      "facts_used": [],
+      "allowed_actions": [
+        "KEEP"
+      ],
+      "rejection_reasons": [
+        "ANSWERS_CLAIM_WITHOUT_ANSWERS",
+        "CONTRADICTS_VALUE_LEVEL",
+        "UNCERTAINTY_NOT_STATED"
+      ]
+    }
+  ],
+  "agent": {
+    "model_id": "openai/gpt-oss-120b",
+    "prompt_version": "recommendation-prompt-v1",
+    "agent_version": "recommendation-agent-0.1.0",
+    "latency_ms": 0
+  }
+}

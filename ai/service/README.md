@@ -32,6 +32,10 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `fortis_ai/agents/recommendation.py` | 8 | Recommendation Agent: one strict-JSON Groq call per user, per-item validation |
 | `fortis_ai/api/recommendation_wire.py` | 8 | Contract of `POST /v1/recommendations/generate` |
 | `tests/test_recommendation_rules.py`, `tests/test_recommendation_agent.py`, `tests/test_api_recommendation.py` | 8 | Rules, agent (fake Groq) and endpoint tests |
+| `fortis_ai/agents/deadline.py` | chains | Time budget with checkpoints for one agent request; the price lookup uses it ([ADR 0014](../../docs/adr/0014-agent-chain-handoff-contracts.md)) |
+| `tests/test_research_deadline.py` | chains | Lookup budget with a fake clock: capped Groq timeouts, refused steps, 503 code, configuration |
+| `tests/test_price_check_contract.py` | chains | Reproduces the open Java/Python rounding gap in `price_check` (no rule changed) |
+| `tests/test_contract_fixtures.py` | chains | Checks `docs/contracts/ai-api-v1` against the live routes; no personal data; error codes |
 
 The analyzers are pure Python: their only runtime dependency is the pinned `tzdata` package (the IANA time-zone database, maintained by the CPython core team). The agent layer needs the optional `agents` extra (`openai`, `exa-py`). No FastAPI, monitoring collectors, or notification delivery yet.
 
@@ -101,8 +105,8 @@ Replaces the backend's fixed template sentences with personalized ones, without 
   suggested yet"*, never *"keeping it is good"*. The explanation must say Fortis does not know enough yet, and
   endorsement wording is rejected. Do not count or show such a KEEP as a positive verdict (ADR 0012 §1).
 - **What the model sees:** per item an opaque key (`s1`, …), merchant and plan (redacted, fenced), the billed price,
-  the Financial Analyzer's monthly equivalent, the user's monthly total in that currency (only when every
-  subscription could be counted), the stored assessment, questionnaire scores, a renewal date (only
+  the Financial Analyzer's monthly equivalent, the user's monthly total in that currency (only when the backend
+  sends `includes_all_subscriptions: true` and every subscription could be counted, ADR 0014), the stored assessment, questionnaire scores, a renewal date (only
   `STATED_ON_EVIDENCE` / `USER_PROVIDED`, in the future, not during a trial), a verified price comparison and
   optional usage. **Never** user ids, subscription UUIDs, questionnaire response ids, notes, e-mails or receipts.
 - **Validators** (`recommendation_rules.check`, full list in ADR 0012 §3): action in the allowed set; every
@@ -117,13 +121,25 @@ Replaces the backend's fixed template sentences with personalized ones, without 
   8,192 completion tokens (a cut-off answer is refused); one attempt, 25 s.
 - **Tests** use a fake Groq client: no key, no network, no paid call.
 
+## Agent chains: handoff contracts (ADR 0014)
+
+No chain runs automatically yet, and there is no Python orchestrator. Spring Boot decides when an agent runs (ARCHITECTURE.md §3.6). This service guarantees the following for the planned chains:
+
+- **Price lookup time budget:** `RESEARCH_LOOKUP_DEADLINE_SECONDS` (default 120 s, 10–140 s, below the backend's 150 s timeout).
+  - It is checked before each Groq call, search round and page fetch; the lookup then answers 503 `LOOKUP_DEADLINE_EXCEEDED`, and the backend retries.
+  - Groq SDK retries are off for lookups. Exa requests time out after 10 s (`EXA_TIMEOUT_SECONDS`; exa-py's default is 600 s), like SearXNG and page fetches.
+  - A step already running is not interrupted, and these timeouts apply per connect and per read, not per request. Time spent queued in the web server before the handler starts is not counted. So this is a budget, not a hard limit or an end-to-end deadline.
+- **Totals:** `includes_all_subscriptions` (default `false`) must be `true` before any monthly total reaches the model.
+- **Contract fixtures:** `docs/contracts/ai-api-v1/`, synthetic, checked against the live routes.
+- **Open decision:** the rounding rule for `price_check`. See ADR 0014 §6 and `tests/test_price_check_contract.py`.
+
 ## Agents: setup and run
 
 ```bash
 cd ai/service
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[test,agents]"
-python -m pytest                      # all tests, no keys needed
+pip install -e ".[test,agents,api]"   # what CI installs; without [api] the API and contract tests are skipped
+python -m pytest -p no:cacheprovider  # all tests, as CI runs them: fakes only, no keys, no network
 ```
 
 Put `GROQ_API_KEY` in the repository-root `.env` (git-ignored; see `.env.example`) and start the local SearXNG search (needs Docker; `SEARXNG_SECRET` must be set in `.env`):
@@ -417,11 +433,11 @@ Requires Python 3.11+. From `ai/service/`:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e '.[test]'   # installs pytest and the pinned tzdata
-.venv/bin/python -m pytest
+.venv/bin/pip install -e '.[test,agents,api]'   # pytest, the pinned tzdata, the agent SDKs and FastAPI
+.venv/bin/python -m pytest -p no:cacheprovider
 ```
 
-CI runs the same commands on Ubuntu for Python 3.11 and 3.14 (the `python` job in `.github/workflows/ci.yml`).
+CI runs these commands on Ubuntu for Python 3.11 and 3.14 (the `python` job in `.github/workflows/ci.yml`). With only `.[test]`, the analyzer tests run but the agent, API and contract tests are skipped.
 
 The repository `.gitignore` ignores the virtual environment and Python caches (`.venv/`, `__pycache__/`, `.pytest_cache/`, `*.egg-info/`).
 

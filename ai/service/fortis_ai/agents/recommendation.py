@@ -149,8 +149,14 @@ def _rejected(item: rules.RecommendationItem, allowed: tuple[str, ...], *reasons
     return ItemOutcome(item.subscription_id, REJECTED, None, None, (), allowed, tuple(reasons))
 
 
-def generate(items: Sequence[rules.RecommendationItem], as_of: date, *, client: Any, model: str) -> GenerationResult:
-    """One call for up to ``MAX_ITEMS`` subscriptions of one user. ``client`` is OpenAI-compatible (a fake in tests)."""
+def generate(items: Sequence[rules.RecommendationItem], as_of: date, *, client: Any, model: str,
+             includes_all_subscriptions: bool = False) -> GenerationResult:
+    """One call for up to ``MAX_ITEMS`` subscriptions of one user. ``client`` is OpenAI-compatible (a fake in tests).
+
+    ``includes_all_subscriptions``: the backend confirms these items are ALL the user's subscriptions. Without
+    that confirmation no monthly total is given to the model, because a batch or a follow-up about a few
+    subscriptions would turn it into a partial sum presented as the user's total.
+    """
     if len(items) > MAX_ITEMS:
         raise ValueError(f"at most {MAX_ITEMS} items per request")
     if len({i.subscription_id for i in items}) != len(items):
@@ -158,9 +164,10 @@ def generate(items: Sequence[rules.RecommendationItem], as_of: date, *, client: 
     if not items:
         return GenerationResult((), model, 0)
 
-    # The user's monthly total per currency, only when every subscription could be counted (never a partial sum).
+    # The user's monthly total per currency, only for the whole set, and only when every subscription could be
+    # counted (never a partial sum).
     totals = totals_by_currency(i.financial for i in items)
-    complete = totals.excluded_unknown == 0
+    complete = includes_all_subscriptions and totals.excluded_unknown == 0
     keys = [f"s{n}" for n in range(1, len(items) + 1)]
     facts = [
         rules.build_facts(item, key, as_of,
@@ -224,11 +231,12 @@ def generate(items: Sequence[rules.RecommendationItem], as_of: date, *, client: 
 
 
 def recommend(items: Sequence[rules.RecommendationItem], as_of: date,
-              settings: Settings | None = None) -> GenerationResult:
+              settings: Settings | None = None, *, includes_all_subscriptions: bool = False) -> GenerationResult:
     """Production entry point: the shared Groq client, the configured recommendation model, one attempt."""
     from fortis_ai.llm.groq import groq_client
 
     settings = settings or get_settings()
     # One attempt: on failure the backend shows its templates, so an SDK retry would only add latency.
     client = groq_client(settings, timeout_seconds=TIMEOUT_SECONDS).with_options(max_retries=0)
-    return generate(items, as_of, client=client, model=settings.model_for(ROLE))
+    return generate(items, as_of, client=client, model=settings.model_for(ROLE),
+                    includes_all_subscriptions=includes_all_subscriptions)

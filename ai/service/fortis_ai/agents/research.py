@@ -18,6 +18,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 
+from fortis_ai.agents.deadline import Deadline
 from fortis_ai.config import Settings, get_settings
 from fortis_ai.tools.web_search import SEARCH_GUIDANCE, SearchTools
 
@@ -25,6 +26,12 @@ ROLE = "research"
 
 # Bounded iterations (ARCHITECTURE.md §3.5 controls apply to every agent).
 DEFAULT_MAX_TOOL_ROUNDS = 4
+
+# With a deadline (agents/deadline.py): the most one Groq call may take, the least time worth starting one
+# with, and the time assumed for each web search when the search tool does not say (SearXNG: 10 s).
+LLM_CALL_SECONDS = 40.0
+MIN_LLM_CALL_SECONDS = 5.0
+SEARCH_CALL_SECONDS = 10.0
 
 # Sent before the last round. That round offers NO tools: Groq answers HTTP 400 when tool_choice is
 # "none" but the model still calls a tool, so the model must not see any tool to call.
@@ -117,17 +124,28 @@ def run_research(
     tools: SearchTools,
     model: str,
     max_tool_rounds: int = DEFAULT_MAX_TOOL_ROUNDS,
+    deadline: Deadline | None = None,
 ) -> ResearchAnswer:
     """Answer ``question`` with Groq + Exa web search.
 
     ``client`` is an OpenAI-compatible client (``fortis_ai.llm.groq_client()``); ``tools`` comes
     from ``fortis_ai.tools.web_search.search_tools()``. LLM provider errors propagate to the caller,
     which must show a readable fallback; search failures reach the model as ``Error: ...`` text.
+
+    With ``deadline``, every Groq call gets a timeout of at most the time left, and no Groq call or search
+    round starts without enough time for it (``DeadlineExceeded`` propagates). A step already running is
+    not interrupted: see ``agents/deadline.py``.
     """
     if not question.strip():
         raise ValueError("question must not be empty")
     if max_tool_rounds < 0:
         raise ValueError("max_tool_rounds must be zero or more")
+
+    def llm_call(**request: Any) -> Any:
+        if deadline is not None:
+            deadline.require("RESEARCH_LLM_CALL", MIN_LLM_CALL_SECONDS)
+            request["timeout"] = deadline.timeout(LLM_CALL_SECONDS)
+        return client.chat.completions.create(**request)
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt(tools)},
@@ -142,12 +160,10 @@ def run_research(
             # On the last round the model must answer with what it has: no tools are offered at all.
             if max_tool_rounds > 0:
                 messages.append({"role": "user", "content": FINAL_ROUND_NOTE})
-            completion = client.chat.completions.create(model=model, messages=messages)
+            completion = llm_call(model=model, messages=messages)
         else:
             try:
-                completion = client.chat.completions.create(
-                    model=model, messages=messages, tools=tools.definitions, tool_choice="auto"
-                )
+                completion = llm_call(model=model, messages=messages, tools=tools.definitions, tool_choice="auto")
             except Exception as error:  # noqa: BLE001 - only the malformed-call 400 is handled; the rest propagates
                 if not _is_invalid_tool_call(error):
                     raise
@@ -164,6 +180,10 @@ def run_research(
                 hit_round_limit=last_round and max_tool_rounds > 0,
                 evidence=tuple(evidence),
             )
+        if deadline is not None:
+            # The searches of one round run one after another, each up to the tool's own timeout.
+            per_call = getattr(tools, "timeout_seconds", None) or SEARCH_CALL_SECONDS
+            deadline.require("RESEARCH_SEARCH", per_call * len(_get(message, "tool_calls") or []))
         searches.extend(_searches_in(message))
         messages.append(_assistant_message(message))
         replies = tools.handle_tool_calls(message)
