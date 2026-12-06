@@ -197,6 +197,29 @@ def ungrounded_topics(answer: str, rounds: tuple[ToolRound, ...]) -> list[str]:
 # A number written with a decimal or thousands separator: "59.99", "59,99", "1,299.00", "1 299,00" is two tokens.
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)+")
 
+# Currency-qualified integers are prices; bare counts and dates are not.
+_MONEY_NUMBER = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*)"
+_CURRENCY = r"(?:\b(?:MAD|USD|EUR|GBP|CAD|AUD|CHF|JPY|CNY|INR|AED|SAR|QAR|KWD|BHD|OMR|TND|DZD|EGP|XOF|XAF|SEK|NOK|DKK|PLN|TRY|BRL|ZAR|DH|DHS|dirhams?|dollars?|euros?)\b|درهم|دراهم|دولار|يورو|[$€£¥])"
+_MONEY = re.compile(rf"{_CURRENCY}\s*(?P<before>{_MONEY_NUMBER})|(?P<after>{_MONEY_NUMBER})\s*{_CURRENCY}", re.IGNORECASE)
+_MONEY_FIELDS = {"amount", "price", "monthly", "yearly", "savings", "saving", "difference"}
+
+
+def _money_facts(value: Any) -> set[Decimal]:
+    facts: set[Decimal] = set()
+    if isinstance(value, dict):
+        if "error" in value:
+            return facts
+        for key, child in value.items():
+            if key in _MONEY_FIELDS and isinstance(child, (str, int, float)) and not isinstance(child, bool):
+                if re.fullmatch(_MONEY_NUMBER, str(child)):
+                    facts |= _readings(str(child))
+            facts |= _money_facts(child)
+    elif isinstance(value, list):
+        for child in value:
+            facts |= _money_facts(child)
+    return facts
+
+
 
 class ChatUnavailable(RuntimeError):
     """The model could not give a usable step now (network, quota, invalid output). Spring Boot falls back."""
@@ -239,10 +262,16 @@ class ChatStep:
 
 def _readings(token: str) -> set[Decimal]:
     """Every value a written number can mean. "1,299" is 1299 (thousands) or 1.299 (decimal comma)."""
+    token = re.sub(r"[ \u00a0\u202f]", "", token)
+    if "." not in token and "," not in token:
+        return {Decimal(token).normalize()}
     last = max(token.rfind("."), token.rfind(","))
     whole, fraction = re.sub(r"[.,]", "", token[:last]), token[last + 1:]
     readings: set[Decimal] = set()
-    for text in (f"{whole}.{fraction}", whole + fraction):
+    candidates = [f"{whole}.{fraction}"]
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", token):
+        candidates.append(whole + fraction)
+    for text in candidates:
         try:
             readings.add(Decimal(text).normalize())
         except InvalidOperation:
@@ -251,15 +280,18 @@ def _readings(token: str) -> set[Decimal]:
 
 
 def ungrounded_amounts(answer: str, rounds: tuple[ToolRound, ...]) -> list[str]:
-    """Amounts written in the answer that match no number in any tool result ("59.99" matches "59.9900").
+    """Check decimals and currency-tagged integers against successful monetary tool fields.
 
-    Plain integers ("7 days", "2026") are not checked: they are counts and dates, not prices.
+    Bare integers remain counts/dates; error payloads and counts cannot ground prices.
     """
-    facts_text = json.dumps([r.content for rnd in rounds for r in rnd.results], ensure_ascii=False)
     facts: set[Decimal] = set()
-    for token in _NUMBER.findall(facts_text):
-        facts |= _readings(token)
-    return [token for token in _NUMBER.findall(answer) if not (_readings(token) & facts)]
+    for rnd in rounds:
+        for result in rnd.results:
+            facts |= _money_facts(result.content)
+    # Check grouped currency amounts whole, without checking their decimal suffix twice.
+    tokens = [match.group("before") or match.group("after") for match in _MONEY.finditer(answer)]
+    tokens += _NUMBER.findall(_MONEY.sub("", answer))
+    return [token for token in tokens if not (_readings(token) & facts)]
 
 
 def _messages(conversation: list[dict[str, str]], rounds: tuple[ToolRound, ...]) -> list[dict[str, Any]]:

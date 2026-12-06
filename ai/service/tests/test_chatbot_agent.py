@@ -313,3 +313,38 @@ def test_account_usage_overview_does_not_require_one_tool_call_per_subscription(
     assert result.status == 'TOOL_CALLS'
     assert result.tool_calls[0].arguments == {}
     assert 'required' not in TOOLS['get_usage_summary']['parameters']
+
+@pytest.mark.parametrize("answer", [
+    "Your Netflix subscription costs 999 MAD per month.",
+    "Votre abonnement coûte 999 MAD par mois.",
+    "اشتراكك يكلف 999 درهم شهرياً.",
+    "It costs MAD 999.", "It costs $999.", "It costs 999 €.",
+    "It costs 1 299 MAD.", "It costs 1\u202f299 MAD.",
+])
+def test_integer_currency_hallucinations_are_rejected(answer):
+    result = step(FakeGroq(reply(answer)))
+    assert result.status == "REJECTED"
+    assert result.rejection_reason == "UNGROUNDED_AMOUNT"
+    assert result.answer is None
+
+
+@pytest.mark.parametrize("amount", [999, "999", "999.00"])
+def test_integer_currency_amounts_accept_real_monetary_evidence(amount):
+    facts = _round("get_subscriptions", {"subscriptions": [{"amount": amount, "currency": "MAD"}]})
+    assert step(FakeGroq(reply("It costs 999 MAD.")), rounds=[facts]).status == "ANSWER"
+
+
+def test_dates_counts_and_failed_tools_do_not_ground_a_price():
+    facts = _round("get_subscriptions", {"count": 999, "nextRenewal": "2026-12-21"})
+    assert ungrounded_amounts("It costs 999 MAD.", (facts,)) == ["999"]
+    failed = _round("get_subscriptions", {"error": "UNAVAILABLE", "amount": "999"})
+    assert ungrounded_amounts("It costs 999 MAD.", (failed,)) == ["999"]
+    assert ungrounded_amounts("You have 7 subscriptions, renewing in 3 days in 2026.", ()) == []
+
+
+def test_decimal_price_cannot_ground_a_different_integer_price():
+    facts = _round("get_subscriptions", {"amount": "9.99", "currency": "MAD"})
+    assert ungrounded_amounts("It costs 999 MAD.", (facts,)) == ["999"]
+    grouped = _round("get_subscriptions", {"amount": "1299.00", "currency": "MAD"})
+    assert ungrounded_amounts("It costs 1,299 MAD.", (grouped,)) == []
+    assert ungrounded_amounts("It costs 1 299 MAD.", (grouped,)) == []
