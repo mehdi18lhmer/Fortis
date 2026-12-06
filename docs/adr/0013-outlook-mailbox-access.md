@@ -1,4 +1,4 @@
-# ADR 0007 — Outlook mailbox access is separate from Fortis sign-in
+# ADR 0013 — Outlook mailbox access is separate from Fortis sign-in
 
 **Status:** Accepted for implementation; production rollout requires live Microsoft validation.
 **Date:** 2026-12-06
