@@ -144,6 +144,10 @@ No chain runs automatically yet, and there is no Python orchestrator. Spring Boo
 - **Contract fixtures:** `docs/contracts/ai-api-v1/`, synthetic, checked against the live routes.
 - **Open decision:** the rounding rule for `price_check`. See ADR 0014 §6 and `tests/test_price_check_contract.py`.
 
+## Offline evaluations (ADR 0015)
+
+`python -m evals.offline` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports guardrail metrics with their denominators and lists the known guardrail gaps. It measures the guardrails, not a real model's quality. See [`evals/README.md`](evals/README.md).
+
 ## Agents: setup and run
 
 ```bash
