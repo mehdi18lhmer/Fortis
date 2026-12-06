@@ -770,7 +770,39 @@
       "renewals": "upcoming renewals",
       "value": "value check",
       "recommendations": "suggestions",
-      "spending": "your spending"
+      "spending": "your spending",
+      "prices": "official prices",
+      "discoveries": "receipts to review",
+      "activity": "the agents' recent work"
+    },
+    "newChat": "New chat",
+    "newChatTitle": "Start a new chat?",
+    "newChatBody": "This deletes the current conversation from Fortis. It can't be undone.",
+    "newChatConfirm": "Delete and start new",
+    "errorHistory": "Couldn't load your earlier messages. You can still ask a new question.",
+    "keptNote": "Fortis keeps this chat for 30 days after your last message.",
+    "actions": {
+      "checkPrice": "Check official prices for {{provider}}",
+      "checkPriceGeneric": "Check official prices",
+      "review": "Review what Fortis found ({{count}})",
+      "addReceipt": "Add a receipt"
+    },
+    "work": {
+      "checking": "The Research agent is checking official prices for {{provider}}…",
+      "done": "Official prices for {{provider}} checked.",
+      "failed": "The price check for {{provider}} didn't finish. Please try again later.",
+      "rateLimited": "Too many price checks in the last hour. Please try again later.",
+      "followUp": "What are the official prices for {{provider}}?"
+    },
+    "voice": {
+      "listen": "Ask by voice",
+      "listening": "Listening… tap to stop",
+      "speak": "Read aloud",
+      "stop": "Stop reading",
+      "denied": "Fortis needs microphone and speech permission. You can allow them in Settings.",
+      "notOnPhone": "Your phone can't turn speech into text on the device for this language, so voice is off. Your voice is never sent to a server.",
+      "noSpeech": "I didn't hear anything. Tap the mic and try again.",
+      "failed": "Voice didn't work this time. You can type your question."
     }
   }
 }
