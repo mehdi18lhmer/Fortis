@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gmailResult, liveGmail, scanRunning, type ApiConnection } from "./api";
+import { gmailResult, liveGmail, liveOutlook, outlookResult, scanRunning, type ApiConnection } from "./api";
 
 const connection = (over: Partial<ApiConnection>): ApiConnection => ({
   id: "c1",
@@ -26,9 +26,18 @@ describe("gmail connection helpers", () => {
   it("finds the live Gmail connection and ignores disconnected ones", () => {
     expect(liveGmail(undefined)).toBeUndefined();
     const old = connection({ id: "old", status: "REVOKED", revokedAt: "2026-12-01T00:00:00Z" });
-    expect(liveGmail({ gmailAvailable: true, connections: [old] })).toBeUndefined();
+    expect(liveGmail({ gmailAvailable: true, outlookAvailable: true, connections: [old] })).toBeUndefined();
     const errored = connection({ id: "e", status: "ERROR" });
-    expect(liveGmail({ gmailAvailable: true, connections: [old, errored] })?.id).toBe("e");
+    expect(liveGmail({ gmailAvailable: true, outlookAvailable: true, connections: [old, errored] })?.id).toBe("e");
+  });
+
+  it("finds an Outlook connection and handles admin-consent callback results", () => {
+    expect(liveOutlook(undefined)).toBeUndefined();
+    const outlook = connection({ provider: "OUTLOOK", id: "outlook-1" });
+    expect(liveOutlook({ gmailAvailable: true, outlookAvailable: true, connections: [outlook] })?.id).toBe("outlook-1");
+    expect(outlookResult("ma.fortis.app://connect-outlook?outlook=admin_required")).toBe("admin_required");
+    expect(outlookResult("ma.fortis.app://connect-outlook?outlook=denied")).toBe("denied");
+    expect(outlookResult("ma.fortis.app://connect-outlook?outlook=unexpected")).toBe("failed");
   });
 
   it("knows when a scan is still running", () => {

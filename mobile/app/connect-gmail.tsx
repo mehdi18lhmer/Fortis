@@ -25,7 +25,12 @@ import {
   startGmailConnection,
   type ApiConnection,
 } from "../src/features/connections/api";
-import { GMAIL_CONSENT_POLICY_VERSION, grantGmailDiscoveryConsent, listConsents, revokeConsent } from "../src/features/consents/api";
+import {
+  EMAIL_DISCOVERY_CONSENT_POLICY_VERSION,
+  grantGmailDiscoveryConsent,
+  listConsents,
+  revokeConsent,
+} from "../src/features/consents/api";
 import { useSubscriptions } from "../src/features/subscriptions/store";
 import { t } from "../src/i18n";
 import { colors } from "../src/theme";
@@ -228,11 +233,11 @@ function GmailPermission({ session, signIn, onConnected }: {
     );
   }
 
-  const active = remote.data.consents.find((consent) =>
-    consent.active && consent.sourceType === "EMAIL_RECEIPT" && consent.purpose === "DISCOVERY",
+  const gmail = remote.data.consents.find((consent) =>
+    consent.active && consent.sourceType === "EMAIL_RECEIPT" && consent.purpose === "DISCOVERY"
+      && consent.scope.provider === "GMAIL",
   );
-  const gmail = active?.scope.provider === "GMAIL" ? active : undefined;
-  const hasCurrentTerms = remote.data.policyVersion === GMAIL_CONSENT_POLICY_VERSION;
+  const hasCurrentTerms = remote.data.policyVersion === EMAIL_DISCOVERY_CONSENT_POLICY_VERSION;
   const canGrant = hasCurrentTerms && gmail?.policyVersion !== remote.data.policyVersion;
 
   return (
@@ -249,7 +254,7 @@ function GmailPermission({ session, signIn, onConnected }: {
       ) : <T size={14} color={colors.ink2}>{t("gmail.termsUnavailable")}</T>}
       {canGrant ? (
         <>
-          {active ? <T size={14} color={colors.ink2}>{t("gmail.replacePermission")}</T> : null}
+          {gmail ? <T size={14} color={colors.ink2}>{t("gmail.replacePermission")}</T> : null}
           <PrimaryButton label={t("gmail.allow")} onPress={() => void update(() => grantGmailDiscoveryConsent(session))} />
         </>
       ) : null}

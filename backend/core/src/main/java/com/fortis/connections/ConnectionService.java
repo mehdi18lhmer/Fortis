@@ -95,11 +95,12 @@ public class ConnectionService {
         if (!settings.isAllowedReturnUri(returnUri)) {
             throw new ConnectionExceptions.InvalidReturnUri();
         }
-        consents.requireActive(userId, CONSENT_SOURCE, CONSENT_PURPOSE);
+        consents.requireActiveForProvider(userId, CONSENT_SOURCE, CONSENT_PURPOSE, ConnectionRepository.GMAIL);
         String state = randomToken();
         String verifier = randomToken();
         Instant now = clock.instant();
-        connections.savePendingSignIn(Sha256.hex(state), userId, verifier, returnUri, now.plus(SIGN_IN_TTL), now);
+        connections.savePendingSignIn(ConnectionRepository.GMAIL, Sha256.hex(state), userId, verifier, null,
+                returnUri, now.plus(SIGN_IN_TTL), now);
         return google.authorizationUrl(state, challenge(verifier));
     }
 
@@ -111,7 +112,8 @@ public class ConnectionService {
         if (state == null || state.isBlank() || state.length() > 200) {
             return Optional.empty();
         }
-        Optional<ConnectionRepository.PendingSignIn> pending = connections.takePendingSignIn(Sha256.hex(state), clock.instant());
+        Optional<ConnectionRepository.PendingSignIn> pending = connections.takePendingSignIn(
+                Sha256.hex(state), ConnectionRepository.GMAIL, clock.instant());
         if (pending.isEmpty()) {
             return Optional.empty();
         }
@@ -131,7 +133,8 @@ public class ConnectionService {
     private Result connect(UUID userId, String code, String verifier) {
         GoogleClient.Tokens tokens = google.exchangeCode(code, verifier);
         boolean readOnlyGranted = tokens.scopes().contains(GmailSettings.SCOPE);
-        if (!readOnlyGranted || tokens.refreshToken() == null || !consents.isActive(userId, CONSENT_SOURCE, CONSENT_PURPOSE)) {
+        if (!readOnlyGranted || tokens.refreshToken() == null
+                || !consents.isActiveForProvider(userId, CONSENT_SOURCE, CONSENT_PURPOSE, ConnectionRepository.GMAIL)) {
             // The user unticked Gmail on Google's page, or revoked the consent meanwhile: keep nothing.
             google.revoke(tokens.refreshToken() != null ? tokens.refreshToken() : tokens.accessToken());
             return Result.denied;
@@ -147,7 +150,8 @@ public class ConnectionService {
                 connections.markRevoked(userId, old.id(), now);
             }
             String ref = vault.store(userId, tokens.refreshToken());
-            UUID id = connections.insertActive(userId, ConnectionRepository.GMAIL, account, List.of(GmailSettings.SCOPE), ref, now);
+            UUID id = connections.insertActive(userId, ConnectionRepository.GMAIL, account, account,
+                    List.of(GmailSettings.SCOPE), ref, now);
             queueScan(userId, id, "INITIAL");
             return id;
         });
@@ -177,7 +181,11 @@ public class ConnectionService {
 
     /** Revokes every live connection of the user at Google (best effort), e.g. before erasing the account. */
     public void revokeAllAtProvider(UUID userId) {
-        jdbc.sql("SELECT encrypted_token_ref FROM connections WHERE user_id = :u AND revoked_at IS NULL AND encrypted_token_ref IS NOT NULL")
+        jdbc.sql("""
+                        SELECT encrypted_token_ref FROM connections
+                         WHERE user_id = :u AND provider = 'GMAIL' AND revoked_at IS NULL
+                           AND encrypted_token_ref IS NOT NULL
+                        """)
                 .param("u", userId).query(String.class).list()
                 .forEach(ref -> vault.read(userId, ref).ifPresent(google::revoke));
     }
@@ -190,7 +198,7 @@ public class ConnectionService {
         if (!available()) {
             throw new ConnectionExceptions.GmailUnavailable();
         }
-        consents.requireActive(userId, CONSENT_SOURCE, CONSENT_PURPOSE);
+        consents.requireActiveForProvider(userId, CONSENT_SOURCE, CONSENT_PURPOSE, ConnectionRepository.GMAIL);
         ConnectionRepository.Stored live = connections.findLive(userId, ConnectionRepository.GMAIL)
                 .filter(c -> "ACTIVE".equals(c.status()))
                 .orElseThrow(ConnectionExceptions.ConnectionNotFound::new);

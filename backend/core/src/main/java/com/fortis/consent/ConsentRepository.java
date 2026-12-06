@@ -48,16 +48,18 @@ public class ConsentRepository {
                 .single();
     }
 
-    /** The active consent for this source and purpose, if any (at most one: consents_one_active_idx). */
-    public Optional<ConsentView> findActive(UUID userId, String sourceType, String purpose) {
+    /** The active consent for this source, purpose and provider scope, if any. */
+    public Optional<ConsentView> findActive(UUID userId, String sourceType, String purpose, String provider) {
         return jdbc.sql("SELECT " + COLUMNS + """
                          FROM consents
                         WHERE user_id = :userId AND source_type = :source AND purpose = :purpose
+                          AND COALESCE(scope_json->>'provider', '') = COALESCE(:provider, '')
                           AND revoked_at IS NULL
                         """)
                 .param("userId", userId)
                 .param("source", sourceType)
                 .param("purpose", purpose)
+                .param("provider", provider)
                 .query(this::mapRow)
                 .optional();
     }
@@ -76,6 +78,23 @@ public class ConsentRepository {
                 .param("userId", userId)
                 .param("source", sourceType)
                 .param("purpose", purpose)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** Provider-scoped consent check; the row remains locked through the enclosing transaction. */
+    public boolean lockActiveForProvider(UUID userId, String sourceType, String purpose, String provider) {
+        return jdbc.sql("""
+                        SELECT id FROM consents
+                         WHERE user_id = :userId AND source_type = :source AND purpose = :purpose
+                           AND scope_json->>'provider' = :provider AND revoked_at IS NULL
+                           FOR SHARE
+                        """)
+                .param("userId", userId)
+                .param("source", sourceType)
+                .param("purpose", purpose)
+                .param("provider", provider)
                 .query(UUID.class)
                 .optional()
                 .isPresent();

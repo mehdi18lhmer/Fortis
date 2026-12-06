@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * policy version, granular scopes and timestamp. Revocation stops new collection").
  *
  * Rules:
- *   - one ACTIVE consent per (user, source, purpose);
+ *   - one ACTIVE consent per (user, source, purpose, optional provider scope);
  *   - granting the same terms again changes nothing (a retry or a double tap is harmless);
  *   - granting NEW terms (another scope or policy version) revokes the old consent and stores a new
  *     one, so the history shows exactly what was allowed, and from when to when;
@@ -75,7 +75,8 @@ public class ConsentService implements ConsentGate {
         }
 
         consents.lockUser(userId);
-        Optional<ConsentView> active = consents.findActive(userId, request.sourceType(), request.purpose());
+        String provider = providerScope(scope);
+        Optional<ConsentView> active = consents.findActive(userId, request.sourceType(), request.purpose(), provider);
         if (active.isPresent()
                 && consents.hasSameTerms(userId, active.get().id(), scopeJson, request.policyVersion())) {
             return new Grant(active.get(), false); // already allowed on exactly these terms
@@ -117,9 +118,20 @@ public class ConsentService implements ConsentGate {
         return consents.lockActive(userId, sourceType, purpose);
     }
 
+    @Override
+    @Transactional
+    public boolean isActiveForProvider(UUID userId, String sourceType, String purpose, String provider) {
+        return consents.lockActiveForProvider(userId, sourceType, purpose, provider);
+    }
+
     /** The user's consents, active and revoked, newest first. */
     @Transactional(readOnly = true)
     public List<ConsentView> list(UUID userId) {
         return consents.list(userId);
+    }
+
+    private static String providerScope(Map<String, Object> scope) {
+        Object provider = scope.get("provider");
+        return provider instanceof String value ? value : null;
     }
 }

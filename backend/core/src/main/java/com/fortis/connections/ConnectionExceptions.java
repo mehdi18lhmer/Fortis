@@ -13,6 +13,13 @@ public final class ConnectionExceptions {
         }
     }
 
+    /** 503: the Outlook connection is switched off, or a credential / the encryption key is missing. */
+    public static class OutlookUnavailable extends RuntimeException {
+        public OutlookUnavailable() {
+            super("The Outlook connection is not available on this server.");
+        }
+    }
+
     /** 400: the app asked to come back to an address that is not one of its own deep links. */
     public static class InvalidReturnUri extends RuntimeException {
         public InvalidReturnUri() {

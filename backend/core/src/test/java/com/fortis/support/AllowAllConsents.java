@@ -17,6 +17,11 @@ public class AllowAllConsents implements ConsentGate {
     }
 
     @Override
+    public boolean isActiveForProvider(UUID userId, String sourceType, String purpose, String provider) {
+        return true;
+    }
+
+    @Override
     public String currentPolicyVersion() {
         return "consent-v1-draft";
     }
