@@ -99,10 +99,11 @@ class FakeGroq:
 
 
 def app_with(groq: FakeGroq | None = None, error: Exception | None = None) -> TestClient:
-    def recommender(items, as_of):
+    def recommender(items, as_of, *, includes_all_subscriptions=False):
         if error:
             raise error
-        return agent.generate(items, as_of, client=groq, model="openai/gpt-oss-120b")
+        return agent.generate(items, as_of, client=groq, model="openai/gpt-oss-120b",
+                              includes_all_subscriptions=includes_all_subscriptions)
 
     return TestClient(create_app(recommender=recommender))
 
@@ -204,3 +205,38 @@ def test_logs_carry_codes_and_counts_never_text(caplog):
     assert "validated=1 rejected=1" in logged
     for secret in ("Canva", "Netflix", "110.00", CANVA_ID, "canva.com"):
         assert secret not in logged
+
+
+# --- includes_all_subscriptions: totals only for a confirmed whole set ---------------------------------
+
+def sent_facts(groq: FakeGroq) -> list[dict]:
+    return json.loads(groq.requests[0]["messages"][1]["content"].split("\n", 1)[1].rsplit("\n", 1)[0])
+
+
+def test_a_request_without_the_flag_is_still_accepted_and_gets_no_total():
+    groq = FakeGroq(MODEL_REPLY)
+    assert "includes_all_subscriptions" not in BODY  # the request shape supported before this field
+    response = post(app_with(groq))
+    assert response.status_code == 200
+    assert [f["monthly_total_same_currency"] for f in sent_facts(groq)] == [None, None]
+
+
+def test_a_confirmed_whole_set_gets_the_total():
+    groq = FakeGroq(MODEL_REPLY)
+    response = post(app_with(groq), {**BODY, "includes_all_subscriptions": True})
+    assert response.status_code == 200
+    # Canva 110.0000 + Netflix 99.00 MAD a month, both known.
+    assert sent_facts(groq)[0]["monthly_total_same_currency"] == {
+        "amount": "209.00", "currency": "MAD", "subscriptions_counted": 2}
+
+
+def test_an_explicit_batch_gets_no_total():
+    groq = FakeGroq(MODEL_REPLY)
+    assert post(app_with(groq), {**BODY, "includes_all_subscriptions": False}).status_code == 200
+    assert all(f["monthly_total_same_currency"] is None for f in sent_facts(groq))
+
+
+@pytest.mark.parametrize("value", ["true", "yes", 1, 0, None, {"all": True}])
+def test_the_flag_must_be_a_real_boolean(value):
+    response = post(app_with(FakeGroq(MODEL_REPLY)), {**BODY, "includes_all_subscriptions": value})
+    assert response.status_code == 422 and response.json()["detail"] == "INVALID_REQUEST"

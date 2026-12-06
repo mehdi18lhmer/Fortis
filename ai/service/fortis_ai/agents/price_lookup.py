@@ -35,8 +35,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fortis_ai.agents import research
+from fortis_ai.agents.deadline import DEADLINE_EXCEEDED, Deadline, DeadlineExceeded
 from fortis_ai.agents.discovery import BILLING_CYCLES, CURRENCY_ALIASES
 from fortis_ai.config import MissingCredentialError, Settings, get_settings
+from fortis_ai.tools.page_fetch import TIMEOUT_SECONDS as PAGE_FETCH_SECONDS
 
 PROMPT_VERSION = "price-lookup-prompt-v1"
 AGENT_VERSION = "price-lookup-0.1.0"
@@ -344,8 +346,11 @@ def check_findings(
     return tuple(kept), tuple(dropped)
 
 
-def _llm_failure_code(error: Exception) -> str:
-    """LLM_RATE_LIMITED for Groq's per-minute/per-day limits (HTTP 429), else LLM_CALL_FAILED."""
+def _llm_failure_code(error: Exception, deadline: Deadline | None = None) -> str:
+    """LLM_RATE_LIMITED for Groq's per-minute/per-day limits (HTTP 429); LOOKUP_DEADLINE_EXCEEDED when the
+    lookup ran out of time (a call cut short by its deadline-capped timeout); else LLM_CALL_FAILED."""
+    if isinstance(error, DeadlineExceeded) or (deadline is not None and deadline.expired()):
+        return DEADLINE_EXCEEDED
     return "LLM_RATE_LIMITED" if getattr(error, "status_code", None) == 429 else "LLM_CALL_FAILED"
 
 
@@ -374,7 +379,11 @@ def lookup_prices(
     model: str,
     fetch: Callable[[str, Callable[[str], bool]], str | None],
     max_tool_rounds: int = research.DEFAULT_MAX_TOOL_ROUNDS,
+    deadline: Deadline | None = None,
 ) -> LookupResult:
+    """With ``deadline`` the lookup stops with ``ResearchUnavailable(LOOKUP_DEADLINE_EXCEEDED)`` (HTTP 503: retry
+    later) rather than start a step it has no time left for. It never returns a partial answer on a deadline: an
+    unread page would leave an official price unverified, and "no verified price" is cached for a day."""
     validate_request(provider, plan, country)
     domains = official_domains(provider)
     if not domains:
@@ -382,11 +391,12 @@ def lookup_prices(
     started = time.monotonic()
     try:
         answer = research.run_research(question(provider.strip(), plan.strip() if plan else None, country, domains),
-                                       client=client, tools=tools, model=model, max_tool_rounds=max_tool_rounds)
+                                       client=client, tools=tools, model=model, max_tool_rounds=max_tool_rounds,
+                                       deadline=deadline)
     except MissingCredentialError:
         raise
-    except Exception as error:  # Groq down, quota, …: retry later
-        raise ResearchUnavailable(_llm_failure_code(error)) from error
+    except Exception as error:  # Groq down, quota, out of time…: retry later
+        raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
     evidence = tuple(e for e in answer.evidence if e and not e.startswith("Error:"))
     if not evidence:
         if answer.evidence:
@@ -396,23 +406,36 @@ def lookup_prices(
     # Read the official pages the search found (this code, not the model; only official HTTPS hosts).
     allowed = lambda host: host_is_official(host, domains)  # noqa: E731
     page_cache: dict[str, str | None] = {}
-    for url in official_urls(evidence, domains):
-        page_cache[url] = fetch(url, allowed)
+
+    def timed_fetch(url: str) -> str | None:
+        if deadline is not None:
+            deadline.require("PAGE_FETCH", PAGE_FETCH_SECONDS)
+        return fetch(url, allowed)
+
+    try:
+        for url in official_urls(evidence, domains):
+            page_cache[url] = timed_fetch(url)
+    except DeadlineExceeded as error:
+        raise ResearchUnavailable(DEADLINE_EXCEEDED) from error
     evidence = evidence + tuple(page_evidence(url, text) for url, text in page_cache.items() if text)
 
     joined = "\n\n=====\n\n".join(evidence).replace(_OPEN, "").replace(_CLOSE, "")[:MAX_EVIDENCE_CHARS]
+    request: dict[str, Any] = dict(
+        model=model,
+        messages=[{"role": "system", "content": SYSTEM_PROMPT},
+                  {"role": "user", "content": f"Provider: {provider}. Country: {country}.\n{_OPEN}\n{joined}\n{_CLOSE}"}],
+        response_format={"type": "json_schema", "json_schema": {"name": "plan_prices", "strict": True, "schema": RESPONSE_SCHEMA}},
+        temperature=0,
+        reasoning_effort="low",
+        max_completion_tokens=4096,
+    )
     try:
-        completion = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "system", "content": SYSTEM_PROMPT},
-                      {"role": "user", "content": f"Provider: {provider}. Country: {country}.\n{_OPEN}\n{joined}\n{_CLOSE}"}],
-            response_format={"type": "json_schema", "json_schema": {"name": "plan_prices", "strict": True, "schema": RESPONSE_SCHEMA}},
-            temperature=0,
-            reasoning_effort="low",
-            max_completion_tokens=4096,
-        )
+        if deadline is not None:
+            deadline.require("EXTRACTION_LLM_CALL", research.MIN_LLM_CALL_SECONDS)
+            request["timeout"] = deadline.timeout(research.LLM_CALL_SECONDS)
+        completion = client.chat.completions.create(**request)
     except Exception as error:
-        raise ResearchUnavailable(_llm_failure_code(error)) from error
+        raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
     try:
         raw = json.loads(completion.choices[0].message.content or "")
     except (AttributeError, IndexError, TypeError, ValueError) as error:
@@ -420,16 +443,25 @@ def lookup_prices(
 
     def read(url: str) -> str | None:
         if url not in page_cache:
-            page_cache[url] = fetch(url, allowed)
+            page_cache[url] = timed_fetch(url)
         return page_cache[url]
 
-    findings, dropped = check_findings(raw, evidence, domains, read)
+    try:
+        findings, dropped = check_findings(raw, evidence, domains, read)
+    except DeadlineExceeded as error:
+        raise ResearchUnavailable(DEADLINE_EXCEEDED) from error
     latency_ms = int((time.monotonic() - started) * 1000)
     return LookupResult("COMPLETED" if findings else "NO_FINDINGS", findings, model, latency_ms, len(answer.searches), dropped)
 
 
 def lookup(provider: str, plan: str | None, country: str, settings: Settings | None = None) -> LookupResult:
-    """Production entry point: Groq, the configured search provider, and the real page fetcher."""
+    """Production entry point: Groq, the configured search provider, and the real page fetcher.
+
+    The whole lookup has a budget of ``settings.research_lookup_deadline_seconds`` (default 120 s, below the
+    backend's 150 s read timeout). The Groq SDK's own retries are off: each retry would start a new full timeout,
+    so the budget could not hold. A failed call returns 503 and the backend's ResearchWorker retries the job
+    with its backoff instead.
+    """
     from fortis_ai.llm.groq import groq_client
     from fortis_ai.tools.page_fetch import fetch_text
     from fortis_ai.tools.web_search import search_tools
@@ -438,6 +470,8 @@ def lookup(provider: str, plan: str | None, country: str, settings: Settings | N
     if not official_domains(provider):
         validate_request(provider, plan, country)
         return LookupResult("PROVIDER_NOT_SUPPORTED", (), None, 0, 0, ())
-    return lookup_prices(provider, plan, country, client=groq_client(settings, timeout_seconds=40.0),
+    deadline = Deadline(settings.research_lookup_deadline_seconds)
+    client = groq_client(settings, timeout_seconds=research.LLM_CALL_SECONDS).with_options(max_retries=0)
+    return lookup_prices(provider, plan, country, client=client,
                          tools=search_tools(settings), model=settings.model_for(research.ROLE),
-                         fetch=lambda url, allowed: fetch_text(url, allowed))
+                         fetch=lambda url, allowed: fetch_text(url, allowed), deadline=deadline)

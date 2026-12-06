@@ -81,13 +81,6 @@ function useAuth0SignIn(flow: Flow) {
           || !token.expiresIn || !Number.isFinite(token.expiresIn) || token.expiresIn <= 0) return "failed";
       const providerExpiry = Date.now() + token.expiresIn * 1000;
 
-      let identity: UserIdentity | null = null;
-      if (flow.provider === "email") {
-        identity = await fetchUserInfo(discovery.userInfoEndpoint, token.accessToken);
-        if (!identity) return "failed";
-        if (!identity.emailVerified || !identity.email) return "verification-required";
-      }
-
       // Fortis validates the signature and claims. Only persist a session acknowledged by that API.
       const verified = await openOidcSession(DEFAULT_BASE_URL, token.accessToken);
       if (typeof verified.id !== "string" || !verified.id || verified.issuer !== OIDC_ISSUER
@@ -95,7 +88,7 @@ function useAuth0SignIn(flow: Flow) {
           || typeof verified.expiresAt !== "string") return "failed";
       const expiresAt = Math.min(providerExpiry, Date.parse(verified.expiresAt));
       if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return "failed";
-      identity ??= await fetchUserInfo(discovery.userInfoEndpoint, token.accessToken);
+      const identity = await fetchUserInfo(discovery.userInfoEndpoint, token.accessToken);
       await signIn({
         kind: "oidc", baseUrl: DEFAULT_BASE_URL, userId: verified.id,
         accessToken: token.accessToken, expiresAt,

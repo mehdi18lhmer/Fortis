@@ -12,21 +12,26 @@ Fortis already uses Auth0 Universal Login with Authorization Code + PKCE for Goo
 1. Use the existing Auth0 tenant and native application for both Google and email/password authentication. Email/password uses the tenant's configured Auth0 database connection through Universal Login.
 2. Keep Authorization Code + PKCE in the native app. The app may pass an email as `login_hint`, but never collects, stores, or sends a password to Fortis. Do not use the Resource Owner Password Credentials grant.
 3. Start registration with Auth0's `screen_hint=signup`; Auth0 owns password policy, credential storage, password reset and verification emails. Verification uses Auth0's email link, not a Fortis-generated code.
-4. Require verified email for database-connection logins with an Auth0 Post Login Action. The mobile app also checks Auth0 UserInfo before opening a Fortis session, but this client-side check is supplementary and not an authorization boundary.
+4. Require verified email for database-connection logins with an Auth0 Post Login Action. The Action adds signed connection-strategy and email-verification claims to every supported access token; Spring Security requires these claims and rejects unverified database identities. UserInfo is optional display data, not an authorization boundary or a sign-in dependency.
 5. After verification, the user returns to Fortis and signs in. Fortis opens the profile only after a usable provider access token is received. Existing issuer-and-subject identity mapping remains unchanged; Google sign-in remains available.
 6. Remove the unused in-app six-digit verification route and its placeholder state/methods. The account setup progress reflects that there is no separate Fortis verification step.
 
 ## Auth0 deployment requirements
 
 - Enable the Auth0 database connection for the native application and configure `EXPO_PUBLIC_OIDC_DATABASE_CONNECTION` to its exact name.
-- Enable email verification and configure the tenant's verification email and allowed callback `ma.fortis.app://sign-up`.
-- Deploy a Post Login Action which blocks unverified users of the database connection:
+- Enable email verification and configure the tenant's verification email. Register `ma.fortis.app://sign-up` as an allowed application callback URL.
+- Deploy a Post Login Action which blocks unverified database users and issues the signed claims required by the backend:
 
   ```js
   exports.onExecutePostLogin = async (event, api) => {
-    if (event.connection.strategy === "auth0" && event.user.email_verified !== true) {
+    const strategy = event.connection.strategy;
+    const emailVerified = event.user.email_verified === true;
+    if (strategy === "auth0" && !emailVerified) {
       api.access.deny("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.");
+      return;
     }
+    api.accessToken.setCustomClaim("https://fortis.app/connection_strategy", strategy);
+    api.accessToken.setCustomClaim("https://fortis.app/email_verified", emailVerified);
   };
   ```
 
@@ -36,7 +41,7 @@ Fortis already uses Auth0 Universal Login with Authorization Code + PKCE for Goo
 
 - Fortis does not store passwords or verification codes and does not send authentication emails.
 - Email verification is a provider-hosted link flow. If an unverified login is denied, the app explains that the user should verify the email and retry sign-in; there is no Fortis resend-code endpoint.
-- Auth0 tenant configuration is required. Unit tests can verify request parameters, PKCE, verified-email handling, and session creation, but cannot prove a real tenant's callback, email delivery, or Action behavior.
+- Auth0 tenant configuration is required. Missing custom claims fail closed in Spring Security. Unit tests can verify request parameters, PKCE, backend claim enforcement, and session creation, but cannot prove a real tenant's callback, email delivery, or Action behavior.
 - Live Auth0 verification is required before describing email/password sign-up as working in a deployed build.
 
 ## References

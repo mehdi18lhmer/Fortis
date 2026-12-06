@@ -1,0 +1,24 @@
+{
+  "schema_version": "ai-api-v1",
+  "endpoints": {
+    "POST /v1/research/lookup": [
+      {"status": 401, "body": {"detail": "Invalid service token."}, "backend": "configuration error: fix the service token, do not retry"},
+      {"status": 422, "detail": "INVALID_REQUEST", "body_shape": {"detail": "INVALID_REQUEST", "errors": [{"loc": ["body", "country"], "type": "string_pattern_mismatch"}]}, "backend": "final: do not retry; never echoes the input"},
+      {"status": 422, "detail": "INVALID_LOOKUP_REQUEST", "backend": "final: do not retry"},
+      {"status": 503, "detail": "LLM_NOT_CONFIGURED", "backend": "retry later with backoff"},
+      {"status": 503, "detail": "LLM_CALL_FAILED", "backend": "retry later with backoff"},
+      {"status": 503, "detail": "LLM_RATE_LIMITED", "backend": "retry later with backoff"},
+      {"status": 503, "detail": "LLM_INVALID_OUTPUT", "backend": "retry later with backoff"},
+      {"status": 503, "detail": "SEARCH_UNAVAILABLE", "backend": "retry later with backoff"},
+      {"status": 503, "detail": "LOOKUP_DEADLINE_EXCEEDED", "backend": "retry later with backoff; the lookup ran out of its time budget (RESEARCH_LOOKUP_DEADLINE_SECONDS)"}
+    ],
+    "POST /v1/recommendations/generate": [
+      {"status": 401, "body": {"detail": "Invalid service token."}, "backend": "configuration error: store the templates"},
+      {"status": 422, "detail": "INVALID_REQUEST", "body_shape": {"detail": "INVALID_REQUEST", "errors": [{"loc": ["body", "items", 0, "price_check"], "type": "value_error"}]}, "backend": "store the templates for every item of the request; a contract bug to fix, not to retry"},
+      {"status": 422, "detail": "INVALID_RECOMMENDATION_REQUEST", "backend": "store the templates for every item of the request"},
+      {"status": 503, "detail": "LLM_NOT_CONFIGURED", "backend": "store the templates; the analysis never fails or retries because of the LLM"},
+      {"status": 503, "detail": "LLM_CALL_FAILED", "backend": "store the templates; the analysis never fails or retries because of the LLM"},
+      {"status": 503, "detail": "LLM_INVALID_OUTPUT", "backend": "store the templates; the analysis never fails or retries because of the LLM"}
+    ]
+  }
+}

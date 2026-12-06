@@ -17,7 +17,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from fortis_ai.agents import recommendation as agent
 from fortis_ai.analyzers.financial import monthly_equivalent
@@ -127,6 +127,10 @@ class RecommendationGenerateRequest(_Strict):
     request_id: str = _ID
     as_of: date  # "today" in the user's time zone, as for /v1/analysis/run
     items: list[ItemIn] = Field(min_length=1, max_length=agent.MAX_ITEMS)
+    # True only when ``items`` are ALL the user's subscriptions in this analysis run (one request, at most
+    # MAX_ITEMS). False (the default): a batch of a larger set, or a follow-up about a few subscriptions. The
+    # user's monthly total per currency is then never computed: it would be a partial sum (ARCHITECTURE.md §19.8).
+    includes_all_subscriptions: StrictBool = False
 
     @model_validator(mode="after")
     def _unique(self) -> RecommendationGenerateRequest:

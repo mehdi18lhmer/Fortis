@@ -113,6 +113,7 @@ function EmptyHome({ top }: { top?: ReactNode }) {
           <T size={18} weight="semibold" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">
             {t("home.hi", { name: firstName(user.name) })}
           </T>
+          <IconButton icon="chat" label={t("tabs.chat")} onPress={() => router.push("/chat")} />
           <IconButton icon="bell" label={t("alerts.title")} badge={unread ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
         </View>
 
@@ -211,6 +212,7 @@ function SkyHome({ model }: { model: HomeModel }) {
 
         <View style={[styles.content, { paddingTop: insets.top + 12 }]}>
           <View style={styles.topRow}>
+            <IconButton variant="glass" icon="chat" label={t("tabs.chat")} onPress={() => router.push("/chat")} />
             <IconButton
               variant="glass"
               icon="bell"
@@ -505,7 +507,7 @@ const styles = StyleSheet.create({
   cloudTile: { width: CLOUD_W, height: SKY_H },
   skyFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 70 },
   content: { paddingHorizontal: PAGE_X, gap: 14 },
-  topRow: { flexDirection: "row", justifyContent: "flex-end" },
+  topRow: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
   onSky: { flex: 1, ...textShadow },
   spend: { gap: 6, marginTop: 6 },
   spendLabel: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start" },

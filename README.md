@@ -74,20 +74,33 @@ callback URL with Google.
 
 Email/password uses Auth0 Universal Login and the tenant's database connection.
 Enable that connection for the Native app and enable its email-verification
-flow. Deploy a Post Login Action which blocks unverified database users:
+flow. Register `ma.fortis.app://sign-up` as an allowed application callback
+URL. Configure the tenant's verification email and deploy this Post Login
+Action:
 
 ```js
 exports.onExecutePostLogin = async (event, api) => {
-  if (event.connection.strategy === "auth0" && event.user.email_verified !== true) {
+  const strategy = event.connection.strategy;
+  const emailVerified = event.user.email_verified === true;
+  if (strategy === "auth0" && !emailVerified) {
     api.access.deny("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.");
+    return;
   }
+  api.accessToken.setCustomClaim("https://fortis.app/connection_strategy", strategy);
+  api.accessToken.setCustomClaim("https://fortis.app/email_verified", emailVerified);
 };
 ```
 
+The Action must run for both supported login connections. The backend accepts
+only the `auth0` and `google-oauth2` strategies and rejects tokens without these
+signed claims, so a missing Action fails closed.
+
 Auth0 sends and verifies the email link. After verifying, the user returns to
 Fortis and signs in again. Fortis does not receive or store passwords, send
-verification emails, or generate verification codes. The action is required:
-the app's UserInfo check is only an additional client-side guard.
+verification emails, or generate verification codes. The backend requires the
+signed claims above and rejects tokens missing them or identifying an
+unverified database login. UserInfo is used only for optional display details;
+its availability does not determine whether an otherwise valid session opens.
 
 Use the same issuer, API identifier, and native client ID on both sides.
 Set the following Expo build variables in
@@ -114,3 +127,25 @@ the entry and requires a new sign-in. Signing out waits for credential deletion
 and shows an error if the device reports a failure. Live email/password
 verification and Google sign-in must be tested against the configured Auth0
 tenant before production use.
+
+### OAuth token encryption key rotation
+
+The backend keeps old and active AES-256-GCM keys outside PostgreSQL. Existing
+deployments using `FORTIS_TOKEN_ENCRYPTION_KEY` continue to use key version
+`v1`. For a rotation, configure `FORTIS_TOKEN_ENCRYPTION_KEYRING` with all
+required versions, for example `v1=<old-base64>;v2=<new-base64>`, and set
+`FORTIS_TOKEN_ACTIVE_KEY_VERSION=v2` on every backend instance. Keep the old
+key available until all corresponding rows have been rotated.
+
+After all normal instances are using the new active version, run exactly one
+backend instance with `FORTIS_TOKEN_ROTATION_RUN_ON_STARTUP=true`. It processes
+secrets in batches of 100; completed batches remain committed if the process is
+interrupted, and a later run resumes from the remaining old-version rows. The
+run fails on a missing key or invalid ciphertext instead of skipping that
+secret. Verify progress with
+`SELECT key_version, count(*) FROM connection_secrets GROUP BY key_version;`.
+After the runner completes, verify zero old-version rows with
+`SELECT count(*) FROM connection_secrets WHERE key_version <> 'v2';` (replace
+`v2` with the active version). Keep old keys configured until that query returns
+zero, and retain them until no retained database backups contain ciphertext
+encrypted with those versions. Never enable the run flag on every replica.

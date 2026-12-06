@@ -180,7 +180,7 @@ describe("Continue with Google", () => {
     expect(fixture.prompt).not.toHaveBeenCalled();
   });
 
-  it("starts Auth0-hosted email sign-up with PKCE and requires verified email before opening a Fortis session", async () => {
+  it("starts Auth0-hosted email sign-up with PKCE and opens a session before optional profile lookup", async () => {
     const { start } = await emailPasswordSignIn("signup", "person@example.com");
     expect(fixture.useAuthRequest).toHaveBeenCalledWith(expect.objectContaining({
       usePKCE: true,
@@ -194,8 +194,8 @@ describe("Continue with Google", () => {
     }), expect.objectContaining({ authorizationEndpoint: `${issuer}/authorize` }));
 
     await expect(start()).resolves.toBe("ok");
-    expect(fixture.fetch).toHaveBeenNthCalledWith(1, `${issuer}/userinfo`, expect.anything());
-    expect(fixture.fetch).toHaveBeenNthCalledWith(2, `${apiUrl}/v1/auth/session`, expect.anything());
+    expect(fixture.fetch).toHaveBeenNthCalledWith(1, `${apiUrl}/v1/auth/session`, expect.anything());
+    expect(fixture.fetch).toHaveBeenNthCalledWith(2, `${issuer}/userinfo`, expect.anything());
     expect(fixture.signIn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       kind: "oidc",
       email: "test@example.com",
@@ -205,11 +205,9 @@ describe("Continue with Google", () => {
     }), expect.anything());
   });
 
-  it("does not open a Fortis session for an unverified Auth0 email", async () => {
+  it("does not require UserInfo to be available after the Fortis API validates the session", async () => {
     fixture.fetch.mockImplementation(async (url) => {
-      if (url === `${issuer}/userinfo`) {
-        return Response.json({ email: "person@example.com", email_verified: false });
-      }
+      if (url === `${apiUrl}/v1/auth/session`) return Response.json(verifiedSession());
       throw new Error(`Unexpected URL: ${url}`);
     });
     const { start } = await emailPasswordSignIn("login", "person@example.com");
@@ -222,10 +220,10 @@ describe("Continue with Google", () => {
       },
     }), expect.anything());
 
-    await expect(start()).resolves.toBe("verification-required");
-    expect(fixture.fetch).toHaveBeenCalledTimes(1);
+    await expect(start()).resolves.toBe("ok");
+    expect(fixture.fetch).toHaveBeenCalledTimes(2);
     expect(fixture.exchange).toHaveBeenCalledOnce();
-    expect(fixture.signIn).not.toHaveBeenCalled();
+    expect(fixture.signIn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ email: "", name: "" }));
   });
 
   it("recognizes the Auth0 action's unverified-email denial without exposing provider text", async () => {

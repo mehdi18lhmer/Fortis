@@ -159,6 +159,12 @@ class OidcProfileIntegrationTest {
                 sign(claims(subject).issueTime(Date.from(now.plusSeconds(300))), TRUSTED_KEY),
                 sign(claims(subject).claim("azp", "other-client"), TRUSTED_KEY),
                 sign(claims(subject).claim("azp", null), TRUSTED_KEY),
+                sign(claims(subject).claim("https://fortis.app/connection_strategy", null), TRUSTED_KEY),
+                sign(claims(subject).claim("https://fortis.app/connection_strategy", "passwordless"), TRUSTED_KEY),
+                sign(claims(subject).claim("https://fortis.app/connection_strategy", "auth0")
+                        .claim("https://fortis.app/email_verified", false), TRUSTED_KEY),
+                sign(claims(subject).claim("https://fortis.app/email_verified", null), TRUSTED_KEY),
+                sign(claims(subject).claim("https://fortis.app/email_verified", "true"), TRUSTED_KEY),
                 sign(claims("service@clients"), TRUSTED_KEY),
                 sign(claims(subject), TRUSTED_KEY, new JOSEObjectType("at+jwt")),
                 sign(claims(subject), TRUSTED_KEY, null),
@@ -179,6 +185,22 @@ class OidcProfileIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void verifiedDatabaseConnectionTokenCanOpenASession() throws Exception {
+        String databaseToken = sign(claims(UUID.randomUUID().toString())
+                .claim("https://fortis.app/connection_strategy", "auth0"), TRUSTED_KEY);
+
+        open(databaseToken).andExpect(status().isOk());
+    }
+
+    @Test
+    void googleConnectionCanOpenASessionWithoutVerifiedEmail() throws Exception {
+        String googleToken = sign(claims(UUID.randomUUID().toString())
+                .claim("https://fortis.app/email_verified", false), TRUSTED_KEY);
+
+        open(googleToken).andExpect(status().isOk());
     }
 
     @Test
@@ -289,6 +311,8 @@ class OidcProfileIntegrationTest {
     private static JWTClaimsSet.Builder claims(String subject) {
         Instant now = Instant.now();
         return new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject).audience(AUDIENCE).claim("azp", CLIENT_ID)
+                .claim("https://fortis.app/connection_strategy", "google-oauth2")
+                .claim("https://fortis.app/email_verified", true)
                 .issueTime(Date.from(now.minusSeconds(10))).expirationTime(Date.from(now.plusSeconds(600)))
                 .jwtID(UUID.randomUUID().toString());
     }
