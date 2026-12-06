@@ -1,22 +1,13 @@
 package com.fortis.connections;
 
-import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import com.fortis.common.Sha256;
-import com.fortis.common.outbox.Outbox;
-import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.consent.ConsentGate;
 
 /**
@@ -56,25 +47,18 @@ public class GmailScanService {
     private final TokenVault vault;
     private final ConnectionRepository connections;
     private final ConsentGate consents;
-    private final Outbox outbox;
-    private final JdbcClient jdbc;
-    private final TransactionTemplate transaction;
+    private final EmailReceiptPipeline receiptPipeline;
     private final Clock clock;
-    private final Duration textRetention;
 
     public GmailScanService(GmailSettings settings, GoogleClient google, TokenVault vault, ConnectionRepository connections,
-            ConsentGate consents, Outbox outbox, JdbcClient jdbc, TransactionTemplate transaction, Clock clock,
-            @Value("${fortis.evidence.text-retention:P90D}") Duration textRetention) {
+            ConsentGate consents, EmailReceiptPipeline receiptPipeline, Clock clock) {
         this.settings = settings;
         this.google = google;
         this.vault = vault;
         this.connections = connections;
         this.consents = consents;
-        this.outbox = outbox;
-        this.jdbc = jdbc;
-        this.transaction = transaction;
+        this.receiptPipeline = receiptPipeline;
         this.clock = clock;
-        this.textRetention = textRetention;
     }
 
     static String query(long windowDays) {
@@ -88,7 +72,8 @@ public class GmailScanService {
         }
         ConnectionRepository.Stored connection = found.get();
         UUID runId = connections.startScan(userId, connectionId, trigger, clock.instant());
-        if (!consents.isActive(userId, ConnectionService.CONSENT_SOURCE, ConnectionService.CONSENT_PURPOSE)) {
+        if (!consents.isActiveForProvider(userId, ConnectionService.CONSENT_SOURCE,
+                ConnectionService.CONSENT_PURPOSE, ConnectionRepository.GMAIL)) {
             connections.finishScan(userId, runId, "CANCELLED", 0, null, "CONSENT_MISSING", clock.instant());
             return Outcome.SKIPPED_NO_CONSENT;
         }
@@ -105,13 +90,16 @@ public class GmailScanService {
             String accessToken = google.accessToken(refreshToken.get());
             List<String> ids = google.searchMessageIds(accessToken, query(settings.scanWindowDays()), settings.scanMaxMessages());
             for (String messageId : ids) {
-                if (alreadySeen(connectionId, messageId)) {
+                if (receiptPipeline.alreadySeen(connectionId, messageId)) {
                     continue;
                 }
                 GoogleClient.Message message = google.message(accessToken, messageId);
                 seen++;
                 newest = Math.max(newest, message.internalDateMillis());
-                store(userId, connectionId, runId, message);
+                Instant receivedAt = message.internalDateMillis() > 0
+                        ? Instant.ofEpochMilli(message.internalDateMillis()) : clock.instant();
+                receiptPipeline.store(userId, connectionId, runId, ConnectionRepository.GMAIL, message.id(),
+                        receivedAt, GmailMessageText.of(message.payload()).orElse(null));
             }
         } catch (GoogleClient.GoogleException e) {
             connections.finishScan(userId, runId, "FAILED", seen, null, e.code(), clock.instant());
@@ -128,50 +116,4 @@ public class GmailScanService {
         return Outcome.COMPLETED;
     }
 
-    private boolean alreadySeen(UUID connectionId, String messageId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM email_message_refs WHERE connection_id = :c AND provider_message_id = :m)")
-                .param("c", connectionId).param("m", messageId).query(Boolean.class).single();
-    }
-
-    /** One message, in one transaction: its ref, and (if it has text) a receipt + the Discovery event. */
-    private void store(UUID userId, UUID connectionId, UUID runId, GoogleClient.Message message) {
-        Optional<String> text = GmailMessageText.of(message.payload());
-        Instant now = clock.instant();
-        Instant receivedAt = message.internalDateMillis() > 0 ? Instant.ofEpochMilli(message.internalDateMillis()) : now;
-        transaction.executeWithoutResult(tx -> {
-            Optional<UUID> ref = jdbc.sql("""
-                            INSERT INTO email_message_refs (user_id, connection_id, scan_run_id, provider_message_id, received_at,
-                                                            content_sha256, outcome, processed_at)
-                            VALUES (:u, :c, :r, :m, :at, :sha, :outcome, :processed)
-                            ON CONFLICT (connection_id, provider_message_id) DO NOTHING RETURNING id""")
-                    .param("u", userId).param("c", connectionId).param("r", runId).param("m", message.id())
-                    .param("at", Timestamp.from(receivedAt)).param("sha", text.map(Sha256::hex).orElse(null))
-                    .param("outcome", text.isPresent() ? "PENDING" : "NOT_BILLING")
-                    .param("processed", text.isPresent() ? null : Timestamp.from(now))
-                    .query(UUID.class).optional();
-            if (ref.isEmpty() || text.isEmpty()) {
-                return; // seen by a parallel scan, or no readable body
-            }
-            UUID evidenceId = UUID.randomUUID();
-            jdbc.sql("""
-                            INSERT INTO evidence (id, user_id, connection_id, source_type, external_id_hash, content_sha256,
-                                                  event_type, status, captured_at, evidence_ref, provenance)
-                            VALUES (:id, :u, :c, 'EMAIL_RECEIPT', :ext, :sha, 'OTHER', 'RECEIVED', :at, :ref,
-                                    '{"channel":"gmail"}'::jsonb)""")
-                    .param("id", evidenceId).param("u", userId).param("c", connectionId)
-                    // Hashed: the provider message id itself is not kept on the evidence row.
-                    .param("ext", Sha256.hex("gmail:" + connectionId + ":" + message.id()))
-                    .param("sha", Sha256.hex(text.get())).param("at", Timestamp.from(receivedAt))
-                    .param("ref", "evidence_texts:" + evidenceId).update();
-            jdbc.sql("""
-                            INSERT INTO evidence_texts (evidence_id, user_id, text, retention_until)
-                            VALUES (:id, :u, :t, :until)""")
-                    .param("id", evidenceId).param("u", userId).param("t", text.get())
-                    .param("until", Timestamp.from(now.plus(textRetention))).update();
-            jdbc.sql("UPDATE email_message_refs SET evidence_id = :e WHERE user_id = :u AND id = :id")
-                    .param("e", evidenceId).param("u", userId).param("id", ref.get()).update();
-            outbox.add(new OutboxEvent.New("evidence-received:" + evidenceId, OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
-                    evidenceId, Map.of("evidenceId", evidenceId.toString(), "userId", userId.toString())));
-        });
-    }
 }

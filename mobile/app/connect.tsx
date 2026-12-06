@@ -107,6 +107,12 @@ export default function Connect() {
             action={<SmallButton label={t("gmail.manage")} variant="outline" onPress={() => router.push("/connect-gmail")} />}
           />
           <SourceRow
+            icon="mail"
+            title={t("connect.outlook.title")}
+            body={t("connect.outlook.body")}
+            action={<SmallButton label={t("outlook.manage")} variant="outline" onPress={() => router.push("/connect-outlook")} />}
+          />
+          <SourceRow
             icon="file"
             title={t("connect.upload.title")}
             body={t("connect.upload.body")}

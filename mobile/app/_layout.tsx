@@ -13,6 +13,7 @@ import { StyleSheet, View } from "react-native";
 import { ApiSessionProvider } from "../src/api/session";
 import { LaunchIntro } from "../src/components/LaunchIntro";
 import { AccountProvider } from "../src/features/account/store";
+import { OutlookLoginPrompt } from "../src/features/connections/OutlookLoginPrompt";
 import { SubscriptionsProvider } from "../src/features/subscriptions/store";
 import { isRtlLanguage, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
@@ -44,6 +45,7 @@ export default function RootLayout() {
       <ApiSessionProvider>
         <AccountProvider>
           <SubscriptionsProvider>
+            <OutlookLoginPrompt />
             <StatusBar style="dark" />
             <Stack
               screenOptions={{
@@ -69,6 +71,7 @@ export default function RootLayout() {
               <Stack.Screen name="connect" />
               <Stack.Screen name="(setup)/all-set" options={{ animation: "fade", gestureEnabled: false }} />
               <Stack.Screen name="connect-gmail" />
+              <Stack.Screen name="connect-outlook" />
               <Stack.Screen name="app-usage" />
               <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
               <Stack.Screen name="subscription/[id]" />

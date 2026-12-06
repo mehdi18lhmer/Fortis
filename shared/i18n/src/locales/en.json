@@ -105,6 +105,14 @@
       "title": "Gmail",
       "body": "Manage permission to find subscription receipts."
     },
+    "outlook": {
+      "title": "Outlook",
+      "body": "Manage manual scanning for subscription receipts."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "body": "Connect Outlook to look for subscription receipts when you ask."
+    },
     "upload": {
       "title": "Upload a receipt",
       "body": "PDF invoice or screenshot."
@@ -397,7 +405,7 @@
     "permissionSaved": "Gmail discovery permission saved",
     "permissionInactive": "Gmail discovery permission is off",
     "draftTerms": "Draft consent. By allowing, you give Fortis permission to use these billing emails from a Gmail account you later authorize to find subscriptions. You can revoke permission here.",
-    "replacePermission": "Allowing this replaces your current email discovery permission.",
+    "replacePermission": "Allowing this updates your Gmail discovery permission.",
     "termsUnavailable": "The current permission text is unavailable in this version of Fortis.",
     "allow": "Allow receipt discovery",
     "revoke": "Revoke permission",
@@ -422,6 +430,58 @@
       "connected": "Gmail connected. Fortis is looking for receipts.",
       "denied": "Gmail wasn’t connected: read access to Gmail is needed.",
       "failed": "Gmail couldn’t be connected. Please try again."
+    }
+  },
+  "outlook": {
+    "title": "Outlook permission",
+    "heading": "Find subscription receipts in Outlook",
+    "body": "This connects Outlook for mailbox access only; it does not change how you sign in to Fortis. Microsoft grants Mail.Read access to the mailbox, while Fortis searches subscription-related Inbox messages only when you tap Check now. No automatic scans run.",
+    "readTitle": "What Fortis does",
+    "read1": "Mail.Read is mailbox-wide. Fortis searches subscription-related Inbox messages, not unrelated mail.",
+    "read2": "Fortis reads matching message details only after you tap Check now. Nothing is scanned in the background.",
+    "read3": "Selected message text is sent to Fortis’s Discovery service for extraction and may be processed by its AI provider.",
+    "foriA11y": "Fori searching Outlook",
+    "account": "Outlook",
+    "manage": "Permissions",
+    "checking": "Checking your Outlook permission…",
+    "signInRequired": "Sign in to Fortis to connect Outlook.",
+    "loadError": "Fortis couldn’t load your Outlook permission.",
+    "loadConnectionError": "Fortis couldn’t load your Outlook connection.",
+    "updateError": "Fortis couldn’t confirm the change. Check the current status and try again if needed.",
+    "actionError": "That didn’t work. Check your connection and try again.",
+    "serverUnavailable": "Connecting Outlook isn’t available on this server yet.",
+    "permissionSaved": "Outlook discovery permission saved",
+    "permissionInactive": "Outlook discovery permission is off",
+    "draftTerms": "Draft consent. By allowing, you let Fortis process subscription-related Inbox messages from the Outlook account you authorize. Microsoft’s Mail.Read permission is broader and can access the mailbox; Fortis limits its searches to subscription-related messages and scans only when you request one. You can revoke Fortis permission here.",
+    "termsUnavailable": "The current permission text is unavailable in this version of Fortis.",
+    "allowAndConnect": "Allow and connect Outlook",
+    "updatePermission": "Accept updated permission",
+    "revoke": "Revoke permission",
+    "connect": "Connect Outlook",
+    "reconnect": "Reconnect Outlook",
+    "reconnectNeeded": "Microsoft no longer lets Fortis read this account. Reconnect it to continue.",
+    "connectedAs": "Connected as {{account}}",
+    "checkNow": "Check for subscription emails",
+    "disconnect": "Disconnect Outlook",
+    "disconnectTitle": "Disconnect Outlook?",
+    "disconnectBody": "Fortis deletes its stored Outlook token and stops future access. Microsoft may still list Fortis as an authorized app; remove it in your Microsoft account or organization settings to revoke that grant too. Confirmed subscriptions stay.",
+    "review": "Review what Fortis found",
+    "scanNever": "Not checked yet. Fortis will scan only when you tap the button.",
+    "scanRunning": "Checking the Inbox for subscription-related emails…",
+    "scanDone": "Last checked {{when}}: {{emails}} new messages, {{receipts}} to review.",
+    "scanFailed": "The last check didn’t finish. Try again later.",
+    "browserClosed": "Microsoft sign-in was closed. No mailbox was connected.",
+    "later": "Not now",
+    "promptTitle": "Connect Outlook?",
+    "promptBody": "Connect Outlook to find subscription receipts. Fortis asks again the next time you sign in if you skip.",
+    "promptConnect": "Connect",
+    "promptCheckFailedTitle": "Outlook permission not checked",
+    "promptCheckFailedBody": "Fortis couldn’t check your Outlook connection. You can try again from Connect Sources.",
+    "result": {
+      "connected": "Outlook connected. No scan has started; tap Check for subscription emails when you’re ready.",
+      "denied": "Outlook wasn’t connected. Fortis did not scan your mailbox.",
+      "failed": "Outlook couldn’t be connected. Please try again.",
+      "admin_required": "Your Microsoft work or school organization requires an administrator to approve this app. Fortis cannot scan until the administrator approves it."
     }
   },
   "usage": {
