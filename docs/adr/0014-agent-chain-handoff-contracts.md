@@ -53,7 +53,7 @@ Each agent makes **one** Groq attempt per request, with its **SDK retries off**.
 | `/v1/discovery/extract` | 25 s (`discovery.TIMEOUT_SECONDS`) | 0 (was 2, with 30 s) | 30 s `fortis.ai.timeout` | `DiscoveryWorker` retries with backoff |
 | `/v1/chat/step` | 15 s (`chatbot.TIMEOUT_SECONDS`) | 0 (was 2, with 20 s) | 20 s `fortis.chat.step-timeout` (45 s per message) | fallback answer |
 | `/v1/research/lookup` | at most 40 s per call, inside the 120 s budget | 0 | 150 s `fortis.research.lookup-timeout` | `ResearchWorker` retries |
-| `/v1/recommendations/generate` | 25 s | 0 | not built (about 40 s recommended) | per-item template |
+| `/v1/recommendations/generate` | 25 s | 0 | 40 s `fortis.recommendation.agent.timeout` | per-item template |
 
 - These are **limits per attempt, not end-to-end deadlines.** The SDK applies the timeout to each phase of a request: connecting, each read, writing, and waiting for a connection from its pool. A server that keeps sending slowly can take longer, DNS is not covered, and time queued in the web server before the handler runs is not counted. Only the research lookup also has a budget with checkpoints across several calls (above).
 - Failures keep their codes: `LLM_CALL_FAILED` for a timeout, a rate limit (429) or a server error. Prompts, schemas, model settings, outputs and validation do not change.

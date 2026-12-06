@@ -1,6 +1,6 @@
 # ADR 0012 — Recommendation Agent: personalized KEEP / REVIEW suggestions with per-item template fallback
 
-**Status:** Proposed (Python side built on 2026-12-06; Spring Boot integration not built; awaiting the project owner's review).
+**Status:** Proposed (Python side built on 2026-12-06; Spring Boot integration built on 2026-12-06 behind `fortis.recommendation.agent.enabled`, off by default; awaiting the project owner's review and one supervised live Groq call).
 
 **Date:** 2026-12-06
 
@@ -86,4 +86,4 @@ Whole-call failures (provider error, invalid JSON, missing key) return 503 with 
 - `ai/service/tests/test_recommendation_agent.py` (fake Groq, no network): request shape and strict schema; no UUID, response id or user data in the model request; prompt injection through a merchant name is held back; unknown, duplicated and missing items; invalid output and provider errors.
 - `ai/service/tests/test_api_recommendation.py`: service token, versioned contract, 422 without echoing input, 503 codes.
 - `ai/service/tests/test_recommendation_review.py`: regressions from the pre-commit review — every former bypass (names, glued amounts, symbols, relative dates, coverage, sources, directions, lapse/refund/fee wording, French, injection text), the `INSUFFICIENT_EVIDENCE` rules, former false positives, contract invariants (each item once and in order; empty, duplicated, junk and oversized answers; cut-off answers; validator crash per item) and price-comparison consistency.
-- Backend (to build): contract fixture, per-item fallback, flag off, `agent_runs` rows, `writtenBy: MODEL`.
+- Backend: `RecommendationAgentTest` (the request equals `docs/contracts/ai-api-v1/recommendations-generate/request-analysis-v1.json`; the fixture answer; flag off; more than 20; items Python would refuse left out; every per-item check; failure and timeout never throw), `HttpRecommendationAgentClientTest` (real HTTP with the response fixture, wrong request id, blank model, 503, timeout), `RecommendationAgentIntegrationTest` on PostgreSQL (model text with `model_version`, `prompt_version` and `agent_run_id`; `agent_runs` rows linked to the subscription, analysis run and assessment; rejected and failed calls keep templates; the analysis still completes; DRAFT gate unchanged; a repeated run asks once), and `AnalysisServiceIntegrationTest` (flag off: no call, no row).

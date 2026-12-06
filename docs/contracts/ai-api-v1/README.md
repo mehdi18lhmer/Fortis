@@ -22,9 +22,9 @@ One versioned source for the JSON that crosses the private boundary (ARCHITECTUR
 - `price_check.difference` is the absolute difference rounded to 2 decimals, as `PriceComparison.plain` writes it. **Open decision:** for a non-zero difference below 0.005 the two sides disagree. See [ADR 0014](../../adr/0014-agent-chain-handoff-contracts.md) and `ai/service/tests/test_price_check_contract.py`.
 - `includes_all_subscriptions`: send `true` only when `items` are all of this user's subscriptions in this analysis run (at most 20). Otherwise leave it out or send `false`.
 
-## Backend V1 integration of `/v1/recommendations/generate` (to build in Spring Boot)
+## Backend V1 integration of `/v1/recommendations/generate` (built in Spring Boot)
 
-The Python side is built ([ADR 0012](../../adr/0012-recommendation-agent.md)). The Spring Boot side is **not built**; it belongs to the backend owner. The agent writes text only: it never sets a level, a status or an action outside the template's.
+The Python side is built ([ADR 0012](../../adr/0012-recommendation-agent.md)). The Spring Boot side is built in `backend/core/.../recommendations/RecommendationAgent.java` (flag `fortis.recommendation.agent.enabled`, off by default); `RecommendationAgentTest` checks that the backend sends exactly `request-analysis-v1.json`. The agent writes text only: it never sets a level, a status or an action outside the template's.
 
 - **Feature flag**, off by default. Off: no call and no `agent_runs` row. Recommendations are exactly today's templates.
 - **Where:** in `AnalysisService.run`, after `/v1/value/assess` and **before** the database transaction. The HTTP call is never made inside a transaction. All writes stay in the existing transaction. No new job and no workflow change.
