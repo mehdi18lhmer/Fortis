@@ -13,6 +13,9 @@
      "response": "recommendations-generate/response-whole-set.json"},
     {"file": "recommendations-generate/response-whole-set.json", "endpoint": "POST /v1/recommendations/generate", "kind": "response", "status": 200},
     {"file": "recommendations-generate/request-follow-up-batch.json", "endpoint": "POST /v1/recommendations/generate", "kind": "request", "status": 200},
+    {"file": "recommendations-generate/request-analysis-v1.json", "endpoint": "POST /v1/recommendations/generate", "kind": "request", "status": 200,
+     "response": "recommendations-generate/response-analysis-v1.json"},
+    {"file": "recommendations-generate/response-analysis-v1.json", "endpoint": "POST /v1/recommendations/generate", "kind": "response", "status": 200},
     {"file": "errors.json", "endpoint": "*", "kind": "errors"}
   ]
 }

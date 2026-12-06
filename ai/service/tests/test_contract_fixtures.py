@@ -55,6 +55,28 @@ RECOMMENDATIONS = {"recommendations": [
      "explanation": "Netflix costs 99.00 MAD per month. You told us it is great value.",
      "facts_used": ["COST"]},
 ]}
+# request-analysis-v1.json: what the backend sends in V1 (ADR 0012 §4). HIGH and LOW are grounded and pass; the
+# INSUFFICIENT_EVIDENCE answer calls the subscription good value, which the unchanged validators refuse.
+V1_RECOMMENDATIONS = {"recommendations": [
+    {"item": "s1", "action": "KEEP",
+     "explanation": "Spotify costs 59.99 MAD per month. You rated it 5 of 5 for importance and 5 of 5 for "
+                    "satisfaction. It renews on 2026-12-15.",
+     "facts_used": ["COST", "QUESTIONNAIRE", "RENEWAL"]},
+    {"item": "s2", "action": "REVIEW",
+     "explanation": "Adobe Creative Cloud costs about 100.00 MAD per month. You rated your satisfaction 1 of 5 and "
+                    "said it is a stretch for your budget. It renews on 2027-01-10, so you may want to review it "
+                    "before then. Nothing is cancelled automatically.",
+     "facts_used": ["COST", "QUESTIONNAIRE", "RENEWAL"]},
+    {"item": "s3", "action": "KEEP",
+     "explanation": "Shahid is great value, so keep it.",
+     "facts_used": ["COST"]},
+]}
+# The fake model's answer for each request fixture, chosen by the first subscription id it was sent.
+MODEL_ANSWERS = {
+    "00000000-0000-4000-8000-00000000c001": RECOMMENDATIONS,  # request-whole-set.json
+    "00000000-0000-4000-8000-00000000c003": RECOMMENDATIONS,  # request-follow-up-batch.json (its own answer: none)
+    "00000000-0000-4000-8000-00000000c101": V1_RECOMMENDATIONS,  # request-analysis-v1.json
+}
 
 
 def _reply(content=None, tool_calls=None) -> SimpleNamespace:
@@ -90,7 +112,7 @@ def fake_lookup(provider, plan, country):
 
 
 def fake_recommend(items, as_of, *, includes_all_subscriptions=False):
-    groq = FakeGroq([_reply(json.dumps(RECOMMENDATIONS))])
+    groq = FakeGroq([_reply(json.dumps(MODEL_ANSWERS[items[0].subscription_id]))])
     fake_recommend.groq = groq  # type: ignore[attr-defined]
     return recommendation_agent.generate(items, as_of, client=groq, model=MODEL,
                                          includes_all_subscriptions=includes_all_subscriptions)
@@ -150,10 +172,10 @@ def test_request_and_response_fixtures_match_the_pydantic_models():
     LookupRequest.model_validate(load("research-lookup/request-unsupported-provider.json"))
     LookupResponse.model_validate(load("research-lookup/response-completed.json"))
     LookupResponse.model_validate(load("research-lookup/response-provider-not-supported.json"))
-    for name in ("request-whole-set.json", "request-follow-up-batch.json"):
+    for name in ("request-whole-set.json", "request-follow-up-batch.json", "request-analysis-v1.json"):
         recommendation_wire.RecommendationGenerateRequest.model_validate(load(f"recommendations-generate/{name}"))
-    recommendation_wire.RecommendationGenerateResponse.model_validate(
-        load("recommendations-generate/response-whole-set.json"))
+    for name in ("response-whole-set.json", "response-analysis-v1.json"):
+        recommendation_wire.RecommendationGenerateResponse.model_validate(load(f"recommendations-generate/{name}"))
 
 
 def test_the_completed_lookup_shows_one_verified_price_and_one_dropped_claim():
@@ -181,6 +203,73 @@ def test_the_whole_set_request_gives_the_model_a_total_and_the_batch_does_not(cl
     assert total_sent("recommendations-generate/request-whole-set.json")[0] == {
         "amount": "209.00", "currency": "MAD", "subscriptions_counted": 2}
     assert total_sent("recommendations-generate/request-follow-up-batch.json") == [None]
+
+
+# ---- the V1 backend request (ADR 0012 §4: analysis step, price_check and usage withheld) --------------
+
+V1_REQUEST = "recommendations-generate/request-analysis-v1.json"
+V1_RESPONSE = "recommendations-generate/response-analysis-v1.json"
+
+
+def _sent_facts(client, request_file: str) -> list[dict]:
+    response = client.post("/v1/recommendations/generate", json=load(request_file), headers={TOKEN_HEADER: TOKEN})
+    assert response.status_code == 200
+    content = fake_recommend.groq.requests[0]["messages"][1]["content"]  # type: ignore[attr-defined]
+    return json.loads(content.split("\n", 1)[1].rsplit("\n", 1)[0])
+
+
+def test_the_v1_request_is_the_shape_the_backend_sends_in_v1():
+    request = load(V1_REQUEST)
+    assert request["includes_all_subscriptions"] is True
+    assert 1 <= len(request["items"]) <= recommendation_agent.MAX_ITEMS == 20
+    for item in request["items"]:
+        # Written out as null, not left out: the backend sends both keys while they are withheld.
+        assert "price_check" in item and item["price_check"] is None
+        assert "usage" in item and item["usage"] is None
+    assert [i["assessment"]["level"] for i in request["items"]] == ["HIGH", "LOW", "INSUFFICIENT_EVIDENCE"]
+    # The backend stores ANNUAL; the wire (like /v1/value/assess) calls it YEARLY.
+    assert [i["price"]["billing_cycle"] for i in request["items"]] == ["MONTHLY", "YEARLY", "MONTHLY"]
+
+
+def test_the_v1_total_is_the_sum_of_the_three_monthly_equivalents(client):
+    from decimal import ROUND_HALF_UP, Decimal
+
+    # Independent arithmetic: monthly 59.99 + yearly 1200.00 / 12 + monthly 49.00.
+    per_month = {"MONTHLY": Decimal(1), "YEARLY": Decimal(12)}
+    expected = sum(Decimal(i["price"]["amount"]) / per_month[i["price"]["billing_cycle"]]
+                   for i in load(V1_REQUEST)["items"])
+    assert expected.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) == Decimal("208.99")
+
+    facts = _sent_facts(client, V1_REQUEST)
+    assert facts[0]["monthly_total_same_currency"] == {"amount": "208.99", "currency": "MAD", "subscriptions_counted": 3}
+    assert all(f["monthly_total_same_currency"] == facts[0]["monthly_total_same_currency"] for f in facts)
+    # Withheld facts stay withheld: the model is told nothing about an official price or usage.
+    assert [f["official_price_check"] for f in facts] == [None, None, None]
+    assert [f["usage"] for f in facts] == [None, None, None]
+
+
+def test_the_v1_response_validates_high_and_low_and_falls_back_for_insufficient_evidence():
+    items = load(V1_RESPONSE)["items"]
+    assert [i["subscription_id"] for i in items] == [i["subscription_id"] for i in load(V1_REQUEST)["items"]]
+    assert [(i["status"], i["action"], i["allowed_actions"]) for i in items] == [
+        ("VALIDATED", "KEEP", ["KEEP"]),
+        ("VALIDATED", "REVIEW", ["REVIEW"]),
+        ("REJECTED", None, ["KEEP"]),
+    ]
+    # The insufficient-evidence item called itself "great value": refused, so the backend stores its template.
+    rejected = items[2]
+    assert rejected["explanation"] is None and rejected["facts_used"] == []
+    assert {"KEEP_PRESENTED_AS_BENEFICIAL", "UNCERTAINTY_NOT_STATED"} <= set(rejected["rejection_reasons"])
+    assert load(V1_RESPONSE)["agent"]["model_id"] == MODEL
+
+
+@pytest.mark.parametrize("request_file", ["recommendations-generate/request-whole-set.json", V1_REQUEST])
+def test_no_backend_id_or_questionnaire_record_reaches_the_model_v1(client, request_file):
+    request = load(request_file)
+    client.post("/v1/recommendations/generate", json=request, headers={TOKEN_HEADER: TOKEN})
+    sent = json.dumps(fake_recommend.groq.requests[0]["messages"])  # type: ignore[attr-defined]
+    assert "00000000-0000-4000-8000" not in sent and "recommendation:analysis" not in sent
+    assert "q-v1" not in sent  # questionnaire_version and response_id identify a record: scores only
 
 
 def test_no_backend_id_reaches_the_model(client):
