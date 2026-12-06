@@ -9,6 +9,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="home" />
       <Tabs.Screen name="subscriptions" />
       <Tabs.Screen name="insights" />
+      <Tabs.Screen name="alerts" />
       <Tabs.Screen name="profile" />
     </Tabs>
   );

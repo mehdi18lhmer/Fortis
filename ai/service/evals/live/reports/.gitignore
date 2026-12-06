@@ -1,0 +1,3 @@
+# Live evaluation reports stay on the machine that ran them (ADR 0015).
+*
+!.gitignore

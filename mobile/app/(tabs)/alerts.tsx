@@ -7,16 +7,15 @@ import * as Notifications from "expo-notifications";
 import { useMemo, useState } from "react";
 import { Alert, LayoutAnimation, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useApiSession } from "../src/api/session";
-import { useRemote } from "../src/api/useRemote";
-import { GlassDock } from "../src/components/GlassDock";
-import { useTabBarSpace } from "../src/components/TabBar";
-import { Icon, type IconName } from "../src/components/Icon";
-import { haptic, Tap } from "../src/components/Tap";
-import { T } from "../src/components/Text";
-import { Card, EmptyState, FilterChips, IconButton, ScreenHeader, SectionHeader, SkyBackground, Toggle, TopScrim } from "../src/components/ui";
-import { fetchSubscriptions } from "../src/features/account-subscriptions/api";
-import { formatDecimal } from "../src/features/account-subscriptions/labels";
+import { useApiSession } from "../../src/api/session";
+import { useRemote } from "../../src/api/useRemote";
+import { useTabBarSpace } from "../../src/components/TabBar";
+import { Icon, type IconName } from "../../src/components/Icon";
+import { haptic, Tap } from "../../src/components/Tap";
+import { T } from "../../src/components/Text";
+import { Card, EmptyState, FilterChips, IconButton, ScreenHeader, SectionHeader, SkyBackground, Toggle, TopScrim } from "../../src/components/ui";
+import { fetchSubscriptions } from "../../src/features/account-subscriptions/api";
+import { formatDecimal } from "../../src/features/account-subscriptions/labels";
 import {
   disablePush,
   fetchNotifications,
@@ -27,12 +26,12 @@ import {
   registerPushToken,
   updateReminderPreferences,
   type ApiNotification,
-} from "../src/features/notifications/api";
-import { grantPushNotificationConsent, listConsents } from "../src/features/consents/api";
-import { useSubscriptions } from "../src/features/subscriptions/store";
-import { getLocale, t, useLanguage } from "../src/i18n";
-import { cycleLabel, daysUntil, formatAgo, formatDay, formatMoney, formatWhen } from "../src/lib/format";
-import { colors, gradients, PAGE_X, radius, shadow } from "../src/theme";
+} from "../../src/features/notifications/api";
+import { grantPushNotificationConsent, listConsents } from "../../src/features/consents/api";
+import { useSubscriptions } from "../../src/features/subscriptions/store";
+import { getLocale, t, useLanguage } from "../../src/i18n";
+import { cycleLabel, daysUntil, formatAgo, formatDay, formatMoney, formatWhen } from "../../src/lib/format";
+import { colors, gradients, PAGE_X, radius, shadow } from "../../src/theme";
 
 type Filter = "all" | "RENEWAL" | "TRIAL" | "FOUND" | "NEEDS_INFO";
 
@@ -420,7 +419,6 @@ export default function Alerts() {
           </View>
         ) : null}
       </ScrollView>
-      <View style={{ position: "absolute", left: 18, right: 18, bottom: Math.max(insets.bottom, 12) }}><GlassDock selected="alerts" /></View>
       <TopScrim />
     </View>
   );

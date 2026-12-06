@@ -37,6 +37,10 @@ AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
 MAX_CALLS_PER_STEP = 4
+# One Groq call per step, no SDK retry: the backend reads each step for 20 s (fortis.chat.step-timeout) and shows its
+# fallback answer when a step fails. An SDK retry would keep calling Groq after the backend stopped waiting. Per
+# request phase (connect, each read), not an end-to-end deadline: see ai/service/README.md "Call budgets".
+TIMEOUT_SECONDS = 15.0
 
 # The approved read-only tools (§3.5). Spring Boot implements each one and sends the names it offers
 # in ``allowed_tools``; the model never sees a tool that is not in BOTH lists.
@@ -400,5 +404,5 @@ def chat_step(conversation: list[dict[str, str]], rounds: tuple[ToolRound, ...],
     from fortis_ai.llm.groq import groq_client
 
     settings = settings or get_settings()
-    return respond(conversation, rounds, allowed_tools, client=groq_client(settings, timeout_seconds=20.0),
-                   model=settings.model_for(ROLE))
+    client = groq_client(settings, timeout_seconds=TIMEOUT_SECONDS).with_options(max_retries=0)
+    return respond(conversation, rounds, allowed_tools, client=client, model=settings.model_for(ROLE))

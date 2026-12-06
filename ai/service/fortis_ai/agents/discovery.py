@@ -38,6 +38,11 @@ AGENT_VERSION = "discovery-agent-0.1.0"
 FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date")
 BILLING_CYCLES = ("WEEKLY", "MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL", "BIENNIAL", "IRREGULAR")
 NOT_A_SUBSCRIPTION_RECEIPT = "NOT_A_SUBSCRIPTION_RECEIPT"
+# One Groq call, no SDK retry: the backend reads for 30 s (fortis.ai.timeout) and its DiscoveryWorker retries a failed
+# extraction with backoff. An SDK retry would keep calling Groq after the backend stopped waiting, while the worker's
+# own retry starts a second extraction. Per request phase (connect, each read), not an end-to-end deadline: see
+# ai/service/README.md "Call budgets".
+TIMEOUT_SECONDS = 25.0
 MAX_TEXT_CHARS = 20_000
 
 _OPEN, _CLOSE = "<<<RECEIPT", "RECEIPT>>>"
@@ -239,7 +244,8 @@ def discover(text: str, settings: Settings | None = None) -> DiscoveryResult:
     from fortis_ai.llm.groq import groq_client
 
     settings = settings or get_settings()
-    return extract_receipt(text, client=groq_client(settings), model=settings.model_for(ROLE))
+    client = groq_client(settings, timeout_seconds=TIMEOUT_SECONDS).with_options(max_retries=0)
+    return extract_receipt(text, client=client, model=settings.model_for(ROLE))
 
 
 def main(argv: list[str]) -> int:

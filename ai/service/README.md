@@ -33,6 +33,7 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `fortis_ai/api/recommendation_wire.py` | 8 | Contract of `POST /v1/recommendations/generate` |
 | `tests/test_recommendation_rules.py`, `tests/test_recommendation_agent.py`, `tests/test_api_recommendation.py` | 8 | Rules, agent (fake Groq) and endpoint tests |
 | `fortis_ai/agents/deadline.py` | chains | Time budget with checkpoints for one agent request; the price lookup uses it ([ADR 0014](../../docs/adr/0014-agent-chain-handoff-contracts.md)) |
+| `tests/test_agent_call_budgets.py` | chains | Every agent: one Groq attempt, a timeout below the backend's read timeout; real SDK, mocked network |
 | `tests/test_research_deadline.py` | chains | Lookup budget with a fake clock: capped Groq timeouts, refused steps, 503 code, configuration |
 | `tests/test_price_check_contract.py` | chains | Reproduces the open Java/Python rounding gap in `price_check` (no rule changed) |
 | `tests/test_contract_fixtures.py` | chains | Checks `docs/contracts/ai-api-v1` against the live routes; no personal data; error codes |
@@ -129,9 +130,25 @@ No chain runs automatically yet, and there is no Python orchestrator. Spring Boo
   - It is checked before each Groq call, search round and page fetch; the lookup then answers 503 `LOOKUP_DEADLINE_EXCEEDED`, and the backend retries.
   - Groq SDK retries are off for lookups. Exa requests time out after 10 s (`EXA_TIMEOUT_SECONDS`; exa-py's default is 600 s), like SearXNG and page fetches.
   - A step already running is not interrupted, and these timeouts apply per connect and per read, not per request. Time spent queued in the web server before the handler starts is not counted. So this is a budget, not a hard limit or an end-to-end deadline.
+- **Call budgets (every agent endpoint):** one Groq attempt per request, SDK retries off, with a timeout at least 5 s below the backend's read timeout. The backend already retries (Discovery, Research) or falls back (chat, Recommendation).
+
+  | Endpoint | Groq timeout | Backend read timeout |
+  |---|---|---|
+  | Discovery | 25 s | 30 s (`fortis.ai.timeout`) |
+  | Chat step | 15 s | 20 s (`fortis.chat.step-timeout`) |
+  | Research lookup | at most 40 s per call, 120 s budget | 150 s |
+  | Recommendation | 25 s | not built yet |
+
+  These are limits per attempt, not end-to-end deadlines. The SDK's timeout applies to connecting and to each read, not to the whole request; DNS and time queued in the web server are not counted. Failures keep their codes (`LLM_CALL_FAILED`), and nothing else changes. `tests/test_agent_call_budgets.py` checks this against the backend's settings without changing them. See ADR 0014 §2.
 - **Totals:** `includes_all_subscriptions` (default `false`) must be `true` before any monthly total reaches the model.
 - **Contract fixtures:** `docs/contracts/ai-api-v1/`, synthetic, checked against the live routes.
 - **Open decision:** the rounding rule for `price_check`. See ADR 0014 §6 and `tests/test_price_check_contract.py`.
+
+## Offline evaluations (ADR 0015)
+
+`python -m evals.offline` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports guardrail metrics with their denominators and lists the known guardrail gaps. It measures the guardrails, not a real model's quality. See [`evals/README.md`](evals/README.md).
+
+The live tier (`python -m evals.live.run`, [`evals/live/README.md`](evals/live/README.md)) does a dry run unless you pass `--execute` with `FORTIS_EVAL_LIVE=1` and `GROQ_API_KEY` in the environment. It is capped at 10 cases and 10 model calls and never runs in CI.
 
 ## Agents: setup and run
 

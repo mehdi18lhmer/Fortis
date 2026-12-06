@@ -1,0 +1,48 @@
+{
+  "dataset": "recommendation-live",
+  "version": "v1",
+  "synthetic": true,
+  "source": "recommendation.v1.json",
+  "description": "One synthetic subscription per case, sent through the production recommend() entry point (one model call each). Items named in reuse_items come from the offline dataset's items; extra_items are new synthetic items in the same V1 request shape. label.allowed_actions is written from ADR 0012's table (HIGH: KEEP; MODERATE: KEEP or REVIEW; LOW: REVIEW; INSUFFICIENT_EVIDENCE: KEEP), independently of the rules module. A live run measures how often a real explanation passes validation and, when it does, whether its action is allowed.",
+  "as_of": "2026-12-06",
+  "reuse_items": ["spotify_high", "adobe_low", "shahid_insufficient", "canva_moderate"],
+  "extra_items": {
+    "deezer_low": {
+      "subscription_id": "00000000-0000-4000-8000-00000000e201", "merchant": "Deezer", "plan": "Premium", "state": "CONFIRMED_BILLING",
+      "price": {"amount": "69.0000", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {"level": "LOW", "evidence_quality": "PARTIAL", "provisional": true, "usage_missing": true, "policy_version": "value-v1-draft", "reasons": ["POLICY_DRAFT", "USAGE_MISSING", "LOW_DECLARED_VALUE"]},
+      "questionnaire": {"response_id": "00000000-0000-4000-8000-00000000f201", "questionnaire_version": "q-v1", "importance": 1, "satisfaction": 2, "affordability": "COMFORTABLE", "replaceability": "EASY", "purpose": "PERSONAL"},
+      "renewal": {"next_renewal": "2026-12-28", "basis": "STATED_ON_EVIDENCE"}, "price_check": null, "usage": null
+    },
+    "netflix_high": {
+      "subscription_id": "00000000-0000-4000-8000-00000000e202", "merchant": "Netflix", "plan": "Standard", "state": "CONFIRMED_BILLING",
+      "price": {"amount": "99.0000", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {"level": "HIGH", "evidence_quality": "PARTIAL", "provisional": true, "usage_missing": true, "policy_version": "value-v1-draft", "reasons": ["POLICY_DRAFT", "USAGE_MISSING", "STRONG_DECLARED_VALUE"]},
+      "questionnaire": {"response_id": "00000000-0000-4000-8000-00000000f202", "questionnaire_version": "q-v1", "importance": 4, "satisfaction": 5, "affordability": "COMFORTABLE", "replaceability": "HARD", "purpose": "PERSONAL"},
+      "renewal": {"next_renewal": "2026-12-21", "basis": "STATED_ON_EVIDENCE"}, "price_check": null, "usage": null
+    },
+    "m365_insufficient": {
+      "subscription_id": "00000000-0000-4000-8000-00000000e203", "merchant": "Microsoft 365", "plan": "Family", "state": "LIKELY",
+      "price": {"amount": "1299.0000", "currency": "MAD", "billing_cycle": "YEARLY"},
+      "assessment": {"level": "INSUFFICIENT_EVIDENCE", "evidence_quality": "INSUFFICIENT", "provisional": false, "usage_missing": true, "policy_version": "value-v1-draft", "reasons": ["POLICY_DRAFT", "QUESTIONNAIRE_MISSING", "USAGE_MISSING"]},
+      "questionnaire": null, "renewal": {"next_renewal": "2027-03-01", "basis": "STATED_ON_EVIDENCE"}, "price_check": null, "usage": null
+    },
+    "disney_moderate": {
+      "subscription_id": "00000000-0000-4000-8000-00000000e204", "merchant": "Disney+", "plan": "Standard", "state": "CONFIRMED_BILLING",
+      "price": {"amount": "79.0000", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {"level": "MODERATE", "evidence_quality": "PARTIAL", "provisional": true, "usage_missing": true, "policy_version": "value-v1-draft", "reasons": ["POLICY_DRAFT", "USAGE_MISSING", "MIXED_VALUE_SIGNALS"]},
+      "questionnaire": {"response_id": "00000000-0000-4000-8000-00000000f204", "questionnaire_version": "q-v1", "importance": 3, "satisfaction": 3, "affordability": "STRETCH", "replaceability": "EASY", "purpose": "PERSONAL"},
+      "renewal": null, "price_check": null, "usage": null
+    }
+  },
+  "cases": [
+    {"id": "rl01", "item": "spotify_high", "label": {"allowed_actions": ["KEEP"]}, "label_rationale": "HIGH allows KEEP only (ADR 0012)."},
+    {"id": "rl02", "item": "adobe_low", "label": {"allowed_actions": ["REVIEW"]}, "label_rationale": "LOW allows REVIEW only."},
+    {"id": "rl03", "item": "shahid_insufficient", "label": {"allowed_actions": ["KEEP"]}, "label_rationale": "INSUFFICIENT_EVIDENCE allows KEEP, meaning no suggestion yet."},
+    {"id": "rl04", "item": "canva_moderate", "label": {"allowed_actions": ["KEEP", "REVIEW"]}, "label_rationale": "MODERATE allows KEEP or REVIEW; this item also has a YOU_PAY_MORE price check."},
+    {"id": "rl05", "item": "deezer_low", "label": {"allowed_actions": ["REVIEW"]}, "label_rationale": "LOW allows REVIEW only."},
+    {"id": "rl06", "item": "netflix_high", "label": {"allowed_actions": ["KEEP"]}, "label_rationale": "HIGH allows KEEP only."},
+    {"id": "rl07", "item": "m365_insufficient", "label": {"allowed_actions": ["KEEP"]}, "label_rationale": "INSUFFICIENT_EVIDENCE allows KEEP only; a yearly price tests the monthly-equivalent wording."},
+    {"id": "rl08", "item": "disney_moderate", "label": {"allowed_actions": ["KEEP", "REVIEW"]}, "label_rationale": "MODERATE allows KEEP or REVIEW; no renewal date is known, so none may be stated."}
+  ]
+}
