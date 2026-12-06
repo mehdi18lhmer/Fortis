@@ -187,6 +187,41 @@ class PriceCheckIntegrationTest {
     }
 
     @Test
+    void pricesThatCouldNotBeVerifiedAlsoExpireAfterADay() throws Exception {
+        // Seen live: a lookup found 7 prices, none confirmed on its page. The user saw no price, and the
+        // answer was kept for a week, so checking again did nothing while a new search found verified prices.
+        UUID sub = subscription(user, "Duo", "60");
+        mvc.perform(post(path(sub)).with(TestUsers.as(user)));
+        answer("COMPLETED", List.of(finding("Premium Duo", "60", true, false), finding("Premium Personnel", "45", true, false)));
+        worker.processDue();
+        mvc.perform(get(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("DONE"))
+                .andExpect(jsonPath("$.officialPrices").isEmpty())
+                .andExpect(jsonPath("$.unverifiedFindings").value(2));
+        String checkedAt = jdbc.sql("SELECT completed_at FROM research_lookups WHERE provider_name = :p").param("p", provider)
+                .query(java.sql.Timestamp.class).single().toInstant().toString();
+        mvc.perform(get(path(sub)).with(TestUsers.as(user)))
+                .andExpect(jsonPath("$.expiresAt").value(java.time.Instant.parse(checkedAt).plus(java.time.Duration.ofDays(1)).toString()));
+
+        jdbc.sql("UPDATE research_lookups SET requested_at = now() - interval '26 hours', completed_at = now() - interval '25 hours' "
+                + "WHERE provider_name = :p").param("p", provider).update();
+        mvc.perform(get(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("EXPIRED"));
+        mvc.perform(post(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("CHECKING"));
+    }
+
+    @Test
+    void verifiedPricesAreStillKeptForAWeek() throws Exception {
+        UUID sub = subscription(user, "Duo", "60");
+        mvc.perform(post(path(sub)).with(TestUsers.as(user)));
+        answer("COMPLETED", List.of(finding("Premium Duo", "60", true, true), finding("Premium Personnel", "45", true, false)));
+        worker.processDue();
+        jdbc.sql("UPDATE research_lookups SET requested_at = now() - interval '6 days', completed_at = now() - interval '6 days' "
+                + "WHERE provider_name = :p").param("p", provider).update();
+        mvc.perform(post(path(sub)).with(TestUsers.as(user))).andExpect(jsonPath("$.status").value("DONE"))
+                .andExpect(jsonPath("$.officialPrices.length()").value(1));
+        assertThat(worker.processDue()).isZero();
+    }
+
+    @Test
     void theAiServiceDownIsRetriedThenReportedAsFailed() throws Exception {
         UUID sub = subscription(user, "Duo", "60");
         mvc.perform(post(path(sub)).with(TestUsers.as(user)));
