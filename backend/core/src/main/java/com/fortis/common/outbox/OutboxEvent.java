@@ -30,11 +30,7 @@ public record OutboxEvent(
         public static final String EVIDENCE_RECEIVED = "EVIDENCE_RECEIVED";
         /** Run the deterministic analysis for one user (after a confirm, or the daily check). */
         public static final String ANALYSIS_REQUESTED = "ANALYSIS_REQUESTED";
-        /**
-         * A reminder is due and should be delivered (push/email). NOTE: no delivery worker exists
-         * yet (notifications/ module, later); these events wait in the outbox until it does. That
-         * worker must check reminders.state first: a CANCELLED reminder must not be sent.
-         */
+        /** A due reminder is delivered by notifications/ReminderDeliveryWorker after checking reminder state. */
         public static final String REMINDER_DUE = "REMINDER_DUE";
         /** Scan a Gmail connection for billing emails (connections/GmailScanWorker). */
         public static final String GMAIL_SCAN_REQUESTED = "GMAIL_SCAN_REQUESTED";

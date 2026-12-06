@@ -38,6 +38,15 @@ public class AnalysisRequestBuilder {
     /** The whole request for one user. */
     public AnalysisRunRequest build(UUID userId, String requestId, LocalDate asOf, ZoneId zone,
             List<ForAnalysis> subscriptions, List<AnalysisRunRequest.History> history) {
+        return build(userId, requestId, asOf, zone, subscriptions, history, null);
+    }
+
+    /** User-selected renewal lead time; trial defaults remain the shared conservative settings. */
+    public AnalysisRunRequest build(UUID userId, String requestId, LocalDate asOf, ZoneId zone,
+            List<ForAnalysis> subscriptions, List<AnalysisRunRequest.History> history, Integer renewalLeadDays) {
+        List<Integer> renewalDays = renewalLeadDays == null
+                ? settings.renewalLeadDays()
+                : List.of(renewalLeadDays);
         return new AnalysisRunRequest(
                 AnalysisRunRequest.SCHEMA_VERSION,
                 requestId,
@@ -46,8 +55,9 @@ public class AnalysisRequestBuilder {
                 zone.getId(),
                 subscriptions.stream().map(AnalysisRequestBuilder::price).toList(),
                 new AnalysisRunRequest.Monitoring(
-                        new AnalysisRunRequest.Preferences(settings.preferenceVersion(), zone.getId(),
-                                settings.renewalLeadDays(), settings.trialLeadDays(), false),
+                        new AnalysisRunRequest.Preferences(
+                                renewalLeadDays == null ? settings.preferenceVersion() : "user-reminder-v1",
+                                zone.getId(), renewalDays, settings.trialLeadDays(), false),
                         subscriptions.stream().map(AnalysisRequestBuilder::schedule).toList(),
                         history));
     }

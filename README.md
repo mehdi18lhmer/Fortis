@@ -30,7 +30,21 @@ cd ai/service && python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]" && python -m pytest   # Python analyzer tests
 ```
 
-New accounts start empty. Google and Auth0-hosted email/password sign-in require the provider setup below. Gmail mailbox access and receipt forwarding are still pending.
+New accounts start empty. Google and Auth0-hosted email/password sign-in require the provider setup below. Receipt forwarding remains disabled until an inbound mail provider and its signed webhook adapter are configured.
+
+## Renewal reminders and receipt forwarding
+
+The backend schedules renewal reminders through its transactional outbox and stores them in the user's notification inbox. Signed-in users can mark alerts read and choose a renewal lead time of 1, 3, or 7 days. The default is 7 days; existing trial reminder defaults are unchanged. Reminders are generated only for supported dates.
+
+Push notifications are optional and require both the user's Fortis consent and the operating-system permission. The app registers an Expo push token; the backend sends a generic message that does not include receipt details. To test push on a device:
+
+1. Configure an Expo EAS project and APNs/FCM push credentials.
+2. Set `EXPO_PUBLIC_EAS_PROJECT_ID` in the mobile build environment.
+3. Use an iOS/Android development or production build; push delivery is not verified by Expo Go or by this repository's automated tests.
+
+The backend's Expo endpoint defaults to `https://exp.host/--/api/v2/push/send` and can be overridden with `FORTIS_EXPO_PUSH_ENDPOINT`.
+
+Forwarding aliases are created only after the user grants `EMAIL_RECEIPT` / `DISCOVERY` consent. The feature is off by default. To enable it, deploy an inbound mail provider that routes the configured domain to a trusted adapter, then set `FORTIS_FORWARDING_ENABLED=true`, `FORTIS_FORWARDING_DOMAIN`, and a randomly generated `FORTIS_FORWARDING_WEBHOOK_SECRET` on the backend. The adapter must normalize each message to the canonical JSON body `{"messageId":"…","recipient":"…","text":"…"}` and sign the exact raw body with HMAC-SHA256 using the secret over `<unix-seconds>.<raw-body>`. Send that timestamp in `X-Fortis-Sent-At` and `sha256=<lowercase-hex>` in `X-Fortis-Signature`. Signatures expire after five minutes. The backend accepts plain-text receipt content only; attachment handling and an inbound provider adapter are not included, so do not enable the address until those are deployed and tested end to end.
 
 ## Production identity and profile API
 
@@ -114,6 +128,7 @@ Set the following Expo build variables in
 | `EXPO_PUBLIC_OIDC_AUDIENCE` | Same Fortis API identifier as the backend |
 | `EXPO_PUBLIC_OIDC_GOOGLE_CONNECTION` | Optional connection name, defaults to `google-oauth2` |
 | `EXPO_PUBLIC_OIDC_DATABASE_CONNECTION` | Auth0 database connection name, defaults to `Username-Password-Authentication` |
+| `EXPO_PUBLIC_EAS_PROJECT_ID` | Expo EAS project ID required for device push-token registration |
 
 The `ma.fortis.app` scheme in `mobile/app.json` applies to both the Android
 package and the iOS bundle. Rebuild the development or standalone app after

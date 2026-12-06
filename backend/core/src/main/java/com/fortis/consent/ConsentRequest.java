@@ -19,8 +19,8 @@ import jakarta.validation.constraints.Size;
  *     without approved purpose, policy and consent"), so nobody can grant it yet;
  *   - OTHER says nothing about what the data is used for, so it cannot be an informed consent.
  *
- * @param sourceType    where the data comes from: EMAIL_RECEIPT, DOCUMENT_UPLOAD, ANDROID_USAGE, PROVIDER_API,
- *                      VOICE (the user's voice in a Vapi call with Fori, ADR 0010)
+ * @param sourceType    where the data comes from: EMAIL_RECEIPT, DOCUMENT_UPLOAD, ANDROID_USAGE,
+ *                      PROVIDER_API, VOICE (ADR 0010), or PUSH_NOTIFICATION
  * @param purpose       what Fortis may do with it: DISCOVERY, USAGE_MONITORING, VALUE_ASSESSMENT,
  *                      RECOMMENDATIONS, NOTIFICATIONS, CHAT
  * @param scope         optional details of what exactly is allowed, e.g. {"apps": ["com.netflix"]}.
@@ -31,8 +31,8 @@ import jakarta.validation.constraints.Size;
  */
 public record ConsentRequest(
         @NotNull(message = "sourceType is required")
-        @Pattern(regexp = "^(EMAIL_RECEIPT|DOCUMENT_UPLOAD|ANDROID_USAGE|PROVIDER_API|VOICE)$",
-                message = "sourceType must be EMAIL_RECEIPT, DOCUMENT_UPLOAD, ANDROID_USAGE, PROVIDER_API or VOICE")
+        @Pattern(regexp = "^(EMAIL_RECEIPT|DOCUMENT_UPLOAD|ANDROID_USAGE|PROVIDER_API|VOICE|PUSH_NOTIFICATION)$",
+                message = "sourceType must be EMAIL_RECEIPT, DOCUMENT_UPLOAD, ANDROID_USAGE, PROVIDER_API, VOICE or PUSH_NOTIFICATION")
         String sourceType,
         @NotNull(message = "purpose is required")
         @Pattern(regexp = "^(DISCOVERY|USAGE_MONITORING|VALUE_ASSESSMENT|RECOMMENDATIONS|NOTIFICATIONS|CHAT)$",

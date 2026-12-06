@@ -28,6 +28,26 @@ export function grantOutlookDiscoveryConsent(session: ApiSession) {
   return apiSend<ApiConsent>(session, "POST", "/v1/consents", request);
 }
 
+export function grantForwardingConsent(session: ApiSession, policyVersion: string) {
+  const request: ApiConsentRequest = {
+    sourceType: "EMAIL_RECEIPT",
+    purpose: "DISCOVERY",
+    scope: { provider: "FORWARDING" },
+    policyVersion,
+  };
+  return apiSend<ApiConsent>(session, "POST", "/v1/consents", request);
+}
+
+export function grantPushNotificationConsent(session: ApiSession, policyVersion: string) {
+  const request: ApiConsentRequest = {
+    sourceType: "PUSH_NOTIFICATION",
+    purpose: "NOTIFICATIONS",
+    scope: { provider: "EXPO" },
+    policyVersion,
+  };
+  return apiSend<ApiConsent>(session, "POST", "/v1/consents", request);
+}
+
 /** The VOICE / CHAT consent for Vapi voice calls with Fori (ADR 0010); the terms live in chat/voice.ts. */
 export function grantConsent(session: ApiSession, request: ApiConsentRequest) {
   return apiSend<ApiConsent>(session, "POST", "/v1/consents", request);
