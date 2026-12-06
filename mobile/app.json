@@ -18,7 +18,10 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -37,10 +40,12 @@
       "expo-asset",
       "expo-secure-store",
       [
-        "expo-speech-recognition",
+        "@daily-co/config-plugin-rn-daily-js",
         {
-          "microphonePermission": "Fortis uses the microphone only while you ask Fori a question out loud.",
-          "speechRecognitionPermission": "Fortis turns your spoken question into text on your phone, so you can ask Fori without typing."
+          "enableCamera": false,
+          "enableMicrophone": true,
+          "enableScreenShare": false,
+          "microphonePermission": "Fortis uses the microphone only during a voice call with Fori, after you agree to it."
         }
       ]
     ],

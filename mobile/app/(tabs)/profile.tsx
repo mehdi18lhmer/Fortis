@@ -19,6 +19,8 @@ import { useRemote } from "../../src/api/useRemote";
 import { accountHomeSummary, localToday, minorToDecimal } from "../../src/features/account-subscriptions/accountHome";
 import { deleteMyData, exportMyData, fetchSubscriptions } from "../../src/features/account-subscriptions/api";
 import { formatDecimal } from "../../src/features/account-subscriptions/labels";
+import { VOICE_CONSENT } from "../../src/features/chat/voice";
+import { grantConsent, listConsents, revokeConsent } from "../../src/features/consents/api";
 import { getLocale, t } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
@@ -64,6 +66,32 @@ export default function Profile() {
   const [signingOut, setSigningOut] = useState(false);
   const { subscriptions, alerts, sources, monitoringPaused } = state;
   const manageSources = () => router.push("/connect?from=profile");
+
+  // Voice calls with Fori (ADR 0010): the consent to send the voice to Vapi, shown and withdrawn here.
+  const consents = useRemote(
+    (signal) => (session ? listConsents(session, signal) : Promise.reject(new Error("signed out"))), [session], signedIn && session != null);
+  const voiceConsent = consents.data?.consents.find((c) => c.active && c.sourceType === "VOICE" && c.purpose === "CHAT");
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const setVoice = async (on: boolean) => {
+    if (!session || voiceBusy) return;
+    setVoiceBusy(true);
+    try {
+      if (on) await grantConsent(session, VOICE_CONSENT);
+      else if (voiceConsent) await revokeConsent(session, voiceConsent.id);
+      consents.reload();
+    } catch {
+      Alert.alert(t("profile.voiceFailed"));
+    } finally {
+      setVoiceBusy(false);
+    }
+  };
+  const toggleVoice = (on: boolean) => {
+    if (!on) return void setVoice(false);
+    Alert.alert(t("chat.call.consentTitle"), t("chat.call.consentBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("chat.call.consentAgree"), onPress: () => void setVoice(true) },
+    ]);
+  };
 
   const downloadData = async () => {
     try {
@@ -175,6 +203,11 @@ export default function Profile() {
           <Row label={t("profile.pause")}>
             <Toggle value={monitoringPaused} onValueChange={setPaused} label={t("profile.pause")} />
           </Row>
+          {signedIn ? (
+            <Row label={t("profile.voice")}>
+              <Toggle value={voiceConsent != null} onValueChange={toggleVoice} label={t("profile.voice")} disabled={voiceBusy || !consents.data} />
+            </Row>
+          ) : null}
           <Row label={t("profile.download")} onPress={downloadData}>
             <Icon name="download" size={18} color={colors.muted} />
           </Row>

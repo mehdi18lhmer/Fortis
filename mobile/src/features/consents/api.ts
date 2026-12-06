@@ -18,6 +18,11 @@ export function grantGmailDiscoveryConsent(session: ApiSession) {
   return apiSend<ApiConsent>(session, "POST", "/v1/consents", request);
 }
 
+/** The VOICE / CHAT consent for Vapi voice calls with Fori (ADR 0010); the terms live in chat/voice.ts. */
+export function grantConsent(session: ApiSession, request: ApiConsentRequest) {
+  return apiSend<ApiConsent>(session, "POST", "/v1/consents", request);
+}
+
 export function revokeConsent(session: ApiSession, id: string) {
   return apiDelete(session, `/v1/consents/${encodeURIComponent(id)}`);
 }

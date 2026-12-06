@@ -1,0 +1,84 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "usage-contract",
+  "analyzer_version": "usage-v1",
+  "window": {
+    "start": "2026-12-01",
+    "end": "2026-12-02",
+    "time_zone": "UTC"
+  },
+  "policy_version": null,
+  "services": [
+    {
+      "service_id": "com.test.music",
+      "coverage_state": "PARTIAL",
+      "limitations": [
+        "COVERAGE_LIMITED_TO_CONNECTED_DEVICES",
+        "WINDOW_NOT_FULLY_OBSERVED",
+        "MISSING_DAYS_PRESENT",
+        "NO_ADEQUACY_POLICY"
+      ],
+      "devices": [
+        {
+          "source": "ANDROID_USAGE_STATS",
+          "device_id": "phone",
+          "time_zone": "UTC",
+          "time_zone_matches_window": true,
+          "coverage_state": "PARTIAL",
+          "monitoring_started_on": "2026-12-01",
+          "synced_through": "2026-12-02",
+          "revoked_on": null,
+          "window_days": 2,
+          "observed_days": 1,
+          "full_days": 1,
+          "partial_days": 0,
+          "active_days": 0,
+          "verified_zero_days": 1,
+          "partial_zero_days": 0,
+          "missing_days": 1,
+          "not_monitored_days": 0,
+          "observed_seconds_total": 0,
+          "last_active_day": null,
+          "observed_day_ratio": {
+            "numerator": 1,
+            "denominator": 2
+          },
+          "full_day_ratio": {
+            "numerator": 1,
+            "denominator": 2
+          },
+          "evidence_event_ids": [
+            "event"
+          ]
+        }
+      ],
+      "cross_device": {
+        "overlap_status": "SINGLE_DEVICE",
+        "total_is_exact": true,
+        "exact_seconds": 0,
+        "lower_bound_seconds": 0,
+        "upper_bound_seconds": 0,
+        "active_days": 0,
+        "observed_days": 1,
+        "last_active_day": null,
+        "assumption": "Only one device has observations in the window's time zone; the total is exact for the included observations, not for unmonitored days or devices.",
+        "observation_scope": "WINDOW_TIME_ZONE"
+      },
+      "coverage_gaps": [
+        {
+          "start": "2026-12-02",
+          "end": "2026-12-02"
+        }
+      ],
+      "full_day_ratio": {
+        "numerator": 1,
+        "denominator": 2
+      },
+      "evidence_event_ids": [
+        "event"
+      ]
+    }
+  ],
+  "duplicates_ignored": 0,
+  "outside_window_ignored": 0
+}

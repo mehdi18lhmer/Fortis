@@ -22,6 +22,23 @@ from fortis_ai.agents.chatbot import (
 )
 
 QUESTION = [{"role": "user", "content": "When does Spotify renew?"}]
+
+
+@pytest.mark.parametrize("message", ["Hi!", "Hello, what can you help me with?", "What can you do?", "Bonjour !", "مرحبا"])
+def test_greetings_have_a_safe_answer_without_calling_the_model(message):
+    groq = FakeGroq(error=RuntimeError("model should not be needed"))
+    result = step(groq, conversation=[{"role": "user", "content": message}])
+    assert result.status == "ANSWER"
+    assert result.answer and "Fori" in result.answer
+    assert groq.requests == []
+
+
+def test_greeting_prefix_does_not_bypass_fact_validation():
+    groq = FakeGroq(reply("Netflix has good value. I recommend keeping it."))
+    result = step(groq, conversation=[{"role": "user", "content": "Hi, should I keep Netflix?"}])
+    assert result.status == "REJECTED"
+    assert result.rejection_reason == "UNGROUNDED_TOPIC"
+    assert len(groq.requests) == 1
 ALL_TOOLS = sorted(TOOLS)
 SUBS = ToolRound(
     calls=(ToolCall("call-1", "get_subscriptions", {}),),
@@ -279,3 +296,20 @@ def test_plain_answers_about_the_users_data_pass(answer):
 def test_the_prompt_limits_fori_to_the_tools_it_called():
     assert "ONLY if you called its tool" in SYSTEM_PROMPT
     assert "Give the whole picture" not in SYSTEM_PROMPT
+
+
+def test_usage_tool_is_available_only_when_the_backend_allows_it():
+    request = FakeGroq(reply(tool_calls=[tool_call('get_usage_summary', '{"subscription_id":"sub-1"}')]))
+    result = step(request, allowed=['get_usage_summary'])
+    assert result.status == 'TOOL_CALLS'
+    assert result.tool_calls[0].name == 'get_usage_summary'
+    assert 'missing' in TOOLS['get_usage_summary']['description'].lower()
+    blocked = step(FakeGroq(reply(tool_calls=[tool_call('get_usage_summary', '{"subscription_id":"sub-1"}')])),allowed=[])
+    assert blocked.status == 'REJECTED'
+
+
+def test_account_usage_overview_does_not_require_one_tool_call_per_subscription():
+    result=step(FakeGroq(reply(tool_calls=[tool_call('get_usage_summary')])),allowed=['get_usage_summary'])
+    assert result.status == 'TOOL_CALLS'
+    assert result.tool_calls[0].arguments == {}
+    assert 'required' not in TOOLS['get_usage_summary']['parameters']

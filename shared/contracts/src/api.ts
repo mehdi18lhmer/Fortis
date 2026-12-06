@@ -135,6 +135,21 @@ export interface ApiChatHistory {
   }[];
 }
 
+/**
+ * POST /v1/voice/calls (ADR 0010): start a voice call with Fori through Vapi. Needs the VOICE / CHAT consent.
+ * Omit sessionId to start a new conversation; the spoken questions and answers are kept in it like typed ones.
+ */
+export interface ApiVoiceCallRequest {
+  sessionId?: string;
+  language: "en" | "fr" | "ar";
+}
+
+/** 201 answer of POST /v1/voice/calls. The app gives `voiceToken` to Vapi in the call's assistant metadata. */
+export interface ApiVoiceCall {
+  voiceToken: string;
+  expiresAt: string;
+}
+
 /** A verified, official, unexpired plan price in one country (GET /v1/explore/services). */
 export interface ApiPlanPrice {
   plan: string | null;
@@ -284,7 +299,7 @@ export interface ApiQuestionnaire {
 // ---- Consent (POST / DELETE / GET /v1/consents; Java: ConsentRequest, ConsentView) ----------------
 
 /** Sources a user can consent to. (The database also knows CATALOG and OTHER; the API refuses them.) */
-export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API";
+export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API" | "VOICE";
 
 /** What Fortis may do with the data. TRAINING is refused until an approved purpose exists (§20). */
 export type ApiConsentPurpose =
@@ -316,4 +331,75 @@ export interface ApiConsent {
 export interface ApiConsentList {
   policyVersion: string;
   consents: ApiConsent[];
+}
+
+/** Usage intake v1: Android collector supplies only explicitly selected app/day aggregates. */
+export interface ApiUsageApp { serviceId: string; subscriptionId: string }
+export interface ApiDeviceRegistration {
+  platform: "ANDROID";
+  timeZone: string;
+  monitoringStartedOn: string;
+  apps: ApiUsageApp[];
+}
+/** Keep deviceToken in secure device storage; it is returned only at registration. */
+export interface ApiRegisteredDevice { deviceId: string; deviceToken: string }
+export interface ApiUsageDevice {
+  id: string;
+  platform: string;
+  timeZone: string | null;
+  monitoringStartedOn: string | null;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+}
+export interface ApiDeviceList { devices: ApiUsageDevice[] }
+export interface ApiDailyUsageEvent {
+  eventId: string;
+  serviceId: string;
+  day: string;
+  observedSeconds: number;
+  dayCoverage: "FULL_DAY" | "PARTIAL_DAY";
+}
+/** POST /v1/usage/daily also requires X-Fortis-Device-Token and the user's login. */
+export interface ApiDailyUsageBatch { deviceId: string; events: ApiDailyUsageEvent[] }
+export interface ApiUsageAccepted { accepted: number; duplicates: number }
+export interface ApiUsageDeviceSummary {
+  source: "ANDROID_USAGE_STATS";
+  device_id: string;
+  time_zone: string;
+  time_zone_matches_window: boolean;
+  coverage_state: string;
+  observed_seconds_total: number | null;
+  active_days: number | null;
+  observed_days: number;
+  full_days: number;
+  partial_days: number;
+  verified_zero_days: number;
+  partial_zero_days: number;
+  missing_days: number;
+  not_monitored_days: number;
+}
+export interface ApiUsageServiceSummary {
+  service_id: string;
+  coverage_state: string;
+  limitations: string[];
+  devices: ApiUsageDeviceSummary[];
+  cross_device: {
+    total_is_exact: boolean;
+    exact_seconds: number | null;
+    lower_bound_seconds: number | null;
+    upper_bound_seconds: number | null;
+    assumption: string;
+  };
+}
+/** Last 30 completed days. Coverage describes that historical window; monitoringEnabled is current. */
+export interface ApiSubscriptionUsage {
+  subscriptionId: string;
+  start: string;
+  end: string;
+  timeZone: string;
+  monitoringEnabled: boolean;
+  selections: ApiUsageApp[];
+  coverage: "NONE_CONNECTED" | "SEE_SERVICES";
+  services: ApiUsageServiceSummary[];
+  note: string;
 }
