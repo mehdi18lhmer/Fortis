@@ -40,7 +40,7 @@ import logging
 import os
 from collections.abc import Callable, Sequence
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -68,7 +68,13 @@ log = logging.getLogger("fortis_ai.api")
 Extractor = Callable[[str], discovery_agent.DiscoveryResult]
 PriceLookup = Callable[[str, str | None, str], price_lookup.LookupResult]
 ChatStepper = Callable[[list[dict[str, str]], tuple[chatbot_agent.ToolRound, ...], list[str]], chatbot_agent.ChatStep]
-Recommender = Callable[[Sequence[RecommendationItem], date], recommendation_agent.GenerationResult]
+
+
+class Recommender(Protocol):
+    """``recommendation_agent.recommend``, or a fake in tests."""
+
+    def __call__(self, items: Sequence[RecommendationItem], as_of: date, *,
+                 includes_all_subscriptions: bool = False) -> recommendation_agent.GenerationResult: ...
 
 
 class ExtractRequest(BaseModel):
@@ -339,7 +345,7 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             # A price the Financial Analyzer refuses. Its message can contain input values: only a code goes out.
             raise HTTPException(status_code=422, detail="INVALID_RECOMMENDATION_REQUEST") from None
         try:
-            result = recommend(items, request.as_of)
+            result = recommend(items, request.as_of, includes_all_subscriptions=request.includes_all_subscriptions)
         except MissingCredentialError:
             raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
         except recommendation_agent.RecommendationUnavailable as error:

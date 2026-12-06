@@ -1,0 +1,10 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "00000000-0000-4000-8000-00000000a002",
+  "status": "PROVIDER_NOT_SUPPORTED",
+  "findings": [],
+  "domains_version": "official-domains-v1-draft",
+  "searches": 0,
+  "dropped": [],
+  "agent": null
+}

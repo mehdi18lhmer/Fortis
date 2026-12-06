@@ -15,6 +15,11 @@ GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_SEARXNG_URL = "http://localhost:8888"
 SEARCH_PROVIDERS = ("searxng", "exa")
 
+# Time budget of one official price lookup (agents/deadline.py). It must stay below the backend's read timeout
+# for POST /v1/research/lookup (fortis.research.lookup-timeout, 150 s), with room for one step to overrun.
+DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS = 120.0
+RESEARCH_LOOKUP_DEADLINE_RANGE = (10.0, 140.0)
+
 # Defaults from ARCHITECTURE.md §2. Model IDs are configuration, never hard-coded elsewhere.
 _DEFAULT_MODELS = {
     "discovery": "openai/gpt-oss-120b",
@@ -74,6 +79,7 @@ class Settings:
     models: dict[str, str]
     search_provider: str = "searxng"
     searxng_url: str = DEFAULT_SEARXNG_URL
+    research_lookup_deadline_seconds: float = DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS
 
     def model_for(self, role: str) -> str:
         return self.models[role]
@@ -103,4 +109,19 @@ def get_settings(*, load_dotenv: bool = True) -> Settings:
         models=models,
         search_provider=provider,
         searxng_url=os.environ.get("SEARXNG_URL") or DEFAULT_SEARXNG_URL,
+        research_lookup_deadline_seconds=_lookup_deadline(os.environ.get("RESEARCH_LOOKUP_DEADLINE_SECONDS")),
     )
+
+
+def _lookup_deadline(raw: str | None) -> float:
+    """``RESEARCH_LOOKUP_DEADLINE_SECONDS``: unset = the default; otherwise a number within the allowed range."""
+    if raw is None or not raw.strip():
+        return DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS
+    low, high = RESEARCH_LOOKUP_DEADLINE_RANGE
+    try:
+        value = float(raw)
+    except ValueError:
+        value = float("nan")
+    if not low <= value <= high:  # also refuses nan and inf
+        raise ValueError(f"RESEARCH_LOOKUP_DEADLINE_SECONDS must be a number of seconds from {low:g} to {high:g}")
+    return value

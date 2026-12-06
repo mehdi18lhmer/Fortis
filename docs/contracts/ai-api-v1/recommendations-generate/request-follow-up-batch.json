@@ -1,0 +1,25 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "recommendation:analysis:00000000-0000-4000-8000-00000000b002:batch-2",
+  "as_of": "2026-12-06",
+  "includes_all_subscriptions": false,
+  "items": [
+    {
+      "subscription_id": "00000000-0000-4000-8000-00000000c003",
+      "merchant": "Spotify",
+      "plan": "Premium Individual",
+      "state": "CONFIRMED_BILLING",
+      "price": {"amount": "59.99", "currency": "MAD", "billing_cycle": "MONTHLY"},
+      "assessment": {
+        "level": "HIGH",
+        "evidence_quality": "PARTIAL",
+        "provisional": true,
+        "usage_missing": false,
+        "policy_version": "value-v1-draft",
+        "reasons": ["POLICY_DRAFT"]
+      },
+      "renewal": {"next_renewal": "2026-12-15", "basis": "USER_PROVIDED"},
+      "usage": {"active_days": null, "window_days": 30, "coverage": "UNKNOWN"}
+    }
+  ]
+}
