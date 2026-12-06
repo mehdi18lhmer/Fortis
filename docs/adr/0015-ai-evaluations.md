@@ -1,6 +1,6 @@
 # ADR 0015 — AI evaluations: offline guardrail replay first, live-model measurement later
 
-**Status:** Proposed (offline tier built on 2026-12-06; live tier not built; awaiting the project owner's review).
+**Status:** Proposed (offline tier built on 2026-12-06; live tier V1 built on 2026-12-06 and never yet run against Groq; awaiting the project owner's review).
 
 **Date:** 2026-12-06
 
@@ -16,15 +16,16 @@
 
 ### 1. Two tiers, kept apart
 
-| | Offline replay (this ADR builds it) | Live model (later) |
+| | Offline replay (`evals.offline`) | Live model V1 (`evals.live`, §7) |
 |---|---|---|
 | Model | none: recorded answers from the dataset | Groq, the configured model |
-| Measures | the **guardrails**: what the real code keeps, drops, validates or refuses for a given answer | the **model + guardrails**: how often a real answer is usable, and its latency and cost |
-| Network, keys, cost | none | Groq (and SearXNG or Exa for research) |
-| Runs | every CI run, as tests | by hand or on a schedule, never as a merge gate |
-| Report says | "offline-replay", model "replay", with a disclaimer | the model id, the date and the prompt versions |
+| Measures | the **guardrails**: what the real code keeps, drops, validates or refuses for a given answer | the **model + guardrails**: how often a real answer is right and usable, its latency and tokens |
+| Agents | Discovery, Research, Recommendation, Fori | Discovery, Recommendation, Fori (not Research) |
+| Network, keys, cost | none | Groq only; key from the process environment |
+| Runs | every CI run, as tests | by hand only, never in CI, never as a merge gate |
+| Report says | "offline-replay", model "replay", with a disclaimer | "live-model", configured and returned model ids, timestamp, prompt versions |
 
-An offline number is never presented as model quality or production accuracy. The live tier is not built here. Its design needs a decision on cost, on the keys CI may hold, and on how a non-deterministic score can be compared over time.
+An offline number is never presented as model quality or production accuracy. A live number is never compared with an offline one: they answer different questions.
 
 ### 2. Datasets: synthetic, versioned, independently labelled
 
@@ -89,6 +90,42 @@ The tests (`tests/test_evals_offline.py`) require:
 
 The tests set no accuracy target, because §14 says targets come from pilot evaluation. A behaviour change in any agent shows up as a named case.
 
+### 7. Live tier V1
+
+- **Entry points.** Each case runs through the production entry point: `discovery.discover`, `recommendation.recommend` (one item per call) or `chatbot.chat_step`. Fori gets at most two steps per case: the tool step, then the answer step with the dataset's synthetic tool results, as Spring Boot would return them. Prompts, schemas, models, timeouts and validators are the production ones. Nothing in `fortis_ai` is edited.
+- **The seam.** For the duration of one case, `fortis_ai.llm.groq.groq_client` builds the real client with the same arguments and returns it wrapped in a meter. The real factory is restored afterwards, even on error. A test checks that the metered client has the production timeout and `max_retries=0`.
+- **Gates.**
+  - The default is a dry run. It plans the run and never builds a client or reads the key.
+  - A real call needs all of: `--execute`, `FORTIS_EVAL_LIVE` exactly `1`, and a non-blank `GROQ_API_KEY` in the process environment.
+  - Live evaluation never reads the repository `.env`: it uses `get_settings(load_dotenv=False)`.
+  - CI never sets the flag.
+- **Budgets.**
+  - At most 10 cases and 10 model calls per run. These are hard ceilings; the CLI can only lower them.
+  - The plan is refused if its worst case (cases × calls per case) exceeds the call budget.
+  - The meter counts each call **before** sending it and refuses the 11th.
+  - A client with SDK retries enabled is refused.
+  - **Fail closed.** During a case, only the metered factory may build an `openai` client (`UNMETERED_CLIENT`), and every HTTP request must be the single request of a metered call (`UNMETERED_CALL`), refused before the transport. A case that answers without a metered call also stops the run.
+  - The token budget (default 60,000) is checked **after** each call: the call that crosses it has already been paid for. A response without usage stops the run (`TOKEN_USAGE_MISSING`); unknown usage is never counted as 0.
+- **Stops.** Any API failure stops the run: rate limit, authentication, timeout, connection, server error, or an unexpected exception. So do a spent budget, an agent failure without an API error (`AGENT_CALL_FAILED`), a privacy refusal, and Ctrl-C (`INTERRUPTED`: the partial report is written, exit 130). Remaining cases are `NOT_RUN`. An invalid model answer is a measured outcome, not a stop. Cases run one at a time, with no retries.
+- **Privacy.**
+  - Inputs are synthetic only. Live datasets go through the offline privacy scanner.
+  - The report keeps no prompts, raw responses, explanation or answer texts, SDK error messages, or API key. Every report string is scrubbed for the key and anything shaped like `gsk_…`.
+  - **Before each call**, the outgoing message strings (tool results included) are checked: a declared sensitive value (`SENSITIVE_VALUE_IN_REQUEST`) or a failure of the offline privacy scanner (`PRIVACY_SCAN_FAILED`) refuses the call and stops the run. Only the case id and the code are kept.
+- **Labels.**
+  - Discovery reuses the offline receipts and receipt-truth labels by case id.
+  - Recommendation labels list the actions ADR 0012 allows for each policy level.
+  - Fori labels list required and acceptable tools, expected facts and forbidden phrases.
+  - The offline labels about recorded answers are not reused.
+- **Reports.**
+  - Written to `ai/service/evals/live/reports/` (git-ignored) as `live-eval-report-v1`.
+  - The header holds: UTC timestamp, git commit and dirty flag, dataset and source SHA-256, agent and prompt versions, configured and returned model ids, budgets used and stop reason.
+  - Every rate shows its numerator, denominator and a Wilson 95 % interval, because n ≤ 10.
+  - Metrics are split into `validator_outcomes` (what Fortis's checks accepted or rejected, **not** factual correctness) and `independent_checks` (comparisons with hand-written labels). Fori tool selection is scored on every tool the model requested, including rejected calls. Recommendation reports a disallowed-action rate; V1 has no independent check of explanation correctness.
+  - Operations data: latency (median, max, n) and token usage. A total appears only when every answered call reported it; otherwise `null`, never 0. Failed calls have unknown usage and may still be billed.
+  - A report is never overwritten (`-2`, `-3` … suffix for the same second).
+  - Cost is computed only when input price, output price, currency **and** source are all supplied, and is labelled as user-supplied. Otherwise it is `null`.
+- **Research is not in V1.** A live lookup needs SearXNG (Docker) or a paid Exa key. Live Groq on recorded search evidence would measure extraction, not research, and needs at least 3 calls per case.
+
 ## Consequences
 
 - The datasets made real guardrail gaps visible. They are recorded as known divergences, **not fixed in this change**:
@@ -103,6 +140,7 @@ The tests set no accuracy target, because §14 says targets come from pilot eval
 
 ## Not decided here
 
-- The live tier: model sampling, the number of runs per case, cost limits, where keys live, the storage of results.
+- Beyond live V1: repeated runs per case to measure variance, comparing results across model versions, longer-term storage of live reports, a budget above 10 calls, and live Research (needs SearXNG or Exa, or approval of the recorded-evidence hybrid).
+- Verified Groq pricing for cost figures (the live tier only computes cost from pricing a person supplies).
 - Pilot targets for any metric (§14).
 - Using real, consented data for evaluation. This would need its own privacy decision.

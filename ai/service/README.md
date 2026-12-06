@@ -148,6 +148,8 @@ No chain runs automatically yet, and there is no Python orchestrator. Spring Boo
 
 `python -m evals.offline` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports guardrail metrics with their denominators and lists the known guardrail gaps. It measures the guardrails, not a real model's quality. See [`evals/README.md`](evals/README.md).
 
+The live tier (`python -m evals.live.run`, [`evals/live/README.md`](evals/live/README.md)) does a dry run unless you pass `--execute` with `FORTIS_EVAL_LIVE=1` and `GROQ_API_KEY` in the environment. It is capped at 10 cases and 10 model calls and never runs in CI.
+
 ## Agents: setup and run
 
 ```bash
