@@ -45,11 +45,12 @@ import com.fortis.users.UserRepository;
  * Discovery Agent proposed and the user has not reviewed yet, and what the orchestrator ran lately (receipt
  * reading, analysis, price checks, Gmail scans). Both only read.
  *
- * Not offered yet (§3.5 lists it; it needs its data first): get_usage_summary. The model never sees a tool that is not in {@link #NAMES}.
+ * get_usage_summary returns deterministic observed activity and coverage for an owned subscription.
  */
 @Component
 public class ChatTools {
 
+    public static final String GET_USAGE_SUMMARY = "get_usage_summary";
     public static final String GET_SUBSCRIPTIONS = "get_subscriptions";
     public static final String GET_RENEWAL_CANDIDATES = "get_renewal_candidates";
     public static final String GET_VALUE_ASSESSMENT = "get_value_assessment";
@@ -61,7 +62,7 @@ public class ChatTools {
 
     /** The allowlist sent to the AI service as allowed_tools. */
     public static final List<String> NAMES = List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT,
-            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY);
+            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY, GET_USAGE_SUMMARY);
 
     /** States that no longer cost anything: left out of the totals. */
     private static final Set<String> ENDED = Set.of("CANCELLED_CONFIRMED", "EXPIRED");
@@ -78,11 +79,13 @@ public class ChatTools {
     private final com.fortis.research.ResearchService research;
     private final com.fortis.discovery.DiscoveryReviewService discoveries;
     private final AgentActivityRepository activity;
+    private final com.fortis.usage.UsageService usage;
 
     public ChatTools(SubscriptionQueryRepository subscriptions, ValueAssessmentRepository assessments,
             PolicyApprovals approvals, RecommendationQueryRepository recommendations, UserRepository users,
             Clock clock, com.fortis.research.ResearchService research,
-            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity) {
+            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity, com.fortis.usage.UsageService usage) {
+        this.usage = usage;
         this.research = research;
         this.discoveries = discoveries;
         this.activity = activity;
@@ -107,8 +110,17 @@ public class ChatTools {
             case RESEARCH_PLAN_OPTIONS -> planOptions(userId, args.get("subscription_id"));
             case GET_PENDING_DISCOVERIES -> pendingDiscoveries(userId);
             case GET_AGENT_ACTIVITY -> agentActivity(userId);
+            case GET_USAGE_SUMMARY -> usageSummary(userId,args);
             default -> error("UNKNOWN_TOOL");
         };
+    }
+
+    private Map<String,Object> usageSummary(UUID userId,Map<String,Object> args) {
+        Optional<UUID> id=uuid(args.get("subscription_id"));
+        if(args.containsKey("subscription_id") && id.isEmpty()) return error("INVALID_SUBSCRIPTION_ID");
+        try { return id.isPresent() ? usage.summary(userId,id.get()) : usage.accountSummary(userId); }
+        catch(com.fortis.subscriptions.SubscriptionNotFoundException e) { return error("NOT_FOUND"); }
+        catch(com.fortis.common.ai.AiServiceException e) { return error("USAGE_UNAVAILABLE"); }
     }
 
     private List<SubscriptionView> all(UUID userId) {

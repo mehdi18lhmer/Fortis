@@ -41,6 +41,14 @@ MAX_CALLS_PER_STEP = 4
 # The approved read-only tools (§3.5). Spring Boot implements each one and sends the names it offers
 # in ``allowed_tools``; the model never sees a tool that is not in BOTH lists.
 TOOLS: dict[str, dict[str, Any]] = {
+    "get_usage_summary": {
+        "description": "Observed usage and coverage for all subscriptions (omit subscription_id), or one subscription. "
+                       "For an account-wide usage question call this once without arguments, rather than one call per subscription. "
+                       "Missing data is unknown, not zero. Preserve coverage limitations and per-device counts; "
+                       "never add overlapping device totals or infer payment or value from activity.",
+        "parameters": {"type":"object", "properties":{"subscription_id":{"type":"string", "description":"id from get_subscriptions"}},
+                       "additionalProperties":False},
+    },
     "get_subscriptions": {
         "description": "The user's subscriptions in Fortis: merchant, plan, price, billing cycle, monthly "
         "equivalent, next renewal, state and data coverage. Amounts are decimal strings with their currency.",
@@ -109,7 +117,9 @@ SYSTEM_PROMPT = "\n".join(
         "- You are Fori, the face of Fortis's agents. Each topic has its tool: subscriptions and totals, renewals, value "
         "(get_value_assessment, per subscription), verified official prices (research_plan_options, per subscription), "
         "receipts waiting for review (get_pending_discoveries), suggestions (get_recommendations), what the agents did "
-        "lately (get_agent_activity).",
+        "lately (get_agent_activity), and observed activity and coverage (get_usage_summary; omit subscription_id for the account overview).",
+        "- Usage is only observed activity on selected connected devices. Missing days are unknown, not zero. "
+        "Never add device totals or infer that activity proves a paid plan or makes it good or poor value.",
         "- Write about a topic ONLY if you called its tool for this question. If you did not call it, leave the topic "
         "out. Never write a value judgment, an official price or a suggestion of your own: Fortis checks every answer "
         "and refuses one that does.",
@@ -289,11 +299,30 @@ def _checked_calls(raw_calls: Any, allowed: set[str]) -> tuple[tuple[ToolCall, .
     return tuple(calls), tuple(dropped)
 
 
+def introduction(message: str) -> str | None:
+    """Fixed descriptions of Fori, matched as a whole message, never subscription claims."""
+    normalized = " ".join(re.sub(r"[^\w\s]", " ", message.casefold()).split())
+    phrases = {
+        "en": {"hi", "hello", "hey", "what can you do", "what can you help me with",
+               "hello what can you help me with", "hi what can you help me with"},
+        "fr": {"bonjour", "salut", "que peux tu faire", "comment peux tu m aider"},
+        "ar": {"مرحبا", "مرحباً", "أهلا", "اهلا", "ماذا يمكنك أن تفعل", "كيف يمكنك مساعدتي"},
+    }
+    answers = {
+        "en": "Hi, I'm Fori. I can help you review your subscriptions, spending and renewal dates in Fortis. What would you like to know?",
+        "fr": "Bonjour, je suis Fori. Je peux vous aider à consulter vos abonnements, vos dépenses et vos dates de renouvellement dans Fortis. Que souhaitez-vous savoir ?",
+        "ar": "مرحباً، أنا Fori. يمكنني مساعدتك في مراجعة اشتراكاتك ونفقاتك ومواعيد التجديد في Fortis. ماذا تريد أن تعرف؟",
+    }
+    return next((answers[language] for language, words in phrases.items() if normalized in words), None)
+
+
 def respond(conversation: list[dict[str, str]], rounds: tuple[ToolRound, ...], allowed_tools: list[str], *,
             client: Any, model: str) -> ChatStep:
     """One step. ``client`` is an OpenAI-compatible client (Groq in production, a fake in tests)."""
     if not conversation or conversation[-1]["role"] != "user":
         raise ValueError("the conversation must end with the user's question")
+    if not rounds and (greeting := introduction(conversation[-1]["content"])) is not None:
+        return ChatStep("ANSWER", (), greeting, None, "fortis-introduction-v1", 0)
     allowed = {name for name in allowed_tools if name in TOOLS}
     tools = [{"type": "function", "function": {"name": n, **TOOLS[n]}} for n in sorted(allowed)]
     started = time.monotonic()

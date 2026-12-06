@@ -46,6 +46,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from fortis_ai.agents import chatbot as chatbot_agent
 from fortis_ai.agents import discovery as discovery_agent
 from fortis_ai.agents import price_lookup
+from fortis_ai.api.usage_wire import UsageRequest, summarize as summarize_usage
+from fortis_ai.schemas.usage import InvalidUsageError
 from fortis_ai.api.analysis_wire import AnalysisRunRequest, AnalysisRunResponse, to_response
 from fortis_ai.api.value_wire import ValueAssessRequest, ValueAssessResponse, assess
 from fortis_ai.config import MissingCredentialError, load_env
@@ -203,6 +205,13 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
         # where the problem is and its type, never the value.
         where = [{"loc": [str(part) for part in e.get("loc", ())], "type": e.get("type")} for e in error.errors()]
         return JSONResponse(status_code=422, content={"detail": "INVALID_REQUEST", "errors": where[:20]})
+
+    @app.post("/v1/usage/summarize", dependencies=[Depends(require_service_token)])
+    def usage_summary(request: UsageRequest) -> dict:
+        try:
+            return summarize_usage(request)
+        except (InvalidUsageError, ValueError):
+            raise HTTPException(status_code=422, detail="INVALID_USAGE_REQUEST") from None
 
     @app.get("/v1/health")
     def health() -> dict[str, str]:

@@ -60,6 +60,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI IDEMPOTENCY_CONFLICT_TYPE = URI.create("https://fortis.app/problems/idempotency-key-conflict");
     static final URI NOT_FOUND_TYPE = URI.create("https://fortis.app/problems/not-found");
     static final URI GMAIL_UNAVAILABLE_TYPE = URI.create("https://fortis.app/problems/gmail-unavailable");
+    static final URI VOICE_UNAVAILABLE_TYPE = URI.create("https://fortis.app/problems/voice-unavailable");
     static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
     static final URI CONSENT_POLICY_OUTDATED_TYPE = URI.create("https://fortis.app/problems/consent-policy-outdated");
     static final URI RATE_LIMITED_TYPE = URI.create("https://fortis.app/problems/rate-limited");
@@ -115,8 +116,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 429 — too many chat questions in the last hour (each can cost several AI calls). */
-    @ExceptionHandler({ChatRateLimitedException.class, com.fortis.research.PriceCheckRateLimitedException.class})
+    /** 429 — too many chat questions, price checks or voice calls in the last hour (each costs AI calls). */
+    @ExceptionHandler({ChatRateLimitedException.class, com.fortis.research.PriceCheckRateLimitedException.class,
+            com.fortis.voice.VoiceExceptions.VoiceRateLimited.class})
     ProblemDetail handleRateLimited(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
         problem.setType(RATE_LIMITED_TYPE);
@@ -183,6 +185,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
         problem.setType(GMAIL_UNAVAILABLE_TYPE);
         problem.setTitle("Gmail not available");
+        return problem;
+    }
+
+    /** 503 — voice calls with Fori are switched off or not configured on this server (ADR 0010). */
+    @ExceptionHandler(com.fortis.voice.VoiceExceptions.VoiceUnavailable.class)
+    ProblemDetail handleVoiceUnavailable(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setType(VOICE_UNAVAILABLE_TYPE);
+        problem.setTitle("Voice not available");
         return problem;
     }
 
