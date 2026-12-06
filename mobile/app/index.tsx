@@ -1,3 +1,4 @@
+import { ForiWaiting } from "../src/components/fori/experience";
 import { Redirect } from "expo-router";
 import { useApiSession } from "../src/api/session";
 import { FormScreen } from "../src/components/forms";
@@ -18,5 +19,5 @@ export default function Index() {
     );
   }
   const route = launchRoute(status);
-  return route ? <Redirect href={route} /> : null;
+  return route ? <Redirect href={route} /> : <ForiWaiting />;
 }

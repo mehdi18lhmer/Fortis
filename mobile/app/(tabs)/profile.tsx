@@ -208,6 +208,8 @@ export default function Profile() {
               <Toggle value={voiceConsent != null} onValueChange={toggleVoice} label={t("profile.voice")} disabled={voiceBusy || !consents.data} />
             </Row>
           ) : null}
+          <Row label={t("experience.privacyLink")} onPress={() => router.push("/privacy")}><Icon name="shield" size={18} color={colors.muted} /></Row>
+          <Row label={t("experience.rateChat")} onPress={() => router.push("/fori-rating")}><Icon name="sparkle" size={18} color={colors.muted} /></Row>
           <Row label={t("profile.download")} onPress={downloadData}>
             <Icon name="download" size={18} color={colors.muted} />
           </Row>

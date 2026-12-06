@@ -141,6 +141,7 @@ public class VoiceService {
         }
         String vapiCallId = request.vapiCallId() != null && VAPI_CALL_ID.matcher(request.vapiCallId()).matches()
                 ? request.vapiCallId() : null;
+        if (vapiCallId == null) return new Say(VoiceLines.NOT_CONNECTED);
         Optional<Prepared> prepared = tx.execute(status -> {
             Optional<VoiceRepository.Call> found = calls.lockByTokenHash(sha256(request.voiceToken()));
             if (found.isEmpty()) {
@@ -190,6 +191,11 @@ public class VoiceService {
             reply = askChat(ask, null);
         } catch (ChatRateLimitedException e) {
             return VoiceLines.in(VoiceLines.TOO_MANY_QUESTIONS, ask.language());
+        }
+        // Revocation while the model was working must withhold the private spoken answer.
+        if (!Boolean.TRUE.equals(tx.execute(status ->
+                consents.isActive(ask.userId(), CONSENT_SOURCE, CONSENT_PURPOSE)))) {
+            return VoiceLines.NOT_CONNECTED;
         }
         UUID sessionId = reply.sessionId();
         tx.executeWithoutResult(status -> calls.recordQuestion(ask.callId(), ask.userId(), sessionId));

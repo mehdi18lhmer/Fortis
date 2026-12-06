@@ -93,6 +93,8 @@ function describe(error: unknown): string {
 export interface VoiceClient {
   start(assistantId: string, overrides: ReturnType<typeof callOverrides>): Promise<unknown>;
   stop(): Promise<void> | void;
+  setMuted?(muted: boolean): void;
+  on(event: "message", listener: (message: { type?: string; transcript?: string }) => void): unknown;
   on(event: "call-start" | "call-end" | "speech-start" | "speech-end", listener: () => void): unknown;
   on(event: "error", listener: (error: unknown) => void): unknown;
   removeAllListeners(): unknown;

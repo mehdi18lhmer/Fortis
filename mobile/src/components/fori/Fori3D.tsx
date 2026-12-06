@@ -35,18 +35,10 @@ import {
   type Vec3,
 } from "./poses";
 
+import { blinkScale, Spring } from "./motion";
+
 /* ───────────── springs ───────────── */
 
-/** Damped spring (stiffness 170, damping 22): settles in ~300ms with a hint of overshoot. */
-class Spring {
-  v = 0;
-  constructor(public x: number) {}
-  step(target: number, dt: number, k = 170, c = 22): number {
-    this.v += (k * (target - this.x) - c * this.v) * dt;
-    this.x += this.v * dt;
-    return this.x;
-  }
-}
 const springs3 = (v: Vec3) => [new Spring(v[0]), new Spring(v[1]), new Spring(v[2])] as const;
 
 /* ───────────── geometry helpers ───────────── */
@@ -112,6 +104,7 @@ const curve2 = ([a, b, c]: readonly [Vec2, Vec2, Vec2], z: number) =>
   new THREE.QuadraticBezierCurve3(new THREE.Vector3(a[0], a[1], z), new THREE.Vector3(b[0], b[1], z), new THREE.Vector3(c[0], c[1], z));
 
 const UP = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
@@ -146,6 +139,7 @@ interface AnimState {
   nextBlink: number;
   blinkUntil: number;
   compiled: boolean;
+  elapsed: number;
 }
 
 /** Springs start at the pose showing on the first frame, so Fori doesn't animate in from nowhere. */
@@ -163,6 +157,7 @@ function createAnim(p: PoseSpec, now: number): AnimState {
     nextBlink: now + 2 + Math.random() * 2,
     blinkUntil: 0,
     compiled: false,
+    elapsed: now,
   };
 }
 
@@ -249,7 +244,7 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
   const shoulderL = useMemo(() => new THREE.Vector3(...SHOULDER_L), []);
 
   useFrame((state, delta) => {
-    if (!anim.current) anim.current = createAnim(POSES[poseRef.current], state.clock.elapsedTime);
+    if (!anim.current) anim.current = createAnim(POSES[poseRef.current], 0);
     const a = anim.current;
     const P = parts.current;
     // First frame: compile every material while all parts (props, both eye styles, every mouth) are still
@@ -259,8 +254,10 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
       a.compiled = true;
     }
     const p = POSES[poseRef.current];
-    const dt = Math.min(delta, 1 / 30); // after a pause, don't let springs explode
-    const t = state.clock.elapsedTime;
+    // A suspended screen resumes from its last pose rather than skipping through the loop.
+    const dt = Math.min(delta, 1 / 15);
+    a.elapsed += dt;
+    const t = a.elapsed;
     const TAU = Math.PI * 2;
 
     // Idle bob and sway.
@@ -298,7 +295,7 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
     tmpA.set(hr[0]!, hr[1]!, hr[2]!);
     if (waveW > 0.001) {
       const angle = Math.sin((t * TAU) / MOTION.waveSeconds) * THREE.MathUtils.degToRad(MOTION.waveDegrees) * waveW;
-      tmpA.sub(shoulderR).applyAxisAngle(new THREE.Vector3(0, 0, 1), angle).add(shoulderR);
+      tmpA.sub(shoulderR).applyAxisAngle(Z_AXIS, angle).add(shoulderR);
     }
     tmpB.set(hl[0]!, hl[1]!, hl[2]!);
     if (P.armR) orientBetween(P.armR, shoulderR, tmpA, 1 + 2 * LIMB.arm);
@@ -320,7 +317,7 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
       a.blinkUntil = t + MOTION.blinkMs / 1000;
       a.nextBlink = t + MOTION.blinkMinS + Math.random() * (MOTION.blinkMaxS - MOTION.blinkMinS);
     }
-    const blink = t < a.blinkUntil ? 0.1 : 1;
+    const blink = blinkScale(a.blinkUntil - t, MOTION.blinkMs / 1000);
     const h = THREE.MathUtils.clamp(a.happy.step(p.eyes === "happy" ? 1 : 0, dt), 0, 1);
     [P.eye0, P.eye1].forEach((o) => o?.scale.set(Math.max(0.001, 1 - h), Math.max(0.001, (1 - h) * blink), 1));
     [P.pupil0, P.pupil1].forEach((o) => o?.position.set(gx * EYE.look, gy * EYE.look, 0));

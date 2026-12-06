@@ -59,7 +59,7 @@ Vapi's servers call the backend, so the user's login token is not there. Two che
 
 - New consent source `VOICE` (migration V14), purpose `CHAT`, scope `{"processor": "VAPI"}`.
 - The first time the user taps the call button, the app explains in plain words where the voice goes (Vapi, Deepgram, ElevenLabs, outside Morocco) and asks. The call starts only after the consent is stored.
-- Revoking the consent (DELETE /v1/consents/{id}) stops new calls and further questions in an existing call. The backend checks consent at call creation, question preparation, and again before starting an answer.
+- Revoking the consent (DELETE /v1/consents/{id}) stops new calls and further questions in an existing call. The backend checks consent at call creation, question preparation, before starting an answer, and after generation before returning private answer text. A missing or malformed Vapi call ID is refused before token binding.
 
 ### 4. What Vapi keeps
 
