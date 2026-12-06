@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -55,6 +56,12 @@ class DiscoveryReviewIntegrationTest {
 
     @Autowired
     private DiscoveryWorker worker;
+
+    @Autowired
+    private DiscoveryReviewService reviews;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcClient jdbc;
@@ -160,6 +167,48 @@ class DiscoveryReviewIntegrationTest {
                 .andExpect(jsonPath("$.title").value("Already reviewed"));
         assertThat(jdbc.sql("SELECT count(*) FROM subscriptions WHERE user_id = :u").param("u", user)
                 .query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void confirmedReceiptPersistsExactChargeOnceUsingItsExplicitPaymentDate() throws Exception {
+        Map<String, ExtractionResponse.ExtractedField> fields = canvaFields();
+        fields.put("charge_date", f("2026-11-20", "Payment date: 2026-11-20"));
+        UUID candidateId = candidate(CANVA_RECEIPT + "Payment date: 2026-11-20\n", fields);
+        confirm(user, candidateId, null).andExpect(status().isOk());
+        confirm(user, candidateId, null).andExpect(status().isConflict());
+
+        var charge = jdbc.sql("SELECT user_id,subscription_id,amount,currency,charged_at,evidence_id FROM subscription_charges")
+                .query().singleRow();
+        assertThat(charge).containsEntry("user_id", user).containsEntry("currency", "MAD");
+        assertThat(charge.get("charged_at").toString()).isEqualTo("2026-11-20");
+        assertThat((BigDecimal) charge.get("amount")).isEqualByComparingTo("110.00");
+        assertThat(charge.get("evidence_id")).isNotNull();
+    }
+
+    @Test
+    void rejectedReceiptCreatesNoCharge() throws Exception {
+        Map<String, ExtractionResponse.ExtractedField> fields = canvaFields();
+        fields.put("charge_date", f("2026-11-20", "Payment date: 2026-11-20"));
+        UUID candidateId = candidate(CANVA_RECEIPT + "Payment date: 2026-11-20\n", fields);
+        mvc.perform(post("/v1/discoveries/" + candidateId + "/reject").with(TestUsers.as(user)))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql("SELECT count(*) FROM subscription_charges WHERE user_id=:user").param("user", user)
+                .query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void confirmationRollbackAlsoRollsBackTheCharge() {
+        Map<String, ExtractionResponse.ExtractedField> fields = canvaFields();
+        fields.put("charge_date", f("2026-11-20", "Payment date: 2026-11-20"));
+        UUID candidateId = candidate(CANVA_RECEIPT + "Payment date: 2026-11-20\n", fields);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> {
+            reviews.confirm(user, candidateId, DiscoveryCorrections.NONE);
+            throw new IllegalStateException("force transaction rollback");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.sql("SELECT count(*) FROM subscription_charges WHERE user_id=:user").param("user", user)
+                .query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM subscriptions WHERE user_id=:user").param("user", user)
+                .query(Integer.class).single()).isZero();
     }
 
     @Test

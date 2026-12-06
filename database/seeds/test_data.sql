@@ -74,8 +74,8 @@ INSERT INTO agent_runs (id,user_id,agent_role,request_id,model_id,prompt_version
 ('c0000000-0000-4000-8000-000000000002',NULL,'RESEARCH','synthetic-req-002','openai/gpt-oss-120b','research-prompt-fixture-v1','research-agent-fixture-v1','["web_search","web_search"]','SUCCEEDED',7150,NULL,'fixture://synthetic/audit-002',NULL,'fixture://synthetic/research-output-002'),
 ('c0000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','CHATBOT','synthetic-req-003','openai/gpt-oss-20b','chat-prompt-fixture-v1','chat-agent-fixture-v1','["get_value_assessment"]','SUCCEEDED',460,'fixture://synthetic/chat-input-003','fixture://synthetic/audit-003',NULL,'fixture://synthetic/chat-output-003')
 ON CONFLICT DO NOTHING;
-INSERT INTO outbox_events (id,idempotency_key,event_type,aggregate_id,payload) VALUES
-('d0000000-0000-4000-8000-000000000001','synthetic-fixture-created-001','SyntheticFixtureCreated','30000000-0000-4000-8000-000000000001','{"fixture":true,"source":"test_data.sql"}')
+INSERT INTO outbox_events (id,idempotency_key,event_type,aggregate_id,payload,user_id) VALUES
+('d0000000-0000-4000-8000-000000000001','synthetic-fixture-created-001','SyntheticFixtureCreated','30000000-0000-4000-8000-000000000001','{"fixture":true,"source":"test_data.sql"}','00000000-0000-4000-8000-000000000001')
 ON CONFLICT DO NOTHING;
 
 -- Receipt pasted in the app: evidence row + its raw text (deletable at retention_until).
@@ -133,6 +133,11 @@ INSERT INTO recommendations (id,user_id,subscription_id,assessment_id,action,exp
 ('80000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','7a000000-0000-4000-8000-000000000002','KEEP','Synthetic fixture: not enough evidence yet; deterministic template, no model used.','["INSUFFICIENT_EVIDENCE"]','["40000000-0000-4000-8000-000000000002"]',true,NULL,NULL,'value-v1','DRAFT','c0000000-0000-4000-8000-000000000006')
 ON CONFLICT DO NOTHING;
 
+INSERT INTO recommendation_sources (user_id,recommendation_id,evidence_id) VALUES
+('00000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001'),
+('00000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002')
+ON CONFLICT DO NOTHING;
+
 INSERT INTO action_approvals (id,user_id,action_type,subscription_id,recommendation_id,status,created_at,decided_at,approval_at) VALUES
 ('b0000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','CANCEL_SUBSCRIPTION_GUIDANCE',
  '30000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','APPROVED',
@@ -163,9 +168,16 @@ ON CONFLICT DO NOTHING;
 INSERT INTO chat_sessions (id,user_id,last_message_at,retention_until) VALUES
 ('f0000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','2026-11-20T13:00:02Z','2027-02-20T13:00:00Z')
 ON CONFLICT DO NOTHING;
-INSERT INTO chat_messages (id,user_id,session_id,role,content,tool_names_json,agent_run_id,created_at) VALUES
-('f1000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','f0000000-0000-4000-8000-000000000001','USER','Synthetic question: should I keep Synthetic Stream?','[]',NULL,'2026-11-20T13:00:00Z'),
-('f1000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','f0000000-0000-4000-8000-000000000001','ASSISTANT','Synthetic answer citing the stored MODERATE assessment.','["get_value_assessment"]','c0000000-0000-4000-8000-000000000003','2026-11-20T13:00:02Z')
+INSERT INTO chat_messages (id,user_id,session_id,role,content_ref,tool_names_json,agent_run_id,created_at) VALUES
+('f1000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','f0000000-0000-4000-8000-000000000001','USER','chat_message_contents:f1000000-0000-4000-8000-000000000001','[]',NULL,'2026-11-20T13:00:00Z'),
+('f1000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','f0000000-0000-4000-8000-000000000001','ASSISTANT','chat_message_contents:f1000000-0000-4000-8000-000000000002','["get_value_assessment"]','c0000000-0000-4000-8000-000000000003','2026-11-20T13:00:02Z')
+ON CONFLICT DO NOTHING;
+INSERT INTO chat_message_contents (user_id,message_id,content,retention_until,created_at) VALUES
+('00000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','Synthetic question: should I keep Synthetic Stream?','2027-02-20T13:00:00Z','2026-11-20T13:00:00Z'),
+('00000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000002','Synthetic answer citing the stored MODERATE assessment.','2027-02-20T13:00:00Z','2026-11-20T13:00:02Z')
+ON CONFLICT DO NOTHING;
+INSERT INTO chat_message_sources (user_id,message_id,assessment_id) VALUES
+('00000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000002','7a000000-0000-4000-8000-000000000001')
 ON CONFLICT DO NOTHING;
 
 COMMIT;

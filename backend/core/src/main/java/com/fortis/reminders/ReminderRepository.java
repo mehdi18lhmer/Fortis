@@ -110,7 +110,7 @@ public class ReminderRepository {
      */
     public boolean cancelQueued(UUID userId, UUID subscriptionId, String dbKind, LocalDate targetDate, int leadDays,
             Instant now) {
-        return jdbc.sql("""
+        int cancelled = jdbc.sql("""
                         UPDATE reminders SET state = 'CANCELLED', updated_at = :now
                          WHERE user_id = :userId AND subscription_id = :subscriptionId AND kind = :kind
                            AND target_date = :targetDate AND lead_days = :leadDays AND state = 'QUEUED'
@@ -121,6 +121,23 @@ public class ReminderRepository {
                 .param("kind", dbKind)
                 .param("targetDate", targetDate)
                 .param("leadDays", leadDays)
-                .update() == 1;
+                .update();
+        if (cancelled == 1) {
+            jdbc.sql("""
+                            UPDATE outbox_events SET processed_at = :now
+                             WHERE id = (SELECT outbox_event_id FROM reminders
+                                          WHERE user_id=:userId AND subscription_id=:subscriptionId
+                                            AND kind=:kind AND target_date=:targetDate AND lead_days=:leadDays)
+                               AND processed_at IS NULL
+                            """)
+                    .param("now", now.atOffset(ZoneOffset.UTC))
+                    .param("userId", userId)
+                    .param("subscriptionId", subscriptionId)
+                    .param("kind", dbKind)
+                    .param("targetDate", targetDate)
+                    .param("leadDays", leadDays)
+                    .update();
+        }
+        return cancelled == 1;
     }
 }

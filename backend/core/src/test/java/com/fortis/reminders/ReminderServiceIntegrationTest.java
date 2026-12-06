@@ -2,6 +2,10 @@ package com.fortis.reminders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,6 +46,12 @@ class ReminderServiceIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private ReminderDeliveryWorker delivery;
+
+    @MockitoBean
+    private ReminderNotificationSender sender;
 
     private UUID user;
     private UUID subscription;
@@ -148,5 +159,92 @@ class ReminderServiceIntegrationTest {
         assertThat(cancelledDelivered).isFalse();
         assertThat(jdbc.sql("SELECT lead_days || ':' || state FROM reminders WHERE user_id = :u ORDER BY lead_days")
                 .param("u", user).query(String.class).list()).containsExactly("1:SENT", "7:CANCELLED");
+    }
+
+    private UUID queueDueForDelivery() {
+        queueInTransaction(candidate(7, LocalDate.parse("2020-01-01")));
+        return jdbc.sql("SELECT id FROM reminders WHERE user_id=:u").param("u", user).query(UUID.class).single();
+    }
+
+    private void grantNotificationConsent() {
+        jdbc.sql("INSERT INTO consents (user_id,source_type,purpose,policy_version) VALUES (:u,'OTHER','NOTIFICATIONS','test-v1')")
+                .param("u", user).update();
+    }
+
+    @Test
+    void sendsDueReminderOnceAndRecordsDelivery() {
+        grantNotificationConsent();
+        UUID reminder = queueDueForDelivery();
+        doNothing().when(sender).send(org.mockito.ArgumentMatchers.eq(user),
+                org.mockito.ArgumentMatchers.eq("reminder:" + reminder), org.mockito.ArgumentMatchers.any());
+
+        assertThat(delivery.processDue()).isEqualTo(1);
+        assertThat(delivery.processDue()).isZero();
+        assertThat(jdbc.sql("SELECT state FROM reminders WHERE id=:id").param("id", reminder).query(String.class).single())
+                .isEqualTo("SENT");
+        assertThat(jdbc.sql("SELECT delivery_status FROM notifications WHERE dedup_key=:key")
+                .param("key", "reminder:" + reminder).query(String.class).single()).isEqualTo("SENT");
+        assertThat(jdbc.sql("SELECT attempt_count FROM notifications WHERE dedup_key=:key")
+                .param("key", "reminder:" + reminder).query(Integer.class).single()).isEqualTo(1);
+        verify(sender, times(1)).send(org.mockito.ArgumentMatchers.eq(user),
+                org.mockito.ArgumentMatchers.eq("reminder:" + reminder), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void retriesProviderFailureUsingStableDeduplicationKey() {
+        grantNotificationConsent();
+        UUID reminder = queueDueForDelivery();
+        doThrow(new IllegalStateException("provider unavailable")).doNothing().when(sender).send(
+                org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq("reminder:" + reminder),
+                org.mockito.ArgumentMatchers.any());
+
+        delivery.processDue();
+        assertThat(jdbc.sql("SELECT retry_count FROM outbox_events WHERE idempotency_key=:key")
+                .param("key", "reminder-due:" + reminder).query(Integer.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT attempt_count FROM notifications WHERE dedup_key=:key")
+                .param("key", "reminder:" + reminder).query(Integer.class).single()).isEqualTo(1);
+        jdbc.sql("UPDATE outbox_events SET available_at=now() WHERE idempotency_key=:key")
+                .param("key", "reminder-due:" + reminder).update();
+
+        delivery.processDue();
+        assertThat(jdbc.sql("SELECT state FROM reminders WHERE id=:id").param("id", reminder).query(String.class).single())
+                .isEqualTo("SENT");
+        assertThat(jdbc.sql("SELECT attempt_count FROM notifications WHERE dedup_key=:key")
+                .param("key", "reminder:" + reminder).query(Integer.class).single()).isEqualTo(2);
+        verify(sender, times(2)).send(org.mockito.ArgumentMatchers.eq(user),
+                org.mockito.ArgumentMatchers.eq("reminder:" + reminder), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void remindersWithoutNotificationConsentAreSuppressed() {
+        UUID reminder = queueDueForDelivery();
+        delivery.processDue();
+        assertThat(jdbc.sql("SELECT state FROM reminders WHERE id=:id").param("id", reminder).query(String.class).single())
+                .isEqualTo("SUPPRESSED");
+        assertThat(jdbc.sql("SELECT delivery_status FROM notifications WHERE dedup_key=:key")
+                .param("key", "reminder:" + reminder).query(String.class).single()).isEqualTo("SUPPRESSED");
+        verify(sender, times(0)).send(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void terminalProviderFailureIsRecordedAndNeverRetriedAfterLimit() {
+        grantNotificationConsent();
+        UUID reminder = queueDueForDelivery();
+        doThrow(new IllegalStateException("provider unavailable")).when(sender).send(
+                org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq("reminder:" + reminder),
+                org.mockito.ArgumentMatchers.any());
+
+        for (int attempt = 0; attempt < 6; attempt++) {
+            jdbc.sql("UPDATE outbox_events SET available_at=now() WHERE idempotency_key=:key")
+                    .param("key", "reminder-due:" + reminder).update();
+            delivery.processDue();
+        }
+        assertThat(jdbc.sql("SELECT state FROM reminders WHERE id=:id").param("id", reminder)
+                .query(String.class).single()).isEqualTo("FAILED");
+        assertThat(jdbc.sql("SELECT delivery_status FROM notifications WHERE dedup_key=:key")
+                .param("key", "reminder:" + reminder).query(String.class).single()).isEqualTo("FAILED");
+        assertThat(jdbc.sql("SELECT processed_at FROM outbox_events WHERE idempotency_key=:key")
+                .param("key", "reminder-due:" + reminder).query(java.time.OffsetDateTime.class).optional()).isPresent();
     }
 }

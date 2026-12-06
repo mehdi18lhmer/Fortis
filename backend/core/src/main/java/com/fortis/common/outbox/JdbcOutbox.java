@@ -41,11 +41,12 @@ public class JdbcOutbox implements Outbox {
 
     @Override
     public void add(OutboxEvent.New event) {
+        UUID userId = ownerId(event.payload());
         // ON CONFLICT ... DO NOTHING: a second event with the same idempotency key is ignored.
         // CAST(... AS jsonb): we send the JSON as text and PostgreSQL turns it into JSONB.
         jdbc.sql("""
-                        INSERT INTO outbox_events (idempotency_key, event_type, aggregate_id, payload, available_at)
-                        VALUES (:key, :type, :aggregateId, CAST(:payload AS jsonb), :now)
+                        INSERT INTO outbox_events (idempotency_key, event_type, aggregate_id, payload, available_at, user_id)
+                        VALUES (:key, :type, :aggregateId, CAST(:payload AS jsonb), :now, :userId)
                         ON CONFLICT (idempotency_key) DO NOTHING
                         """)
                 .param("key", event.idempotencyKey())
@@ -53,7 +54,19 @@ public class JdbcOutbox implements Outbox {
                 .param("aggregateId", event.aggregateId())
                 .param("payload", json.writeValueAsString(event.payload()))
                 .param("now", utcNow())
+                .param("userId", userId)
                 .update();
+    }
+
+    private static UUID ownerId(Map<String, Object> payload) {
+        Object raw = payload.get("userId");
+        if (raw == null) raw = payload.get("user_id");
+        if (raw == null) return null; // public research and system-wide work has no user owner
+        try {
+            return UUID.fromString(raw.toString());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("User-owned outbox event has an invalid user id", e);
+        }
     }
 
     /**
@@ -67,6 +80,24 @@ public class JdbcOutbox implements Outbox {
                 .param("key", event.idempotencyKey())
                 .query(UUID.class)
                 .single();
+    }
+
+    /** Defers a newly-created event until its business due time. Called in its producer transaction. */
+    public void deferUntil(UUID id, Instant dueAt) {
+        jdbc.sql("UPDATE outbox_events SET available_at = :dueAt WHERE id = :id AND processed_at IS NULL")
+                .param("dueAt", dueAt.atOffset(ZoneOffset.UTC)).param("id", id).update();
+    }
+
+    /** Deletes only terminal rows older than retention; SKIP LOCKED avoids active worker leases. */
+    public int purgeProcessedBefore(OffsetDateTime cutoff, int limit) {
+        return jdbc.sql("""
+                        DELETE FROM outbox_events WHERE id IN (
+                            SELECT id FROM outbox_events
+                             WHERE processed_at IS NOT NULL AND processed_at < :cutoff
+                             ORDER BY processed_at, id LIMIT :limit FOR UPDATE SKIP LOCKED
+                        )
+                        """)
+                .param("cutoff", cutoff).param("limit", limit).update();
     }
 
     /**

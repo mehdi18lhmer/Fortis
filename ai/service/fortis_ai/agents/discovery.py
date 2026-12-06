@@ -32,10 +32,10 @@ from typing import Any
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "discovery"
-PROMPT_VERSION = "discovery-prompt-v1"
-AGENT_VERSION = "discovery-agent-0.1.0"
+PROMPT_VERSION = "discovery-prompt-v2"
+AGENT_VERSION = "discovery-agent-0.2.0"
 
-FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date")
+FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date", "charge_date")
 BILLING_CYCLES = ("WEEKLY", "MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL", "BIENNIAL", "IRREGULAR")
 NOT_A_SUBSCRIPTION_RECEIPT = "NOT_A_SUBSCRIPTION_RECEIPT"
 MAX_TEXT_CHARS = 20_000
@@ -54,6 +54,7 @@ SYSTEM_PROMPT = "\n".join(
         "- currency: the ISO 4217 code (e.g. MAD, EUR, USD). Use it only if the receipt shows the currency (a code, a symbol or a name such as DH or dirham).",
         f"- billing_cycle: one of {', '.join(BILLING_CYCLES)}, only if the receipt states the billing period.",
         "- renewal_date: the next renewal or next billing date as YYYY-MM-DD, only if the receipt states it. A payment date is not a renewal date.",
+        "- charge_date: the date this receipt says the payment was made/charged, as YYYY-MM-DD. Do not use invoice, receipt capture, or next-renewal dates as the charge date.",
         "- is_subscription_receipt: false if this is not a receipt, invoice or notice for a recurring subscription (e.g. a one-off purchase, a shipping notice, a newsletter).",
         "- Renewal wording alone does not prove that a payment was completed; do not claim it was.",
     )
@@ -146,7 +147,7 @@ def _value_is_valid(name: str, value: str, quote: str) -> bool:
         return bool(_CURRENCY.match(v))
     if name == "billing_cycle":
         return v in BILLING_CYCLES
-    if name == "renewal_date":
+    if name in ("renewal_date", "charge_date"):
         try:
             date.fromisoformat(v)
         except ValueError:

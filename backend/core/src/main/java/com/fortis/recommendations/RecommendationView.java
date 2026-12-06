@@ -18,6 +18,8 @@ public record RecommendationView(
         String action,
         String explanation,
         List<String> reasonCodes,
+        List<UUID> evidenceIds,
+        List<UUID> researchFindingIds,
         boolean requiresUserApproval,
         String writtenBy,
         Instant createdAt) {

@@ -54,8 +54,8 @@ SELECT pg_temp.expect_rejected('recommendation cannot use another user''s assess
             '7a000000-0000-4000-8000-000000000001', 'KEEP', 'x')
 $sql$);
 SELECT pg_temp.expect_rejected('chat message cannot go into another user''s session', $sql$
-    INSERT INTO chat_messages (user_id, session_id, role, content)
-    VALUES ('00000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 'USER', 'x')
+    INSERT INTO chat_messages (user_id, session_id, role, content_ref)
+    VALUES ('00000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 'USER', 'chat-message-content:cross-user')
 $sql$);
 
 -- Duplicates are stopped by the database itself.
@@ -138,16 +138,65 @@ SELECT pg_temp.expect_rejected('message cannot use another user''s scan', $sql$
     INSERT INTO email_message_refs (user_id, connection_id, scan_run_id, provider_message_id)
     VALUES ('00000000-0000-4000-8000-000000000001', '12000000-0000-4000-8000-000000000001',
             'e0000000-0000-4000-8000-000000000002', 'regression-cross-user-scan')
-$sql$, 'message_refs_scan_fk');
+$sql$, NULL);
 SELECT pg_temp.expect_rejected('message cannot use a scan of another connection', $sql$
     INSERT INTO email_message_refs (user_id, connection_id, scan_run_id, provider_message_id)
     VALUES ('00000000-0000-4000-8000-000000000001', '12000000-0000-4000-8000-000000000003',
             'e0000000-0000-4000-8000-000000000001', 'regression-cross-connection-scan')
-$sql$, 'message_refs_scan_fk');
+$sql$, NULL);
+
+-- V11: active Gmail work is bound to a live, owned EMAIL_RECEIPT/DISCOVERY consent.
+SELECT pg_temp.expect_rejected('active Gmail connection must name its discovery consent', $sql$
+    INSERT INTO connections (id,user_id,provider,status)
+    VALUES ('12000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','GMAIL','ACTIVE')
+$sql$, NULL);
+INSERT INTO connections (id,user_id,provider,status,consent_id) VALUES
+('12000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','GMAIL','ACTIVE','11000000-0000-4000-8000-000000000002');
+INSERT INTO email_scan_runs (id,user_id,connection_id,consent_id,trigger,status) VALUES
+('e0000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001',
+ '12000000-0000-4000-8000-000000000004','11000000-0000-4000-8000-000000000002','MANUAL','RUNNING');
+UPDATE consents SET revoked_at=now() WHERE id='11000000-0000-4000-8000-000000000002';
+DO $$ BEGIN
+    IF (SELECT status FROM connections WHERE id='12000000-0000-4000-8000-000000000004') <> 'REVOKED'
+       OR (SELECT status FROM email_scan_runs WHERE id='e0000000-0000-4000-8000-000000000004') <> 'CANCELLED' THEN
+        RAISE EXCEPTION 'FAIL: consent revocation did not disable Gmail and cancel its running scan';
+    END IF;
+    RAISE NOTICE 'PASS: consent revocation disables Gmail and cancels its running scan';
+END $$;
+SELECT pg_temp.expect_rejected('a revoked Gmail consent cannot start another scan', $sql$
+    INSERT INTO email_scan_runs (user_id,connection_id,consent_id,trigger,status)
+    VALUES ('00000000-0000-4000-8000-000000000001','12000000-0000-4000-8000-000000000004',
+            '11000000-0000-4000-8000-000000000002','MANUAL','RUNNING')
+$sql$, NULL);
+
+-- V12: canonical storage and unique identity treat email capitalization/spacing consistently.
+SELECT pg_temp.expect_rejected('email address is unique without regard to case or surrounding spaces', $sql$
+    INSERT INTO users (email) VALUES ('  SYNTHETIC.ALICE@EXAMPLE.TEST  ')
+$sql$, 'users_email_ci_unique_idx');
+DO $$
+DECLARE previous timestamptz; changed timestamptz; noop timestamptz;
+BEGIN
+    SELECT updated_at INTO previous FROM subscriptions WHERE id='30000000-0000-4000-8000-000000000001';
+    UPDATE subscriptions SET plan='timestamp-check'
+     WHERE id='30000000-0000-4000-8000-000000000001';
+    SELECT updated_at INTO changed FROM subscriptions WHERE id='30000000-0000-4000-8000-000000000001';
+    UPDATE subscriptions SET plan='timestamp-check', updated_at=now()
+     WHERE id='30000000-0000-4000-8000-000000000001';
+    SELECT updated_at INTO noop FROM subscriptions WHERE id='30000000-0000-4000-8000-000000000001';
+    IF changed <= previous OR noop <> changed THEN
+        RAISE EXCEPTION 'FAIL: updated_at trigger did not distinguish a change from a no-op';
+    END IF;
+    RAISE NOTICE 'PASS: updated_at changes for data changes and stays fixed for no-op updates';
+END $$;
+SELECT pg_temp.expect_rejected('chat source citation cannot be duplicated on one message', $sql$
+    INSERT INTO chat_message_sources (user_id,message_id,assessment_id)
+    VALUES ('00000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000002',
+            '7a000000-0000-4000-8000-000000000001')
+$sql$, 'chat_sources_assessment_once_idx');
 SELECT pg_temp.expect_rejected('chat message cannot cite another user''s agent run', $sql$
-    INSERT INTO chat_messages (user_id, session_id, role, content, agent_run_id)
+    INSERT INTO chat_messages (user_id, session_id, role, content_ref, agent_run_id)
     VALUES ('00000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001',
-            'ASSISTANT', 'regression answer', 'c0000000-0000-4000-8000-000000000099')
+            'ASSISTANT', 'chat-message-content:cross-user-run', 'c0000000-0000-4000-8000-000000000099')
 $sql$, 'chat_messages_agent_run_fk');
 SELECT pg_temp.expect_rejected('NULL subscription cannot bypass assessment ownership', $sql$
     INSERT INTO recommendations (user_id, assessment_id, action, explanation)
@@ -185,8 +234,12 @@ INSERT INTO evidence (user_id, source_type, idempotency_key, event_type, capture
 VALUES ('00000000-0000-4000-8000-000000000002', 'PASTED_TEXT', 'synthetic-app-key-001', 'OTHER', now(), 'fixture://other-user');
 INSERT INTO email_message_refs (user_id, connection_id, provider_message_id)
 VALUES ('00000000-0000-4000-8000-000000000001', '12000000-0000-4000-8000-000000000003', 'synthetic:msg-001');
-INSERT INTO chat_messages (user_id, session_id, role, content)
-VALUES ('00000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'USER', 'No agent run needed');
+INSERT INTO chat_messages (id,user_id,session_id,role,content_ref)
+VALUES ('f1000000-0000-4000-8000-000000000099','00000000-0000-4000-8000-000000000001',
+        'f0000000-0000-4000-8000-000000000001','USER','chat_message_contents:f1000000-0000-4000-8000-000000000099');
+INSERT INTO chat_message_contents (user_id, message_id, content, retention_until)
+VALUES ('00000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000099',
+        'No agent run needed', now() + INTERVAL '90 days');
 
 -- Deletion regressions. Each savepoint restores the fixtures for the next test.
 SAVEPOINT deletion_case;

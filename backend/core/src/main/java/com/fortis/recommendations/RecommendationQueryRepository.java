@@ -31,7 +31,13 @@ public class RecommendationQueryRepository {
         return jdbc.sql("""
                         SELECT r.id, r.subscription_id, m.normalized_name AS merchant, r.action, r.explanation,
                                r.reason_codes::text AS reason_codes, r.requires_user_approval, r.model_version,
-                               r.created_at
+                               r.created_at,
+                               ARRAY(SELECT rs.evidence_id FROM recommendation_sources rs
+                                      WHERE rs.user_id=r.user_id AND rs.recommendation_id=r.id
+                                        AND rs.evidence_id IS NOT NULL ORDER BY rs.evidence_id) AS evidence_ids,
+                               ARRAY(SELECT rs.research_finding_id FROM recommendation_sources rs
+                                      WHERE rs.user_id=r.user_id AND rs.recommendation_id=r.id
+                                        AND rs.research_finding_id IS NOT NULL ORDER BY rs.research_finding_id) AS research_finding_ids
                           FROM recommendations r
                           JOIN subscriptions s ON s.user_id = r.user_id AND s.id = r.subscription_id
                           JOIN merchants m ON m.id = s.merchant_id
@@ -52,8 +58,23 @@ public class RecommendationQueryRepository {
                 rs.getString("action"),
                 rs.getString("explanation"),
                 json.readValue(rs.getString("reason_codes"), STRINGS),
+                uuids(rs.getArray("evidence_ids")),
+                uuids(rs.getArray("research_finding_ids")),
                 rs.getBoolean("requires_user_approval"),
                 rs.getString("model_version") == null ? "TEMPLATE" : "MODEL",
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static List<UUID> uuids(java.sql.Array sqlArray) throws SQLException {
+        if (sqlArray == null) {
+            return List.of();
+        }
+        Object value = sqlArray.getArray();
+        if (!(value instanceof Object[] ids)) {
+            throw new SQLException("Expected a PostgreSQL UUID array");
+        }
+        return java.util.Arrays.stream(ids)
+                .map(id -> id instanceof UUID uuid ? uuid : UUID.fromString(id.toString()))
+                .toList();
     }
 }

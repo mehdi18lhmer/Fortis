@@ -5,7 +5,7 @@
 > **Edition:** 2026-11-26. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)).  
 > **Status:** Planned system, **not** a statement that any integration, model, or feature is already implemented.
 
-## 0. Instructions for Claude and the Development Team
+## 0. Instructions for any AI agent and the Development Team
 
 **Read this document before generating code, changing architecture, or proposing new features.** Build the system described here, not an imagined banking app or browser-activity product.
 
@@ -423,9 +423,9 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `email_message_refs` | id, user_id, connection_id, provider_message_id, received_at, content_hash, processed_at | Deduplication and minimal evidence metadata — **not** an inbox archive |
 | `merchants` | id, normalized_name, aliases, known_app_package_ids, category | Canonical merchant catalog |
 | `subscriptions` | id, user_id, merchant_id, plan, amount `NUMERIC`, currency, billing_cycle, next_renewal, state, last_verified_at, created_at | **Confirmed** canonical subscription; `UNIQUE (user_id, id)` for scoped FK targets |
-| `subscription_charges` | id, subscription_id, amount `NUMERIC`, currency, charged_at, billing_cycle, evidence_id | Actual billed amounts — separates what the user paid from the public price |
+| `subscription_charges` | id, user_id, subscription_id, amount `NUMERIC`, currency, charged_at, billing_cycle, evidence_id | Receipt-confirmed reported charges; amount/date/currency remain tied to evidence and are not bank settlement claims |
 | `evidence` | id, user_id, subscription_id nullable, connection_id nullable, source_type, external_id_hash, event_type, captured_at, document_quality, evidence_ref, extraction_version, status, retention_until | Origin of every claim/extraction; store minimal content, redact when possible |
-| `usage_daily` | id, user_id, device_id, merchant_id or service_id, day, observed_seconds, source, coverage, quality, event_id | Observed usage; **verified zero and missing must be distinct** |
+| `usage_daily` | id, user_id, device_id, merchant_id or service_id, day, observed_seconds, source, coverage, quality, event_id | Observed usage; **verified zero and missing must be distinct**; event IDs deduplicate per user/device source |
 | `service_identity_map` | id, user_id, service_id, subscription_id, mapping_source, status | Explicit mapping between usage/app IDs and canonical subscription IDs |
 
 ### 6.2 AI, analysis, research and recommendations
@@ -442,16 +442,16 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`) |
 | `recommendations` | id, user_id, subscription_id, assessment_id, action, explanation, evidence_refs_json, model_version, prompt_version, status, created_at | Auditable suggestion — **never** a payment/cancellation action |
 | `recommendation_feedback` | id, user_id, recommendation_id, helpfulness, correction, user_reported_action, created_at | User judgment and corrections |
-| `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
-| `chat_sessions` / `chat_messages` | id, user_id, session_id, role, minimal_content_ref, created_at | User-scoped conversation with retention and deletion rules |
+| `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, tool_versions_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
+| `chat_sessions` / `chat_messages` / `chat_message_contents` | id, user_id, session_id, role, minimal_content_ref, created_at | User-scoped conversation; content is separated and retention-controlled |
 
 ### 6.3 Workflow
 
 | Table | Essential fields | Purpose |
 |---|---|---|
-| `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, state | Logical reminder occurrence |
-| `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox for notifications and other side effects |
-| `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status | Delivery record and read state |
+| `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, due_at, state, outbox_event_id | Unique logical reminder scheduled for local notification time |
+| `outbox_events` | id, user_id nullable, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox; user-owned work is removed with its account |
+| `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status, attempt_count, last_attempt_at, error_code | Delivery audit, dedupe and safe failure state |
 | `action_approvals` | id, user_id, action_type, target_id, approval_at, status, outcome | Explicit user approval for any future external action |
 
 **Removed with the MLP (ADR 0004):** `subscription_features` and `classification_predictions`. Drop them from migrations that have not been applied anywhere yet.
@@ -463,12 +463,17 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | Subscription ownership | FK `subscriptions.user_id → users.id`; plus backend authorization and user-scoped queries |
 | Email message dedup | `UNIQUE (connection_id, provider_message_id)` |
 | Analysis request idempotency | `UNIQUE (user_id, request_id)` — safe repeated client requests without duplicated work |
-| Usage event dedup | `UNIQUE (source_id, event_id)` within an authorized user/source scope |
+| Usage event dedup | `UNIQUE (user_id, device_id, event_id)`; the owned device is the usage source |
 | Reminder identity | `UNIQUE (user_id, subscription_id, kind, target_date, lead_days)` — do not rely only on a versioned string key |
+| Account email | Unique index on `lower(email)`; V12 rejects existing case/space-folded duplicates for explicit reconciliation, then normalizes stored email |
 | Evidence integrity | FK from discovery candidates, recommendations and charges to evidence where available; retention controls |
 | Performance indexes | `(user_id, subscription_id)`; `(user_id, created_at)`; `(provider, plan, country, retrieved_at)` |
 
 **Exactly-once caveat:** insert the reminder record and its outbox event in **one transaction**; the unique constraint prevents duplicate rows for the same logical reminder. Delivery workers may retry and external push/email providers may still deliver duplicates after failures, so claim **at-least-once processing with best-effort deduplication**, not end-to-end exactly-once delivery.
+
+The reminder outbox event is deferred until `due_at`. A scheduled consumer claims it with a lease, rechecks reminder/subscription state and active `NOTIFICATIONS` consent, writes the `notifications` attempt record, and invokes `ReminderNotificationSender` with `reminder:<id>` as the stable dedupe key. Retries use bounded exponential backoff; terminal failures are recorded on both notification and reminder. The provider adapter must honor idempotency where available. No push/email provider is configured in this repository, so events remain pending until an approved adapter is supplied. `OutboxRetentionWorker` removes only terminal events older than the configured retention; reminder and notification rows remain as delivery history.
+
+V12 installs one PostgreSQL `updated_at` trigger function on every table with that column. It advances the timestamp only when a non-timestamp column changes and ignores timestamp-only updates. Email identity is normalized by a users trigger; email lookup is case-insensitive. Current authentication is UUID-based and no email registration/login flow exists yet.
 
 ### Schema rules
 
@@ -598,6 +603,7 @@ sequenceDiagram
 - Queue unique reminder keyed on user, subscription, renewal occurrence, alert type.
 - Do not send an alert if date is unknown or stale in a manner implying certainty.
 - On price change, compare two verified like-for-like bills; preserve currency, billing period and old price.
+- Deliver due reminders through the transactional outbox. Recheck cancellation, expiry and active notification consent before delivery; retain attempts and terminal outcomes. Push/email requires a configured, approved provider adapter.
 
 ### 8.4 New-subscription/alternative discovery
 
@@ -715,7 +721,8 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/usage/daily` | Device-scoped aggregated usage batch |
 | `DELETE /v1/devices/{id}` | Revoke device |
 | `GET /v1/privacy/export` | User data export (format TBD) |
-| `POST /v1/privacy/delete-request` | Request deletion; clearly communicate retention/legal limits |
+| `DELETE /v1/me` | Hard-delete the authenticated account and cascaded relational data; idempotent 204 response |
+| `POST /v1/privacy/delete-request` | Backward-compatible authenticated alias for account deletion |
 
 Do not let a public `POST /v1/subscriptions` silently masquerade as automatic evidence-backed discovery: manual corrections/candidates require their own status and provenance.
 
@@ -983,7 +990,7 @@ Responsibilities can be paired when staffing differs. Do not imply that each per
 9. Value labels come only from the versioned Value Assessment Policy; it can return `INSUFFICIENT_EVIDENCE`, and no LLM can change a stored label.
 10. Deterministic validation is separate from the LLM's proposal; no agent has payment or cancellation authority; no autonomous cancellations.
 11. Every price, tax or alternative claim carries source, country, plan, retrieval date and verification state; model memory is never evidence.
-12. Sources are revocable; device and user data remain isolated; deletion/retention are designed into the system.
+12. Sources are revocable; device and user data remain isolated; deletion/retention are designed into the system. User deletion removes relational rows and owned outbox work; configured external token/object-store adapters must remove their own artifacts.
 13. External APIs and iOS/Android permissions are **capability and approval dependent**, not guaranteed.
 14. V1 is a modular monolith; defer microservices and infrastructure complexity until justified.
 15. The first deployable product must be valuable with email/receipts alone; optional usage tracking should enhance, never gate, discovery.
@@ -1011,6 +1018,7 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Interest relevance formula | Explicit preference-to-category matching with user correction; version the mapping |
 | Android app availability and permission feasibility | Separate controlled pilot; no Android requirement to use Fortis |
 | Exact queue/broker | Transactional outbox + scheduled/worker processing first; introduce broker if needed |
+| Approved notification provider and channel credentials | Keep `ReminderNotificationSender` as the boundary; no delivery occurs until the team selects/configures push or email provider, consent UX and provider idempotency behavior |
 | Document retention and training-data use | Minimize/short retention, no training on personal receipts without approved purpose, policy and consent |
 | Pricing conversion between currencies | Keep native currencies; only convert with recorded rate, timestamp and source |
 | Public deployment region, external LLM data transfer, compliance | Confirm Moroccan CNDP and international-transfer duties (including sending data to Groq) with qualified legal advice |

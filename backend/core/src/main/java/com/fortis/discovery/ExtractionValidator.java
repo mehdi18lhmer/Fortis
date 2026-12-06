@@ -82,7 +82,7 @@ public class ExtractionValidator {
             quotes.remove(DiscoveryFields.AMOUNT);
             quotes.remove(DiscoveryFields.CURRENCY);
         }
-        List<String> unknownFields = DiscoveryFields.ALL.stream().filter(name -> !fields.containsKey(name)).toList();
+        List<String> unknownFields = DiscoveryFields.CORE_FIELDS.stream().filter(name -> !fields.containsKey(name)).toList();
         Quality quality = Quality.AMBIGUOUS;
         if (fields.containsKey(DiscoveryFields.MERCHANT)) {
             quality = unknownFields.isEmpty() ? Quality.COMPLETE : Quality.PARTIAL;
@@ -123,6 +123,7 @@ public class ExtractionValidator {
             // UNKNOWN is a valid database value but it tells us nothing: treat it as unknown.
             case DiscoveryFields.BILLING_CYCLE -> DiscoveryFields.BILLING_CYCLES.contains(v) && !"UNKNOWN".equals(v);
             case DiscoveryFields.RENEWAL_DATE -> isIsoDate(v);
+            case DiscoveryFields.CHARGE_DATE -> isIsoDate(v);
             default -> false; // a field we do not know is never accepted
         };
     }

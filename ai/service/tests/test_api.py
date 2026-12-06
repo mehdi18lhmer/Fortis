@@ -16,7 +16,7 @@ BODY = {"schema_version": "ai-api-v1", "request_id": "req-1", "source_type": "PA
 
 
 def completed(_text: str) -> DiscoveryResult:
-    fields = {name: None for name in ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date")}
+    fields = {name: None for name in ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date", "charge_date")}
     fields["merchant"] = ExtractedField("Canva", "Canva Pro")
     return DiscoveryResult("COMPLETED", fields, None, "openai/gpt-oss-120b", 12)
 

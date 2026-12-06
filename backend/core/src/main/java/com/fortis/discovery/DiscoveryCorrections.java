@@ -23,10 +23,11 @@ public record DiscoveryCorrections(
         @Pattern(regexp = "^[A-Z]{3}$", message = "currency must be a 3-letter ISO code like MAD") String currency,
         @Pattern(regexp = "^(WEEKLY|MONTHLY|QUARTERLY|SEMIANNUAL|ANNUAL|BIENNIAL|IRREGULAR|UNKNOWN)$",
                 message = "billingCycle is not a known billing cycle") String billingCycle,
-        LocalDate renewalDate) {
+        LocalDate renewalDate,
+        LocalDate chargeDate) {
 
     /** No corrections at all (the body was empty). */
-    public static final DiscoveryCorrections NONE = new DiscoveryCorrections(null, null, null, null, null, null);
+    public static final DiscoveryCorrections NONE = new DiscoveryCorrections(null, null, null, null, null, null, null);
 
     /**
      * The agent's fields with the user's corrections on top.
@@ -40,6 +41,7 @@ public record DiscoveryCorrections(
         put(merged, DiscoveryFields.CURRENCY, currency);
         put(merged, DiscoveryFields.BILLING_CYCLE, billingCycle);
         put(merged, DiscoveryFields.RENEWAL_DATE, renewalDate == null ? null : renewalDate.toString());
+        put(merged, DiscoveryFields.CHARGE_DATE, chargeDate == null ? null : chargeDate.toString());
         return merged;
     }
 

@@ -16,7 +16,7 @@ flyway -url='jdbc:postgresql://localhost:5432/fortis' \
   -locations='filesystem:database/migrations' migrate
 ```
 
-The schema is verified on PostgreSQL 17, matching `infra/docker/docker-compose.yml`. It needs no pgvector extension. `gen_random_uuid()`, JSONB, partial indexes, `NULLS NOT DISTINCT`, and column-specific `ON DELETE SET NULL` are used.
+The schema targets PostgreSQL 17, matching `infra/docker/docker-compose.yml`. It needs no pgvector extension. `gen_random_uuid()`, JSONB, partial indexes, `NULLS NOT DISTINCT`, and column-specific `ON DELETE SET NULL` are used.
 
 | Migration | Records |
 |---|---|
@@ -30,6 +30,8 @@ The schema is verified on PostgreSQL 17, matching `infra/docker/docker-compose.y
 | V8 | Approval targets/timestamps, owner-safe input/output links, abstention, deduplication, deletion fixes, finite money, outbox payload versions |
 | V9 | `subscriptions.next_renewal_basis`: where the renewal date came from (evidence, user, estimate). NULL = not recorded, so no reminder |
 | V10 | Consents: at most one active consent per (user, source, purpose) (unique partial index), history index, `scope_json` must be an object |
+| V11 | Gmail connection/scan consent enforcement, per-device usage event dedupe, relational citations, retained chat content, user-owned outbox deletion |
+| V12 | Receipt payment-date extraction support, case-insensitive email uniqueness, notification attempt metadata, terminal outbox retention indexes, shared `updated_at` triggers |
 
 For a disposable fresh database, apply every file in version order. The test runner below does this and refuses a nonempty public schema. **The Spring Boot backend applies these migrations with Flyway when it starts** (`backend/core/pom.xml` copies this directory into the jar as `classpath:db/migration`), so the local Docker database starts empty and gets its schema on the first backend run. The backend's Testcontainers tests apply the same files to a throw-away PostgreSQL 17 on every test run.
 
@@ -42,9 +44,9 @@ createdb fortis_test
 PGDATABASE=fortis_test bash database/tests/run_tests.sh
 ```
 
-Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in a transaction, loads the synthetic seed twice, checks all 30 tables and unchanged fixture values, and runs rollback-only SQL assertions. Use a new empty database for another full run.
+Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in a transaction, loads the synthetic seed twice, checks all 33 tables and unchanged fixture values, and runs rollback-only SQL assertions. Use a new empty database for another full run.
 
-The suite covers cross-user approval/recommendation/run references, mismatched subscriptions and analysis snapshots, approval timestamps, abstention, duplicate evidence/messages/candidates/reminders/outbox keys, payload versions, NaN prices, unknown versus measured-zero usage, seed reruns, proposal states, and source/subscription/account deletion. Tests check the expected constraint where needed so an unrelated fixture error cannot count as a pass.
+The suite covers cross-user approval/recommendation/run references, mismatched subscriptions and analysis snapshots, approval timestamps, abstention, duplicate evidence/messages/candidates/reminders/outbox keys, payload versions, NaN prices, unknown versus measured-zero usage, seed reruns, proposal states, Gmail consent/revocation, normalized citation deduplication, case-insensitive email uniqueness, `updated_at`, and source/subscription/account deletion. Backend integration tests cover delivery retries, charge persistence, cleanup, email identity, timestamps and account deletion. Tests check the expected constraint where needed so an unrelated fixture error cannot count as a pass.
 
 To rerun just the assertions against an already seeded disposable database:
 
@@ -55,7 +57,7 @@ psql -X -v ON_ERROR_STOP=1 -d fortis_test -f database/tests/traceability_test.sq
 
 ## Ownership, approvals and AI traceability
 
-User-owned links use composite foreign keys with `user_id`. Independent owner keys cover optional references where a nullable third column would otherwise bypass a foreign key under PostgreSQL's `MATCH SIMPLE` rules. Scan references also match the connection; assessment references match the subscription and analysis run when those links are supplied. Backend authentication and scoped read/write queries are still required; no row-level security policy is installed.
+User-owned links use composite foreign keys with `user_id`. Independent owner keys cover optional references where a nullable third column would otherwise bypass a foreign key under PostgreSQL's `MATCH SIMPLE` rules. Scan references also match the connection; Gmail scans require active EMAIL_RECEIPT/DISCOVERY consent bound to the connection, and revocation cancels active scans. Assessment references match the subscription and analysis run when those links are supplied. Recommendation and chat citations use normalized source tables. Backend authentication and scoped read/write queries are still required; no row-level security policy is installed.
 
 Approvals target `subscription_id`, `recommendation_id`, or both. Both targets must share the owner and subscription. Deleting a target deletes its dependent approvals. `target_id` is removed by V8.
 
@@ -67,7 +69,7 @@ Approvals target `subscription_id`, `recommendation_id`, or both. Both targets m
 
 A decision cannot predate creation. Completion/failure preserves the original affirmative decision time. These rows record user decisions about guidance; they do not authorize or execute a cancellation/payment action by themselves.
 
-`agent_runs` records the role, model ID, prompt version, implementation version, request ID, called tools, status, latency, and protected input/output/audit references. `ABSTAINED` requires a nonblank `abstention_reason`; other statuses have no abstention reason. Optional input links identify owned evidence, subscription, analysis run, and assessment. Global public-research runs can omit `user_id`, but cannot point to private input rows.
+`agent_runs` records the role, model ID, prompt version, implementation version, tool names and tool versions, request ID, status, latency, and protected input/output/audit references. `ABSTAINED` requires a nonblank `abstention_reason`; other statuses have no abstention reason. Optional input links identify owned evidence, subscription, analysis run, and assessment. Global public-research runs can omit `user_id`, but cannot point to private input rows.
 
 `discovery_candidates.agent_run_id`, `recommendations.agent_run_id`, and `chat_messages.agent_run_id` identify producing calls. Recommendation links must agree with the run's subscription/assessment when supplied; discovery evidence must agree with the run's evidence. Deterministic templates may have no producing LLM run, or reference a `FALLBACK_USED` attempt. Input/output references should identify immutable, retention-controlled snapshots of the full authorized request/response. Foreign keys identify records; they do not freeze mutable records or provision protected storage. Producers must keep duplicated model/prompt/policy metadata consistent and validate role/tool permissions.
 
@@ -88,13 +90,15 @@ WHERE a.user_id = '00000000-0000-4000-8000-000000000001';
 
 Discovery starts in `discovery_candidates` at `PENDING_USER_REVIEW`; a confirmed/corrected candidate requires a review time and a subscription link. Confirmation and canonical subscription changes belong in one backend transaction. Research starts at `PENDING_VERIFICATION`; `VERIFIED` requires a verification timestamp, and consumers must also check `expires_at`, source, plan and country. Community sources are context, never price/tax facts. Actual billed amounts remain in `subscription_charges`; public findings do not overwrite them.
 
-Source-dependent discovery candidates are deleted when their evidence, message, or confirmed subscription is deleted. If a candidate has both source links, deletion of either source deletes it. Historical recommendations remain when their subscription/assessment is deleted, with optional links cleared. Deleting scan/agent audit rows clears only the optional message/run reference. Account deletion cascades across owned relational rows. External protected objects and queued outbox work still need explicit backend retention/deletion handling.
+Source-dependent discovery candidates are deleted when their evidence, message, or confirmed subscription is deleted. If a candidate has both source links, deletion of either source deletes it. Recommendation and chat citations use user-scoped foreign keys. Authenticated `DELETE /v1/me` deletes the principal's account and cascades owned relational data and outbox rows; `POST /v1/privacy/delete-request` remains a compatible alias. Repeating deletion returns 204. The scheduled retention worker removes expired receipt/chat contents and expired chat sessions; receipt provenance remains marked `REDACTED`.
 
-Money uses finite, nonnegative `NUMERIC(19,4)`, never float. Original currency/cycle are retained; currency checks validate three uppercase letters, not ISO registry membership. `usage_daily.observed_seconds = NULL` means unknown; `0` means an explicitly measured zero, interpreted with coverage. Dates are source-local billing dates; event/audit timestamps are `TIMESTAMPTZ`. The existing bounded `evidence_texts` staging table retains pasted receipt text separately for deletion; agent audit rows keep references, never private prompt/document bodies.
+Receipt confirmation inserts one `subscription_charges` record only when the user-confirmed receipt includes validated decimal amount, currency and explicit payment date. `charge_date` is distinct from renewal date and receipt intake time. The unique evidence index prevents duplicate charge rows; rejected receipts and receipts without a payment date create none.
+
+Money uses finite, nonnegative `NUMERIC(19,4)`, never float. Original currency/cycle are retained; currency checks validate three uppercase letters, not ISO registry membership. `usage_daily.observed_seconds = NULL` means unknown; `0` means an explicitly measured zero, interpreted with coverage. Usage event IDs deduplicate per user and device/source. Dates are source-local billing dates; event/audit timestamps are `TIMESTAMPTZ`. Bounded `evidence_texts` and `chat_message_contents` stage private text separately with expiry deadlines; agent audit rows keep references, never private prompt/document bodies.
 
 ## Outbox contract and producer transactions
 
-These are the expected V1 producer contracts. The schema does not install workers or automatically emit business events; the backend currently has in-memory receipt intake. Spring Boot must insert the business change and event in the **same transaction** when those workflows are implemented.
+These are the producer contracts. The schema does not install workers or automatically emit business events. The Spring Boot receipt, discovery, analysis and reminder paths use PostgreSQL repositories and insert business changes and outbox events in the **same transaction**.
 
 | Event type | Business transaction | Stable idempotency key | Version-1 payload fields |
 |---|---|---|---|
@@ -105,9 +109,15 @@ These are the expected V1 producer contracts. The schema does not install worker
 | RecommendationValidated | Persist a validator-approved recommendation | `recommendation:<recommendation-id>:validated` | `user_id`, `recommendation_id` |
 | ReminderQueued | Create/queue the unique logical reminder and link its outbox row | `reminder:<reminder-id>:queued` | `user_id`, `reminder_id` |
 
-Each event carries `payload_version = 1`; the column rejects nonpositive versions. `event_type` remains extensible (the seed's `SyntheticFixtureCreated` is fixture-only). A worker dispatches by event type/version and rejects unsupported versions without guessing. Payloads contain IDs and safe metadata, never raw receipts, prompts, tokens or documents.
+Each event carries `payload_version = 1`; the column rejects nonpositive versions. User-owned events also persist `user_id`, so account deletion removes pending work before it can be retried. `event_type` remains extensible (the seed's `SyntheticFixtureCreated` is fixture-only). A worker dispatches by event type/version and rejects unsupported versions without guessing. Payloads contain IDs and safe metadata, never raw receipts, prompts, tokens or documents.
 
-The producer reuses its original event key on retries; changing payload versions must not create a second logical event. Use the uniqueness constraint plus the business identity (for reminders: user/subscription/kind/target date/lead days). Workers claim due events transactionally, increment `retry_count`, reschedule `available_at` on failure, and set `processed_at` after successful processing. Pass a stable key to downstream effects when supported. Processing is at least once with best-effort delivery deduplication; it is not end-to-end exactly once. Deletion/cancellation must suppress obsolete work before any delivery.
+Raw pasted-receipt and chat-message text live in separate bounded tables with 90-day default deadlines. The scheduled `DataRetentionWorker` deletes expired text; expired pasted receipts are marked `REDACTED`, and expired chat sessions are removed. `POST /v1/privacy/delete-request` performs an authenticated hard deletion of the user's relational account data and cascades owned outbox rows.
+
+The producer reuses its original event key on retries; changing payload versions must not create a second logical event. Use the uniqueness constraint plus the business identity (for reminders: user/subscription/kind/target date/lead days). Reminder event `available_at` is set to its local-time-derived `due_at`. The delivery worker rechecks reminder state, subscription expiry/cancellation and active `NOTIFICATIONS` consent, persists notification attempts, uses `reminder:<id>` as a stable provider idempotency key, retries failures with bounded exponential backoff, and marks terminal failures in reminder and notification state. No push/email provider is configured; events remain pending until an approved `ReminderNotificationSender` adapter is installed. Processing is at least once with best-effort delivery deduplication; it is not end-to-end exactly once. Deletion/cancellation suppresses obsolete queued work.
+
+Terminal outbox rows (successful or permanently failed, indicated by `processed_at`) are retained for `${FORTIS_OUTBOX_RETENTION}` (default 30 days), then deleted in bounded batches using `FOR UPDATE SKIP LOCKED`. Pending and actively leased work has `processed_at IS NULL` and is never eligible. Reminder and notification history remains after outbox cleanup. Account deletion cascades user-owned events independently.
+
+V12 makes PostgreSQL the sole `updated_at` authority for subscriptions, user preferences, recommendations, service identity mappings and reminders. A shared trigger sets the timestamp for changed business columns and preserves it on no-op updates. Emails are stored lowercased and trimmed, with a unique index on `lower(email)`. Migration preflight stops if old values collide; operators must reconcile accounts manually and retry, with no automatic merge or deletion. Current authentication is UUID-based; no email registration/login flow exists.
 
 ## Synthetic fixtures
 
