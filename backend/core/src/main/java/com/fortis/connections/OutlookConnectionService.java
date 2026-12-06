@@ -148,11 +148,13 @@ public class OutlookConnectionService {
             throw new ConnectionExceptions.OutlookUnavailable();
         }
         consents.requireActiveForProvider(userId, CONSENT_SOURCE, CONSENT_PURPOSE, ConnectionRepository.OUTLOOK);
-        ConnectionRepository.Stored live = connections.findLive(userId, ConnectionRepository.OUTLOOK)
-                .filter(c -> "ACTIVE".equals(c.status()))
-                .orElseThrow(ConnectionExceptions.ConnectionNotFound::new);
-        transaction.executeWithoutResult(tx -> queueScan(userId, live.id()));
-        return live.id();
+        return transaction.execute(tx -> {
+            ConnectionRepository.Stored live = connections.liveForUpdate(userId, ConnectionRepository.OUTLOOK)
+                    .stream().filter(c -> "ACTIVE".equals(c.status()))
+                    .findFirst().orElseThrow(ConnectionExceptions.ConnectionNotFound::new);
+            queueScan(userId, live.id());
+            return live.id();
+        });
     }
 
     public void disconnect(UUID userId, UUID connectionId) {
@@ -170,28 +172,39 @@ public class OutlookConnectionService {
         });
     }
 
-    public String accessToken(UUID userId, ConnectionRepository.Stored connection, String refreshToken) {
+    record ScanAccess(String accessToken, String tokenRef) {}
+
+    ScanAccess accessToken(UUID userId, ConnectionRepository.Stored connection, String refreshToken) {
         MicrosoftClient.Tokens tokens = microsoft.refresh(refreshToken);
+        String tokenRef = connection.tokenRef();
         if (tokens.refreshToken() != null && !tokens.refreshToken().equals(refreshToken)) {
-            transaction.executeWithoutResult(tx -> {
+            tokenRef = transaction.execute(tx -> {
                 String newRef = vault.store(userId, tokens.refreshToken());
                 if (!connections.replaceTokenRef(userId, connection.id(), connection.tokenRef(), newRef)) {
-                    vault.delete(userId, newRef);
                     throw new MicrosoftClient.MicrosoftException("OUTLOOK_UNAVAILABLE", null);
                 }
                 vault.delete(userId, connection.tokenRef());
+                return newRef;
             });
         }
-        return tokens.accessToken();
+        return new ScanAccess(tokens.accessToken(), tokenRef);
     }
 
-    private void queueScan(UUID userId, UUID connectionId) {
-        boolean pending = jdbc.sql("""
+    public boolean scanPending(UUID userId) {
+        return connections.findLive(userId, ConnectionRepository.OUTLOOK)
+                .filter(connection -> scanPendingForConnection(connection.id())).isPresent();
+    }
+
+    private boolean scanPendingForConnection(UUID connectionId) {
+        return jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM outbox_events WHERE event_type = :t AND processed_at IS NULL
                                           AND payload ->> 'connectionId' = :c)""")
                 .param("t", OutboxEvent.EventTypes.OUTLOOK_SCAN_REQUESTED).param("c", connectionId.toString())
                 .query(Boolean.class).single();
-        if (!pending) {
+    }
+
+    private void queueScan(UUID userId, UUID connectionId) {
+        if (!scanPendingForConnection(connectionId)) {
             outbox.add(new OutboxEvent.New("outlook-scan:" + connectionId + ":" + UUID.randomUUID(),
                     OutboxEvent.EventTypes.OUTLOOK_SCAN_REQUESTED, connectionId,
                     Map.of("userId", userId.toString(), "connectionId", connectionId.toString(), "trigger", "MANUAL")));

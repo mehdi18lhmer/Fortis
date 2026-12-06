@@ -57,12 +57,14 @@ public class ConnectionController {
     public record StartRequest(@NotBlank @Size(max = 300) String returnUri) {
     }
 
-    public record ConnectionList(boolean gmailAvailable, boolean outlookAvailable, List<ConnectionView> connections) {
+    public record ConnectionList(boolean gmailAvailable, boolean outlookAvailable, boolean outlookScanPending,
+            List<ConnectionView> connections) {
     }
 
     @GetMapping("/v1/connections")
     public ConnectionList list() {
-        return new ConnectionList(service.available(), outlook.available(), service.list(currentUser.id()));
+        UUID userId = currentUser.id();
+        return new ConnectionList(service.available(), outlook.available(), outlook.scanPending(userId), service.list(userId));
     }
 
     @PostMapping("/v1/connections/email/start")

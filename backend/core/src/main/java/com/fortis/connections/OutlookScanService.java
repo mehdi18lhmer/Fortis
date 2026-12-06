@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -88,16 +89,14 @@ public class OutlookScanService {
         int seen = 0;
         Instant newest = null;
         try {
-            String accessToken = outlook.accessToken(userId, connection, refreshToken.get());
-            if (!consented(userId)) {
-                connections.finishScan(userId, runId, "CANCELLED", 0, null, "CONSENT_MISSING", clock.instant());
-                return Outcome.SKIPPED_NO_CONSENT;
-            }
+            requireAuthorized(userId, connectionId, connection.tokenRef());
+            OutlookConnectionService.ScanAccess access = outlook.accessToken(userId, connection, refreshToken.get());
             Instant cutoff = clock.instant().minus(Duration.ofDays(settings.scanWindowDays()));
             Map<String, MicrosoftClient.MessageSummary> matches = new LinkedHashMap<>();
             for (String term : BILLING_TERMS) {
+                requireAuthorized(userId, connectionId, access.tokenRef());
                 for (MicrosoftClient.MessageSummary summary : microsoft.searchInbox(
-                        accessToken, term, settings.scanMaxMessages())) {
+                        access.accessToken(), term, settings.scanMaxMessages())) {
                     if (!summary.receivedAt().isBefore(cutoff) && !summary.receivedAt().isAfter(clock.instant())) {
                         matches.putIfAbsent(summary.id(), summary);
                     }
@@ -110,22 +109,19 @@ public class OutlookScanService {
                 if (receiptPipeline.alreadySeen(connectionId, summary.id())) {
                     continue;
                 }
-                if (!consented(userId)) {
-                    connections.finishScan(userId, runId, "CANCELLED", seen, newest == null ? null : newest.toString(),
-                            "CONSENT_MISSING", clock.instant());
-                    return Outcome.SKIPPED_NO_CONSENT;
-                }
-                MicrosoftClient.Message message = microsoft.message(accessToken, summary);
-                if (!consented(userId)) {
-                    connections.finishScan(userId, runId, "CANCELLED", seen, newest == null ? null : newest.toString(),
-                            "CONSENT_MISSING", clock.instant());
-                    return Outcome.SKIPPED_NO_CONSENT;
-                }
+                requireAuthorized(userId, connectionId, access.tokenRef());
+                MicrosoftClient.Message message = microsoft.message(access.accessToken(), summary);
+                requireAuthorized(userId, connectionId, access.tokenRef());
                 seen++;
                 newest = newest == null || message.receivedAt().isAfter(newest) ? message.receivedAt() : newest;
                 receiptPipeline.store(userId, connectionId, runId, ConnectionRepository.OUTLOOK,
                         message.id(), message.receivedAt(), message.text());
             }
+            requireAuthorized(userId, connectionId, access.tokenRef());
+        } catch (ScanCancelled e) {
+            connections.finishScan(userId, runId, "CANCELLED", seen, newest == null ? null : newest.toString(),
+                    e.code, clock.instant());
+            return e.outcome;
         } catch (MicrosoftClient.MicrosoftException e) {
             connections.finishScan(userId, runId, "FAILED", seen, newest == null ? null : newest.toString(),
                     e.code(), clock.instant());
@@ -140,6 +136,33 @@ public class OutlookScanService {
         connections.finishScan(userId, runId, "COMPLETED", seen, cursor, null, now);
         connections.markSynced(userId, connectionId, now, cursor);
         return Outcome.COMPLETED;
+    }
+
+    private void requireAuthorized(UUID userId, UUID connectionId, String tokenRef) {
+        if (!consented(userId)) {
+            throw new ScanCancelled("CONSENT_MISSING", Outcome.SKIPPED_NO_CONSENT);
+        }
+        boolean current = connections.find(userId, connectionId)
+                .filter(connection -> connection.live() && "ACTIVE".equals(connection.status())
+                        && ConnectionRepository.OUTLOOK.equals(connection.provider())
+                        && Objects.equals(connection.tokenRef(), tokenRef))
+                .isPresent();
+        if (!current) {
+            throw new ScanCancelled("CONNECTION_CHANGED", Outcome.SKIPPED_NOT_LIVE);
+        }
+        if (vault.read(userId, tokenRef).isEmpty()) {
+            throw new ScanCancelled("TOKEN_REVOKED", Outcome.TOKEN_REVOKED);
+        }
+    }
+
+    private static class ScanCancelled extends RuntimeException {
+        private final String code;
+        private final Outcome outcome;
+
+        ScanCancelled(String code, Outcome outcome) {
+            this.code = code;
+            this.outcome = outcome;
+        }
     }
 
     private boolean consented(UUID userId) {

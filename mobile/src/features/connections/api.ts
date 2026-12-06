@@ -29,6 +29,7 @@ export interface ApiConnection {
 export interface ApiConnectionList {
   gmailAvailable: boolean;
   outlookAvailable: boolean;
+  outlookScanPending?: boolean;
   connections: ApiConnection[];
 }
 

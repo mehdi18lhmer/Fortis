@@ -1,8 +1,8 @@
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { Alert, AppState, StyleSheet, View } from "react-native";
 import type { ApiSession } from "../src/api/client";
 import { useApiSession } from "../src/api/session";
 import { useRemote } from "../src/api/useRemote";
@@ -18,7 +18,6 @@ import {
   listConnections,
   outlookResult,
   scanOutlook,
-  scanRunning,
   startOutlookConnection,
   type ApiConnection,
 } from "../src/features/connections/api";
@@ -53,7 +52,7 @@ const SCAN_POLL_MS = 3_000;
 function lastScanLine(connection: ApiConnection): string {
   const scan = connection.lastScan;
   if (!scan) return t("outlook.scanNever");
-  if (scan.status === "RUNNING") return t("outlook.scanRunning");
+  if (scan.status === "RUNNING") return t("outlook.scanStatusUnavailable");
   if (scan.status === "COMPLETED") {
     return t("outlook.scanDone", {
       when: new Date(scan.completedAt ?? scan.startedAt).toLocaleString(),
@@ -67,21 +66,46 @@ function lastScanLine(connection: ApiConnection): string {
 function OutlookAccount({ session, onMessage }: { session: ApiSession; onMessage: (message: string) => void }) {
   const router = useRouter();
   const remote = useRemote((signal) => listConnections(session, signal), [session]);
+  const focused = useIsFocused();
+  const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [busy, setBusy] = useState(false);
-  const [watchingSince, setWatchingSince] = useState<number | null>(null);
+  const actionInFlight = useRef(false);
+  const [expired, setExpired] = useState(false);
   const live = liveOutlook(remote.data);
   const connected = live?.status === "ACTIVE";
-  const scanStartedAt = live?.lastScan ? Date.parse(live.lastScan.startedAt) : 0;
-  const waiting = watchingSince !== null && (scanRunning(live) || scanStartedAt < watchingSince - 5_000);
+  const pending = connected && remote.data?.outlookScanPending === true;
+  const visible = focused && foreground;
+  const canPoll = visible && pending && !expired && !remote.error && !remote.refreshing;
 
   useEffect(() => {
-    if (!waiting || watchingSince === null || Date.now() - watchingSince > SCAN_WATCH_MS) return;
+    const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (visible) remote.reload();
+  }, [visible, remote.reload]);
+
+  useEffect(() => {
+    if (!pending || expired) return;
+    const timer = setTimeout(() => setExpired(true), SCAN_WATCH_MS);
+    return () => clearTimeout(timer);
+  }, [pending, expired]);
+
+  useEffect(() => {
+    if (!canPoll) return;
     const timer = setTimeout(remote.reload, SCAN_POLL_MS);
     return () => clearTimeout(timer);
-  }, [waiting, watchingSince, remote.reload, remote.data]);
+  }, [canPoll, remote.reload]);
+
+  function refreshStatus() {
+    setExpired(false);
+    remote.reload();
+  }
 
   async function run(action: () => Promise<void>) {
-    if (busy) return;
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     try {
       await action();
@@ -90,6 +114,7 @@ function OutlookAccount({ session, onMessage }: { session: ApiSession; onMessage
       onMessage(t("outlook.actionError"));
     } finally {
       remote.reload();
+      actionInFlight.current = false;
       setBusy(false);
     }
   }
@@ -111,7 +136,7 @@ function OutlookAccount({ session, onMessage }: { session: ApiSession; onMessage
   const checkNow = () =>
     run(async () => {
       await scanOutlook(session);
-      setWatchingSince(Date.now());
+      setExpired(false);
       haptic("success");
     });
 
@@ -123,7 +148,7 @@ function OutlookAccount({ session, onMessage }: { session: ApiSession; onMessage
         style: "destructive",
         onPress: () => void run(async () => {
           await disconnect(session, connection.id);
-          setWatchingSince(null);
+          setExpired(false);
           haptic("success");
         }),
       },
@@ -148,12 +173,24 @@ function OutlookAccount({ session, onMessage }: { session: ApiSession; onMessage
         <>
           <T size={14} weight="semibold">{t("outlook.connectedAs", { account: live.account ?? t("outlook.account") })}</T>
           <T size={14} color={colors.ink2} accessibilityLiveRegion="polite">
-            {waiting ? t("outlook.scanRunning") : lastScanLine(live)}
+            {remote.error
+              ? t("outlook.scanStatusUnavailable")
+              : pending
+                ? t(expired ? "outlook.scanStatusTimeout" : "outlook.scanRunning")
+                : lastScanLine(live)}
           </T>
           {live.lastScan?.receiptsFound ? (
             <SecondaryButton label={t("outlook.review")} onPress={() => router.push("/discoveries")} />
           ) : null}
-          <PrimaryButton label={t("outlook.checkNow")} onPress={checkNow} disabled={busy || waiting} />
+          {remote.error || (pending && expired) ? (
+            <SecondaryButton label={t("outlook.refreshStatus")} onPress={refreshStatus} disabled={remote.refreshing} />
+          ) : (
+            <PrimaryButton
+              label={t("outlook.checkNow")}
+              onPress={checkNow}
+              disabled={busy || pending || remote.refreshing}
+            />
+          )}
           <LinkButton label={t("outlook.disconnect")} onPress={() => disconnectAccount(live)} />
         </>
       ) : (

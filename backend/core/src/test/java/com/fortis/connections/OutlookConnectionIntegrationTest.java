@@ -16,6 +16,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpMethod;
@@ -314,6 +316,50 @@ class OutlookConnectionIntegrationTest {
         verifyNoInteractions(discovery);
         assertThat(jdbc.sql("SELECT status FROM evidence WHERE id = :id").param("id", evidenceId)
                 .query(String.class).single()).isEqualTo("INVALID");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CONSENT_MISSING", "CONNECTION_CHANGED", "TOKEN_REVOKED"})
+    void authorizationChangesDuringSearchStopFurtherGraphRequests(String reason) throws Exception {
+        connect(user);
+        UUID connectionId = jdbc.sql("SELECT id FROM connections WHERE user_id = :u AND provider = 'OUTLOOK'")
+                .param("u", user).query(UUID.class).single();
+
+        microsoft.reset();
+        expectRefresh("synthetic-outlook-refresh", ROTATED_REFRESH);
+        microsoft.expect(once(), requestTo(startsWith(MicrosoftClient.GRAPH + "/me/mailFolders/inbox/messages?")))
+                .andRespond(request -> {
+                    switch (reason) {
+                        case "CONSENT_MISSING" -> jdbc.sql("""
+                                UPDATE consents SET revoked_at = now()
+                                 WHERE user_id = :u AND scope_json ->> 'provider' = 'OUTLOOK'
+                                """).param("u", user).update();
+                        case "CONNECTION_CHANGED" -> jdbc.sql("""
+                                UPDATE connections SET revoked_at = now(), status = 'REVOKED',
+                                       encrypted_token_ref = NULL WHERE id = :id
+                                """).param("id", connectionId).update();
+                        case "TOKEN_REVOKED" -> vault.delete(user, jdbc.sql("""
+                                SELECT encrypted_token_ref FROM connections WHERE id = :id
+                                """).param("id", connectionId).query(String.class).single());
+                        default -> throw new AssertionError(reason);
+                    }
+                    return withSuccess("{\"value\":[]}", MediaType.APPLICATION_JSON).createResponse(request);
+                });
+
+        for (int request = 0; request < 2; request++) {
+            mvc.perform(post("/v1/connections/outlook/scan").with(TestUsers.as(user)))
+                    .andExpect(status().isAccepted());
+        }
+        mvc.perform(get("/v1/connections").with(TestUsers.as(user)))
+                .andExpect(jsonPath("$.outlookScanPending").value(true));
+
+        assertThat(scanWorker.processDue()).isEqualTo(1);
+        microsoft.verify();
+        assertThat(jdbc.sql("""
+                        SELECT error_code FROM email_scan_runs WHERE connection_id = :id AND status = 'CANCELLED'
+                        """).param("id", connectionId).query(String.class).single()).isEqualTo(reason);
+        mvc.perform(get("/v1/connections").with(TestUsers.as(user)))
+                .andExpect(jsonPath("$.outlookScanPending").value(false));
     }
 
     @Test
