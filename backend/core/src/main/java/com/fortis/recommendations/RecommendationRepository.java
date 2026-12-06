@@ -42,6 +42,46 @@ public class RecommendationRepository {
     }
 
     /**
+     * Stores a recommendation WRITTEN BY the Recommendation Agent (ADR 0012), after Python's validators and
+     * RecommendationAgent's checks accepted it. Same row as a template, plus who wrote it:
+     * model_version + prompt_version (the CHECK recommendations_model_has_prompt needs both) and the
+     * agent_runs row about this same subscription and assessment (V8 foreign keys).
+     *
+     * @param status DRAFT or PRESENTED, decided exactly as for a template (PolicyApprovals), never by the model
+     * @return the new id
+     */
+    public UUID insertFromAgent(UUID userId, UUID subscriptionId, UUID assessmentId, RecommendationDraft draft,
+            List<UUID> evidenceIds, String policyVersion, String status, String modelVersion, String promptVersion,
+            UUID agentRunId, Instant now) {
+        return jdbc.sql("""
+                        INSERT INTO recommendations (user_id, subscription_id, assessment_id, action, explanation,
+                                                     reason_codes, evidence_refs, requires_user_approval,
+                                                     model_version, prompt_version, policy_version, status,
+                                                     agent_run_id, created_at, updated_at)
+                        VALUES (:userId, :subscriptionId, :assessmentId, :action, :explanation,
+                                CAST(:reasons AS jsonb), CAST(:evidence AS jsonb), true,
+                                :modelVersion, :promptVersion, :policyVersion, :status,
+                                :agentRunId, :now, :now)
+                        RETURNING id
+                        """)
+                .param("userId", userId)
+                .param("subscriptionId", subscriptionId)
+                .param("assessmentId", assessmentId)
+                .param("action", draft.action())
+                .param("explanation", draft.explanation())
+                .param("reasons", json.writeValueAsString(draft.reasonCodes()))
+                .param("evidence", json.writeValueAsString(evidenceIds.stream().map(UUID::toString).toList()))
+                .param("modelVersion", modelVersion)
+                .param("promptVersion", promptVersion)
+                .param("policyVersion", policyVersion)
+                .param("status", status)
+                .param("agentRunId", agentRunId)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .query(UUID.class)
+                .single();
+    }
+
+    /**
      * Stores a template recommendation. model_version and prompt_version are NULL: no LLM wrote it
      * (the V4 comment: "NULL when a deterministic template wrote the explanation").
      *
