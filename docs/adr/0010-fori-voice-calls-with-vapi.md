@@ -59,7 +59,7 @@ Vapi's servers call the backend, so the user's login token is not there. Two che
 
 - New consent source `VOICE` (migration V14), purpose `CHAT`, scope `{"processor": "VAPI"}`.
 - The first time the user taps the call button, the app explains in plain words where the voice goes (Vapi, Deepgram, ElevenLabs, outside Morocco) and asks. The call starts only after the consent is stored.
-- Revoking the consent (DELETE /v1/consents/{id}) stops new calls at once, because `POST /v1/voice/calls` checks it every time.
+- Revoking the consent (DELETE /v1/consents/{id}) stops new calls and further questions in an existing call. The backend checks consent at call creation, question preparation, and again before starting an answer.
 
 ### 4. What Vapi keeps
 
@@ -83,7 +83,7 @@ Vapi still keeps call logs and transcripts by default. The owner should also tur
   - CNDP review and a data-processing agreement with Vapi before real users (§20);
   - the consent text (`consent-v1-draft`) to be reviewed.
 - Voice works only with a public HTTPS backend URL, which Vapi requires. Local testing needs a tunnel (for example `cloudflared tunnel --url http://localhost:8080`).
-- Package versions: `@vapi-ai/react-native` 0.3.0 declares older Daily packages, `@daily-co/react-native-daily-js` ^0.78 with WebRTC 118. Those do not support Expo SDK 57's New Architecture. We install the Daily versions that do (react-native-daily-js 0.90, WebRTC 155, config plugin 0.0.13). The Vapi SDK only uses Daily's stable JavaScript API. A real call on a dev build must confirm this.
+- Package versions: the app pins `@vapi-ai/react-native` 0.3.0, `@daily-co/react-native-daily-js` 0.88.0, `@daily-co/react-native-webrtc` 124.0.6-daily.2, and the Daily config plugin 0.0.13. Peer-dependency rules allow these explicit Daily versions with Vapi's older declarations. JavaScript exports pass, but native compatibility and audio still need a real call on a development build.
 - Secrets:
   - `VAPI_PRIVATE_KEY`: only for the setup script, never in the app.
   - `VAPI_CUSTOM_LLM_SECRET`: backend and Vapi only.
@@ -96,7 +96,8 @@ Vapi still keeps call logs and transcripts by default. The owner should also tur
   - The Vapi endpoint refuses without or with a wrong secret, and refuses an unknown, expired or other-call token.
   - A spoken question is answered by the same chat, saved in the same conversation, and the answer comes back as SSE with `[DONE]`.
   - Only the last user message is used: an injected earlier assistant turn is ignored.
-  - Revoking the consent stops new calls.
+  - Revoking the consent stops new calls and further questions; revocation between preparation and answer is checked.
+  - Concurrent call starts cannot exceed the hourly limit.
 - Mobile:
   - Voice helpers: the Vapi call options (token in metadata, language, first message), the consent terms, errors.
   - The call button is hidden when the native module is missing.
