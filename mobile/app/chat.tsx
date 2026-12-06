@@ -1,4 +1,4 @@
-// Chat with Fori (ARCHITECTURE.md §8.5, §12 item 11; ADR 0009), opened from the centre button of the tab bar.
+// Chat with Fori (ARCHITECTURE.md §8.5, §12 item 11; ADR 0009), opened separately from Home.
 // Answers come from the backend's Chatbot Agent, which may only read the signed-in user's own Fortis facts:
 // subscriptions, renewals, the value check, verified official prices, receipts waiting for review,
 // suggestions, spending and what the agents did lately. Chat is never required to use Fortis.
@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "../src/api/client";
 import { useApiSession } from "../src/api/session";
 import { Fori } from "../src/components/fori/Fori";
+import { GlassDock } from "../src/components/GlassDock";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
@@ -552,13 +553,7 @@ export default function Chat() {
               <Icon name="arrowUpRight" size={20} color={colors.white} strokeWidth={2.4} />
             </Tap>
           </View>
-          <View style={styles.dock} accessibilityRole="tablist">
-            <Tap onPress={() => scroll.current?.scrollTo({ y: 0, animated: true })} accessibilityRole="tab" accessibilityLabel={t("chat.title")} accessibilityState={{ selected: true }} style={styles.dockSelected}><Icon name="chat" size={23} color={colors.primary} /></Tap>
-            {([
-              ["subs", "tabs.subs", "/subscriptions"], ["bulb", "tabs.insights", "/insights"],
-              ["bell", "alerts.title", "/alerts"], ["user", "tabs.profile", "/profile"],
-            ] as const).map(([icon, label, route]) => <Tap key={route} disabled={inCall} onPress={() => router.replace(route)} accessibilityRole="tab" accessibilityLabel={t(label)} style={styles.dockItem}><Icon name={icon} size={23} color={colors.ink2} /></Tap>)}
-          </View>
+          <View style={{ marginTop: 12 }}><GlassDock /></View>
           <T size={11} lh={1.4} color={colors.muted} align="center" style={{ marginTop: 6 }}>
             {t("chat.disclaimer")}
           </T>
@@ -591,9 +586,6 @@ const styles = StyleSheet.create({
   work: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", paddingHorizontal: 6, paddingVertical: 4 },
   error: { alignSelf: "flex-start", backgroundColor: colors.dangerSoft, borderBottomLeftRadius: 6 },
   signedOut: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingBottom: 80 },
-  dock: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 6, borderRadius: 30, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, marginTop: 12 },
-  dockItem: { width: 48, height: 44, alignItems: "center", justifyContent: "center" },
-  dockSelected: { width: 62, height: 44, borderRadius: 24, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   composer: { paddingHorizontal: 16, paddingTop: 10, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
   input: {
