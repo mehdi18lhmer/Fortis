@@ -1,22 +1,19 @@
-// Setup 2 · Create your account / Log in. `?mode=login` opens on the Log in tab.
-// Fori waves, and covers its eyes while the password field is focused.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Alert, LayoutAnimation, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ForiWaiting, RoundButton } from "../src/components/fori/experience";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ForiWaiting, RoundButton } from "../src/components/fori/experience";
 import { Fori } from "../src/components/fori/Fori";
 import { Checkbox, Field, FormScreen, OrDivider, TextField } from "../src/components/forms";
 import { SetupHeader } from "../src/components/setup";
-import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { IconButton, PrimaryButton, SecondaryButton } from "../src/components/ui";
 import { AFTER_SIGN_IN } from "../src/features/account/flow";
+import { useEmailPasswordSignIn } from "../src/features/account/emailPassword";
 import { useGoogleSignIn } from "../src/features/account/google";
-import { useAccount } from "../src/features/account/store";
-import { logInErrors, signUpErrors, type SignUpField } from "../src/features/account/validate";
+import { emailAuthErrors } from "../src/features/account/validate";
 import { t } from "../src/i18n";
 import { colors } from "../src/theme";
 
@@ -26,70 +23,56 @@ export default function SignUp() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string; from?: string }>();
-  const { signUp, logIn } = useAccount();
-  const googleSignIn = useGoogleSignIn();
-
   const [mode, setMode] = useState<Mode>(params.mode === "login" ? "login" : "signup");
   const [formVisible, setFormVisible] = useState(params.mode === "login");
-  const [name, setName] = useState("");
-  const [contact, setContact] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [passwordFocused, setPasswordFocused] = useState(false);
-  // Errors appear after the first submit, then update live as the person fixes them.
   const [submitted, setSubmitted] = useState(false);
-
-  const nameRef = useRef<TextInput>(null);
-  const contactRef = useRef<TextInput>(null);
-  const passwordRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
 
   const signup = mode === "signup";
-  const errors: SignUpField[] = signup ? signUpErrors({ name, contact, password, acceptedTerms }) : logInErrors({ contact, password });
-  const shown = (field: SignUpField) => submitted && errors.includes(field);
+  const emailAuth = useEmailPasswordSignIn(mode, email);
+  const googleSignIn = useGoogleSignIn();
+  const errors = emailAuthErrors({ email, mode, acceptedTerms });
+  const shown = (field: "email" | "terms") => submitted && errors.includes(field);
 
   const switchMode = (next: Mode) => {
     if (next === mode) return;
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMode(next);
     setSubmitted(false);
+    setFormVisible(true);
   };
 
-  const submit = async () => {
+  const submitEmail = async () => {
     setSubmitted(true);
     const first = errors[0];
     if (first) {
       haptic("error");
-      ({ name: nameRef, contact: contactRef, password: passwordRef, terms: null })[first]?.current?.focus();
+      if (first === "email") emailRef.current?.focus();
       return;
     }
-    const result = signup ? await signUp({ name, contact, password }) : await logIn({ contact, password });
-    if (result !== "ok") {
-      haptic("error");
-      if (__DEV__) {
-        // Password login is unavailable. In development builds, offer the fixture login
-        // or let the user continue with local data.
-        Alert.alert(t("common.unavailableTitle"), `${t("auth.unavailableBody")}\n\n${t("auth.devHint")}`, [
-          { text: t("auth.devLogin"), onPress: devLogin },
-          { text: t("auth.devSkip"), onPress: continueWithoutAccount },
-          { text: t("common.cancel"), style: "cancel" },
-        ]);
-        return;
-      }
-      Alert.alert(t("common.unavailableTitle"), t("auth.unavailableBody"));
-      return;
-    }
-    haptic("success");
-    if (signup) {
-      router.push("/verify");
-    } else {
-      router.replace(AFTER_SIGN_IN);
-    }
-  };
 
-  // Development builds only (see submit): the developer login continues like any log-in once it works.
-  const devLogin = () => router.push("/dev/backend?then=connect");
-  const continueWithoutAccount = () => router.replace("/home");
+    const result = await emailAuth.start();
+    if (result === "ok") {
+      haptic("success");
+      router.replace(signup ? "/interests" : AFTER_SIGN_IN);
+      return;
+    }
+    if (result === "cancelled") return;
+    haptic("error");
+    if (result === "verification-required") {
+      Alert.alert(t("auth.emailVerificationTitle"), t("auth.emailVerificationBody"), [
+        { text: t("auth.switchToLogin"), onPress: () => switchMode("login") },
+        { text: t("common.cancel"), style: "cancel" },
+      ]);
+      return;
+    }
+    const message = result === "unsupported" ? t("auth.emailNativeOnly")
+      : result === "unavailable" ? t("auth.emailUnavailable")
+        : t("auth.emailErrorBody");
+    Alert.alert(t("auth.emailErrorTitle"), message);
+  };
 
   const google = async () => {
     const result = await googleSignIn.start();
@@ -108,9 +91,10 @@ export default function SignUp() {
       Alert.alert(t("auth.googleErrorTitle"), t(message));
     }
   };
+
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
-  if (googleSignIn.busy) return <ForiWaiting />;
+  if (googleSignIn.busy || emailAuth.busy) return <ForiWaiting />;
   if (!formVisible) return <LinearGradient colors={[colors.white, colors.primarySoft, colors.primaryPale]} style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}>
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><T size={20} weight="bold" color={colors.primary}>fortis</T><RoundButton icon="close" label={t("common.close")} onPress={back} /></View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingVertical: 24 }}>
@@ -121,15 +105,16 @@ export default function SignUp() {
     <View style={{ gap: 14 }}>
       <PrimaryButton label={t("auth.google")} onPress={google} disabled={googleSignIn.preparing} />
       <SecondaryButton label={t("experience.authEmail")} onPress={() => setFormVisible(true)} />
-      <Tap onPress={() => { switchMode("login"); setFormVisible(true); }} accessibilityRole="button" style={{ padding: 12 }}><T size={14} align="center" weight="medium" color={colors.primary}>{t("experience.authSignIn")}</T></Tap>
+      <Tap onPress={() => switchMode("login")} accessibilityRole="button" style={{ padding: 12 }}><T size={14} align="center" weight="medium" color={colors.primary}>{t("experience.authSignIn")}</T></Tap>
       <Tap onPress={() => router.push("/privacy")} accessibilityRole="link"><T size={12} align="center" color={colors.muted}>{t("experience.privacyLink")}</T></Tap>
     </View>
   </LinearGradient>;
+
   return (
     <FormScreen
       footer={
         <>
-          <PrimaryButton label={signup ? t("auth.create") : t("auth.logIn")} onPress={submit} haptics="none" />
+          <PrimaryButton label={signup ? t("auth.create") : t("auth.logIn")} onPress={submitEmail} disabled={emailAuth.preparing} haptics="none" />
           <OrDivider label={t("auth.or")} />
           <SecondaryButton label={t("auth.google")} onPress={google}
             disabled={googleSignIn.busy || googleSignIn.preparing} />
@@ -145,12 +130,7 @@ export default function SignUp() {
       )}
 
       <View style={styles.foriRow}>
-        <Fori
-          pose={passwordFocused ? "peek" : "wave"}
-          size={86}
-          accessibilityLabel={passwordFocused ? t("auth.foriPeek") : t("auth.foriWave")}
-        />
-
+        <Fori pose="wave" size={86} accessibilityLabel={t("auth.foriWave")} />
       </View>
 
       <View style={styles.head}>
@@ -159,6 +139,9 @@ export default function SignUp() {
         </T>
         <T size={14} lh={1.5} color={colors.ink3} style={{ marginTop: 6 }}>
           {signup ? t("auth.createBody") : t("auth.loginBody")}
+        </T>
+        <T size={12} lh={1.5} color={colors.muted} align="center" style={{ marginTop: 8 }}>
+          {t("auth.hostedAuthHint")}
         </T>
       </View>
 
@@ -185,75 +168,21 @@ export default function SignUp() {
       </View>
 
       <View style={styles.fields}>
-        {signup ? (
-          <Field label={t("auth.name")} error={shown("name") ? t("auth.errName") : undefined}>
-            <TextField
-              ref={nameRef}
-              value={name}
-              onChangeText={setName}
-              placeholder={t("auth.namePlaceholder")}
-              accessibilityLabel={t("auth.name")}
-              invalid={shown("name")}
-              autoComplete="name"
-              textContentType="name"
-              autoCapitalize="words"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => contactRef.current?.focus()}
-            />
-          </Field>
-        ) : null}
-
-        <Field label={t("auth.contact")} error={shown("contact") ? t("auth.errContact") : undefined}>
+        <Field label={t("auth.email")} error={shown("email") ? t("auth.errEmail") : undefined}>
           <TextField
-            ref={contactRef}
-            value={contact}
-            onChangeText={setContact}
-            placeholder={t("auth.contactPlaceholder")}
-            accessibilityLabel={t("auth.contact")}
-            invalid={shown("contact")}
+            ref={emailRef}
+            value={email}
+            onChangeText={setEmail}
+            placeholder={t("auth.emailPlaceholder")}
+            accessibilityLabel={t("auth.email")}
+            invalid={shown("email")}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="email"
-            textContentType="username"
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => passwordRef.current?.focus()}
-          />
-        </Field>
-
-        <Field
-          label={t("auth.password")}
-          error={shown("password") ? (signup ? t("auth.errPassword") : t("auth.errPasswordLogin")) : undefined}
-        >
-          <TextField
-            ref={passwordRef}
-            value={password}
-            onChangeText={setPassword}
-            placeholder={signup ? t("auth.passwordPlaceholder") : t("auth.passwordLoginPlaceholder")}
-            accessibilityLabel={t("auth.password")}
-            invalid={shown("password")}
-            secureTextEntry={!showPassword}
-            onFocus={() => setPasswordFocused(true)}
-            onBlur={() => setPasswordFocused(false)}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete={signup ? "new-password" : "current-password"}
-            textContentType={signup ? "newPassword" : "password"}
+            textContentType="emailAddress"
             returnKeyType="done"
-            onSubmitEditing={submit}
-            accessory={
-              <Tap
-                onPress={() => setShowPassword((v) => !v)}
-                haptics="selection"
-                pressScale={0.9}
-                style={styles.eye}
-                accessibilityLabel={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
-              >
-                <Icon name={showPassword ? "eyeOff" : "eye"} size={20} color={colors.muted} />
-              </Tap>
-            }
+            onSubmitEditing={submitEmail}
           />
         </Field>
 
@@ -272,12 +201,10 @@ export default function SignUp() {
 const styles = StyleSheet.create({
   top: { flexDirection: "row" },
   foriRow: { alignItems: "center", marginTop: 20 },
-  bubble: { marginTop: 2, maxWidth: 236 },
   head: { marginTop: 20, alignItems: "center" },
   tabs: { flexDirection: "row", gap: 8, marginTop: 14 },
   tab: { height: 36, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   tabOn: { backgroundColor: colors.primary, boxShadow: "0px 4px 10px rgba(31, 111, 235, 0.25)" },
   tabOff: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   fields: { gap: 20, marginTop: 16 },
-  eye: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
 });

@@ -50,7 +50,7 @@ const ICONS = {
   shield: [{ d: "M12 3 5 6v5c0 4.4 2.9 8.3 7 9.9 4.1-1.6 7-5.5 7-9.9V6z" }],
   lock: [{ rect: [5, 11, 14, 10, 2] }, { d: "M8 11V8a4 4 0 0 1 8 0v3" }],
   pause: [{ d: "M9 5v14M15 5v14" }],
-  // Spending categories (Setup 4 · "What do you pay for?")
+  // Spending categories (Setup 3 · "What do you pay for?")
   tv: [{ rect: [2, 6, 20, 13, 2] }, { d: "m8 2 4 4 4-4" }],
   music: [{ d: "M9 18V5l11-2v13" }, { circle: [6, 18, 3] }, { circle: [17, 16, 3] }],
   palette: [
