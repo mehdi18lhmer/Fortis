@@ -59,6 +59,10 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
     const meta = TABS[route.name];
     if (!meta) return null;
     const focused = state.index === index;
+    const open = () => {
+      const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+      if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+    };
     return (
       <Tap
         key={route.key}
@@ -68,11 +72,13 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         accessibilityRole="tab"
         accessibilityState={{ selected: focused }}
         accessibilityLabel={t(meta.label)}
-        onPress={() => {
-          const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+        onPress={open}
+        // A press held past React Native's long-press delay (0.5 s) never fires onPress. Like the system tab
+        // bar, a slow press still opens the tab, so people who tap slowly are not stuck on the current one.
+        onLongPress={() => {
+          navigation.emit({ type: "tabLongPress", target: route.key });
+          open();
         }}
-        onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
       >
         <Icon
           name={meta.icon}
