@@ -69,6 +69,7 @@ public class DiscoveryService {
      */
     /** evidence.source_type of a receipt read from a connected mailbox (Gmail). */
     static final String EMAIL_SOURCE = "EMAIL_RECEIPT";
+    static final String FORWARDED_EMAIL_SOURCE = "EMAIL_FORWARDING";
 
     public Outcome process(UUID userId, UUID evidenceId) {
         // Idempotent: the outbox may deliver the same event twice (e.g. after a crash).
@@ -82,9 +83,12 @@ public class DiscoveryService {
         // Consent again, right before the text leaves for the AI: the user may have revoked it
         // since the receipt was saved. Each source has its own consent: an email from Gmail needs
         // EMAIL_RECEIPT + DISCOVERY, a pasted receipt DOCUMENT_UPLOAD + DISCOVERY.
-        boolean fromEmail = EMAIL_SOURCE.equals(evidence.findSourceType(userId, evidenceId).orElse(null));
+        String sourceType = evidence.findSourceType(userId, evidenceId).orElse(null);
+        boolean forwardedEmail = FORWARDED_EMAIL_SOURCE.equals(sourceType);
+        boolean fromEmail = EMAIL_SOURCE.equals(sourceType) || forwardedEmail;
         String consentSource = fromEmail ? EMAIL_SOURCE : ReceiptService.CONSENT_SOURCE;
-        String provider = fromEmail ? evidence.findConnectionProvider(userId, evidenceId).orElse(null) : null;
+        String provider = forwardedEmail ? ReceiptService.FORWARDING_PROVIDER
+                : fromEmail ? evidence.findConnectionProvider(userId, evidenceId).orElse(null) : null;
         boolean consentActive = provider == null
                 ? consents.isActive(userId, consentSource, ReceiptService.CONSENT_PURPOSE)
                 : consents.isActiveForProvider(userId, consentSource, ReceiptService.CONSENT_PURPOSE, provider);

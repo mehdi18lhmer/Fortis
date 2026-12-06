@@ -39,6 +39,7 @@
       "expo-image",
       "expo-asset",
       "expo-secure-store",
+      "expo-notifications",
       [
         "@daily-co/config-plugin-rn-daily-js",
         {

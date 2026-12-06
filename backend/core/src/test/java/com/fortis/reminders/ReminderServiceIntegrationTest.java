@@ -37,6 +37,9 @@ class ReminderServiceIntegrationTest {
     private ReminderService reminders;
 
     @Autowired
+    private ReminderPreferenceRepository preferences;
+
+    @Autowired
     private TransactionTemplate transaction;
 
     @Autowired
@@ -148,5 +151,23 @@ class ReminderServiceIntegrationTest {
         assertThat(cancelledDelivered).isFalse();
         assertThat(jdbc.sql("SELECT lead_days || ':' || state FROM reminders WHERE user_id = :u ORDER BY lead_days")
                 .param("u", user).query(String.class).list()).containsExactly("1:SENT", "7:CANCELLED");
+    }
+
+    @Test
+    void changingRenewalLeadTimeCancelsOnlyObsoleteQueuedReminders() {
+        queueInTransaction(candidate(7, TARGET.minusDays(7)));
+        queueInTransaction(candidate(1, TARGET.minusDays(1)));
+        jdbc.sql("UPDATE reminders SET state = 'SENT' WHERE user_id = :u AND lead_days = 1")
+                .param("u", user).update();
+
+        assertThat(preferences.update(user, 3).renewalLeadDays()).isEqualTo(3);
+
+        assertThat(jdbc.sql("SELECT lead_days || ':' || state FROM reminders WHERE user_id = :u ORDER BY lead_days")
+                .param("u", user).query(String.class).list()).containsExactly("1:SENT", "7:CANCELLED");
+        assertThat(jdbc.sql("""
+                        SELECT error_status FROM outbox_events
+                         WHERE id = (SELECT outbox_event_id FROM reminders WHERE user_id = :u AND lead_days = 7)
+                        """)
+                .param("u", user).query(String.class).single()).isEqualTo("REMINDER_CANCELLED");
     }
 }

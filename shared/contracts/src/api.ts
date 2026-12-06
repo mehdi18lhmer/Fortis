@@ -299,7 +299,7 @@ export interface ApiQuestionnaire {
 // ---- Consent (POST / DELETE / GET /v1/consents; Java: ConsentRequest, ConsentView) ----------------
 
 /** Sources a user can consent to. (The database also knows CATALOG and OTHER; the API refuses them.) */
-export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API" | "VOICE";
+export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API" | "VOICE" | "PUSH_NOTIFICATION";
 
 /** What Fortis may do with the data. TRAINING is refused until an approved purpose exists (§20). */
 export type ApiConsentPurpose =

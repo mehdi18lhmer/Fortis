@@ -12,7 +12,7 @@ function emptyState(): SubscriptionsState {
     sources: { forwarding: false, gmail: false, appUsage: false },
     monitoringPaused: false,
     hideAmounts: false,
-    reminderDays: 3,
+    reminderDays: 7,
     dismissedInsights: [],
   };
 }

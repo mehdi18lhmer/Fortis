@@ -22,6 +22,7 @@ import com.fortis.recommendations.RecommendationGenerateRequest;
 import com.fortis.recommendations.RecommendationService;
 import com.fortis.reminders.ReminderRepository;
 import com.fortis.reminders.ReminderService;
+import com.fortis.reminders.ReminderPreferenceRepository;
 import com.fortis.subscriptions.SubscriptionRepository;
 import com.fortis.subscriptions.SubscriptionRepository.ForAnalysis;
 import com.fortis.users.UserRepository;
@@ -48,6 +49,7 @@ public class AnalysisService {
     private final SubscriptionRepository subscriptions;
     private final ReminderRepository reminders;
     private final ReminderService reminderService;
+    private final ReminderPreferenceRepository reminderPreferences;
     private final AnalysisRunRepository runs;
     private final AnalysisRequestBuilder builder;
     private final AnalysisClient client;
@@ -61,13 +63,15 @@ public class AnalysisService {
     private final RecommendationAgent recommendationAgent;
 
     public AnalysisService(SubscriptionRepository subscriptions, ReminderRepository reminders,
-            ReminderService reminderService, AnalysisRunRepository runs, AnalysisRequestBuilder builder,
+            ReminderService reminderService, ReminderPreferenceRepository reminderPreferences,
+            AnalysisRunRepository runs, AnalysisRequestBuilder builder,
             AnalysisClient client, UserRepository users, TransactionTemplate transaction, Clock clock,
             ValueClient valueClient, QuestionnaireRepository questionnaires, ValueAssessmentRepository assessments,
             RecommendationService recommendations, RecommendationAgent recommendationAgent) {
         this.subscriptions = subscriptions;
         this.reminders = reminders;
         this.reminderService = reminderService;
+        this.reminderPreferences = reminderPreferences;
         this.runs = runs;
         this.builder = builder;
         this.client = client;
@@ -106,7 +110,8 @@ public class AnalysisService {
         if (subs.isEmpty()) {
             return Outcome.NOTHING_TO_ANALYZE;
         }
-        AnalysisRunRequest request = builder.build(userId, requestId, asOf, zone, subs, reminders.history(userId));
+        Integer leadDays = reminderPreferences.configured(userId).orElse(null);
+        AnalysisRunRequest request = builder.build(userId, requestId, asOf, zone, subs, reminders.history(userId), leadDays);
 
         AnalysisRunResponse response = client.run(request); // slow: outside any transaction
 

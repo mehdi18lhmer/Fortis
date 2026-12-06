@@ -64,6 +64,12 @@ public class PrivacyExportRepository {
                     SELECT id, provider, provider_account_id AS "account", status, scopes,
                            created_at AS "createdAt", last_sync_at AS "lastSyncAt", revoked_at AS "revokedAt"
                       FROM connections WHERE user_id = :u"""),
+            many("receiptForwardingAddresses", "x.\"createdAt\", x.id", """
+                    SELECT id, alias, created_at AS "createdAt", revoked_at AS "revokedAt"
+                      FROM receipt_forwarding_addresses WHERE user_id = :u"""),
+            one("reminderPreferences", """
+                    SELECT renewal_lead_days AS "renewalLeadDays", updated_at AS "updatedAt"
+                      FROM user_reminder_preferences WHERE user_id = :u"""),
             many("devices", "x.\"createdAt\", x.id", """
                     SELECT id, platform, usage_time_zone AS "timeZone", monitoring_started_on AS "monitoringStartedOn", last_seen_at AS "lastSeenAt", created_at AS "createdAt", revoked_at AS "revokedAt"
                       FROM devices WHERE user_id = :u"""),
@@ -131,7 +137,7 @@ public class PrivacyExportRepository {
                       FROM reminders WHERE user_id = :u"""),
             many("notifications", "x.\"createdAt\", x.id", """
                     SELECT id, type, due_at AS "dueAt", sent_at AS "sentAt", delivery_status AS "deliveryStatus",
-                           payload, created_at AS "createdAt"
+                           payload, created_at AS "createdAt", read_at AS "readAt"
                       FROM notifications WHERE user_id = :u"""),
             many("chatMessages", "x.\"createdAt\", x.id", """
                     SELECT m.id, m.session_id AS "sessionId", m.role, m.content, m.created_at AS "createdAt"

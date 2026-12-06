@@ -14,6 +14,7 @@ import { ApiSessionProvider } from "../src/api/session";
 import { LaunchIntro } from "../src/components/LaunchIntro";
 import { AccountProvider } from "../src/features/account/store";
 import { OutlookLoginPrompt } from "../src/features/connections/OutlookLoginPrompt";
+import { PushNotificationRouter } from "../src/features/notifications/PushNotificationRouter";
 import { SubscriptionsProvider } from "../src/features/subscriptions/store";
 import { isRtlLanguage, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
@@ -45,6 +46,7 @@ export default function RootLayout() {
       <ApiSessionProvider>
         <AccountProvider>
           <SubscriptionsProvider>
+            <PushNotificationRouter />
             <OutlookLoginPrompt />
             <StatusBar style="dark" />
             <Stack

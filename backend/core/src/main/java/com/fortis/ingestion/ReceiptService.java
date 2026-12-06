@@ -36,6 +36,8 @@ public class ReceiptService {
      */
     public static final String CONSENT_SOURCE = "DOCUMENT_UPLOAD";
     public static final String CONSENT_PURPOSE = "DISCOVERY";
+    public static final String FORWARDING_SOURCE = "EMAIL_RECEIPT";
+    public static final String FORWARDING_PROVIDER = "FORWARDING";
 
     private final ReceiptRepository repository;
     private final Workflows workflows;
@@ -97,16 +99,33 @@ public class ReceiptService {
     @Transactional
     public IntakeResult receive(UUID userId, ReceiptRequest request) {
         consents.requireActive(userId, CONSENT_SOURCE, CONSENT_PURPOSE);
-        Receipt candidate = Receipt.newReceipt(userId, request.idempotencyKey(), request.text(), clock.instant());
+        return intake(userId, request.idempotencyKey(), request.text(), "PASTED_TEXT", "app_paste", "UPLOAD");
+    }
+
+    /** Receives plain-text content normalized by the trusted inbound-mail adapter. */
+    @Transactional
+    public IntakeResult receiveForwarded(UUID userId, String messageId, String text) {
+        consents.requireActiveForProvider(userId, FORWARDING_SOURCE, CONSENT_PURPOSE, FORWARDING_PROVIDER);
+        if (messageId == null || messageId.isBlank() || messageId.length() > 200
+                || text == null || text.isBlank() || text.length() > ReceiptRequest.TEXT_MAX_LENGTH) {
+            throw new InvalidForwardedReceiptException();
+        }
+        return intake(userId, "forwarded-" + com.fortis.common.Sha256.hex(messageId), text,
+                "EMAIL_FORWARDING", "forwarding", "FORWARDING");
+    }
+
+    private IntakeResult intake(UUID userId, String idempotencyKey, String text, String sourceType,
+            String channel, String trigger) {
+        Receipt candidate = Receipt.newReceipt(userId, idempotencyKey, text, clock.instant());
 
         // One atomic call: either our candidate is saved, or we get the receipt that already
         // had this (user, key). Two parallel requests can never both be "created".
-        Receipt stored = repository.saveIfAbsent(candidate, request.text());
+        Receipt stored = repository.saveIfAbsent(candidate, text, sourceType, channel);
 
         if (stored.id().equals(candidate.id())) {
             // A new receipt: open a RECEIPT workflow, whose first job asks the Discovery worker to
             // extract it (ARCHITECTURE.md §3.6, §8.1).
-            workflows.start(Workflow.RECEIPT, userId, stored.id(), "UPLOAD", new OutboxEvent.New(
+            workflows.start(Workflow.RECEIPT, userId, stored.id(), trigger, new OutboxEvent.New(
                     "evidence-received:" + stored.id(), // stable key: adding it twice is harmless
                     OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
                     stored.id(),
