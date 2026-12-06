@@ -93,3 +93,23 @@ Google OAuth secrets belong in Auth0. Native Fortis stores the verified
 access token in its versioned SecureStore entry. When it expires, Fortis clears
 the entry and requires a new sign-in. Signing out waits for credential deletion
 and shows an error if the device reports a failure.
+
+### OAuth token encryption key rotation
+
+The backend keeps old and active AES-256-GCM keys outside PostgreSQL. Existing
+deployments using `FORTIS_TOKEN_ENCRYPTION_KEY` continue to use key version
+`v1`. For a rotation, configure `FORTIS_TOKEN_ENCRYPTION_KEYRING` with all
+required versions, for example `v1=<old-base64>;v2=<new-base64>`, and set
+`FORTIS_TOKEN_ACTIVE_KEY_VERSION=v2` on every backend instance. Keep the old
+key available until all corresponding rows have been rotated.
+
+After all normal instances are using the new active version, run exactly one
+backend instance with `FORTIS_TOKEN_ROTATION_RUN_ON_STARTUP=true`. It processes
+secrets in batches of 100; completed batches remain committed if the process is
+interrupted, and a later run resumes from the remaining old-version rows. The
+run fails on a missing key or invalid ciphertext instead of skipping that
+secret. Verify progress with
+`SELECT key_version, count(*) FROM connection_secrets GROUP BY key_version;`.
+Once complete, disable the run flag. Retain old keys until no live rows or
+retained database backups contain ciphertext encrypted with those versions.
+Never enable the run flag on every replica.
