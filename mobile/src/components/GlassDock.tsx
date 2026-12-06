@@ -23,6 +23,7 @@ export function GlassDock({ selected, onSelect }: { selected?: string; onSelect?
   const index = DOCK_ITEMS.findIndex(item => item.name === selected);
   const cellWidth = Math.max(0, width - 14) / DOCK_ITEMS.length;
   const position = useSharedValue(0);
+  const trailing = useSharedValue(0);
   const previousWidth = useRef(0);
   useEffect(() => {
     if (!width || index < 0) return;
@@ -31,9 +32,24 @@ export function GlassDock({ selected, onSelect }: { selected?: string; onSelect?
     position.set(previousWidth.current === width
       ? withSpring(target, { duration: 300, dampingRatio: 0.8, reduceMotion: ReduceMotion.System })
       : target);
+    trailing.set(previousWidth.current === width
+      ? withSpring(target, { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.System })
+      : target);
     previousWidth.current = width;
-  }, [cellWidth, index, position, width]);
-  const highlightStyle = useAnimatedStyle(() => ({ transform: [{ translateX: position.get() }] }));
+  }, [cellWidth, index, position, trailing, width]);
+  const highlightStyle = useAnimatedStyle(() => {
+    // The leading edge moves first, stretching the glass; the trailing edge catches up.
+    // Limit deformation on long jumps so the selection remains within the dock.
+    const end = cellWidth * (DOCK_ITEMS.length - 1);
+    const lead = Math.max(0, Math.min(end, position.get()));
+    const tail = Math.max(0, Math.min(end, trailing.get()));
+    const stretch = Math.min(Math.abs(lead - tail) / Math.max(cellWidth, 1), 0.45);
+    return { transform: [
+      { translateX: (lead + tail) / 2 },
+      { scaleX: 1 + stretch },
+      { scaleY: 1 - stretch * 0.12 },
+    ] };
+  });
   // Start opaque until the accessibility preference is known.
   const [opaque, setOpaque] = useState(true);
   useEffect(() => {
@@ -55,7 +71,7 @@ export function GlassDock({ selected, onSelect }: { selected?: string; onSelect?
   </Tap>);
   const highlight = width > 0 && index >= 0 ? <Animated.View pointerEvents="none"
     style={[styles.highlight, { width: cellWidth }, highlightStyle]}>
-    {glass ? <GlassView glassEffectStyle="regular" tintColor="#CDE4FF" colorScheme="light" style={styles.highlightFill} />
+    {glass ? <GlassView glassEffectStyle="clear" tintColor="#9BCCFF88" colorScheme="light" style={styles.highlightFill} />
       : <View style={[styles.highlightFill, styles.selected]} />}
   </Animated.View> : null;
   const onLayout = (event: import("react-native").LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
