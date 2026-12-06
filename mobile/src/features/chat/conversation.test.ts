@@ -12,6 +12,9 @@ const reply = (over: Partial<ChatReply> = {}): ChatReply => ({
 });
 
 describe("chat with Fori", () => {
+  it("keeps the usage tool provenance on an answer", () => {
+    expect(toolLabels(["get_usage_summary"])).toEqual(["chat.tools.usage"]);
+  });
   it("adds the question, waits, then shows the answer with the facts it used", () => {
     const asked = chatReducer(initialChat, { type: "send", id: "q-1", text: "  How much for Spotify?  " });
     expect(asked.pending).toBe(true);
@@ -191,5 +194,25 @@ describe("answer text", () => {
     const parts = answerParts("- **Totals**  \n  - Monthly: 442.23 MAD  \n  - Yearly: 5306.76 MAD");
     expect(parts.map((p) => p.text).join("")).toBe("• Totals\n• Monthly: 442.23 MAD\n• Yearly: 5306.76 MAD");
     expect(parts[1]).toEqual({ text: "Totals", bold: true });
+  });
+});
+
+describe("after a voice call (ADR 0010)", () => {
+  it("shows the backend's conversation, with the spoken questions and answers, instead of the old screen", () => {
+    const before = chatReducer(initialChat, { type: "send", id: "q", text: "typed before the call" });
+    const answered = chatReducer(before, {
+      type: "reply",
+      reply: { sessionId: "session-1", messageId: "m1", answer: "Hi", toolsUsed: [], fallback: false, actions: [] },
+    });
+    const withNotice = chatReducer(answered, { type: "notice", id: "e", key: "chat.call.failed" });
+
+    const after = chatReducer(withNotice, { type: "reload", history: HISTORY });
+    expect(after.sessionId).toBe("session-9");
+    expect(after.items.map((i) => i.id)).toEqual(HISTORY.messages.map((m) => m.id));
+  });
+
+  it("does not replace the chat while a typed question is still waiting for its answer", () => {
+    const waiting = chatReducer(initialChat, { type: "send", id: "q", text: "still waiting" });
+    expect(chatReducer(waiting, { type: "reload", history: HISTORY })).toBe(waiting);
   });
 });

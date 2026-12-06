@@ -320,7 +320,9 @@
     "deleteFailed": "Impossible de supprimer vos données. Vérifiez votre connexion et réessayez.",
     "deletedTitle": "Vos données ont été supprimées",
     "deletedBody": "Votre compte Fortis et tout son contenu ont été effacés. Le texte des reçus déjà envoyé au service d’IA suit les règles de conservation de ce service.",
-    "devAccount": "Compte développeur"
+    "devAccount": "Compte développeur",
+    "voice": "Appels vocaux avec Fori",
+    "voiceFailed": "Impossible de modifier les appels vocaux. Réessayez."
   },
   "auth": {
     "createTitle": "Créez votre compte",
@@ -773,7 +775,8 @@
       "spending": "tes dépenses",
       "prices": "prix officiels",
       "discoveries": "reçus à vérifier",
-      "activity": "le travail récent des agents"
+      "activity": "le travail récent des agents",
+      "usage": "l’activité observée sur vos appareils"
     },
     "newChat": "Nouvelle discussion",
     "newChatTitle": "Commencer une nouvelle discussion ?",
@@ -794,15 +797,23 @@
       "rateLimited": "Trop de vérifications de prix en une heure. Réessayez plus tard.",
       "followUp": "Quels sont les prix officiels de {{provider}} ?"
     },
-    "voice": {
-      "listen": "Poser à voix haute",
-      "listening": "J'écoute… touchez pour arrêter",
-      "speak": "Lire à voix haute",
-      "stop": "Arrêter la lecture",
-      "denied": "Fortis a besoin de l'accès au micro et à la reconnaissance vocale. Vous pouvez les autoriser dans Réglages.",
-      "notOnPhone": "Votre téléphone ne peut pas transcrire cette langue sur l'appareil, la voix est donc désactivée. Votre voix n'est jamais envoyée à un serveur.",
-      "noSpeech": "Je n'ai rien entendu. Touchez le micro et réessayez.",
-      "failed": "La voix n'a pas fonctionné cette fois. Vous pouvez écrire votre question."
+    "call": {
+      "start": "Appeler Fori",
+      "connecting": "Appel de Fori…",
+      "ending": "Fin de l’appel…",
+      "listening": "En appel avec Fori · Fori écoute",
+      "speaking": "Fori parle…",
+      "end": "Raccrocher",
+      "typingOff": "La saisie est désactivée pendant l'appel",
+      "firstMessage": "Bonjour, je suis Fori. Que voulez-vous savoir sur vos abonnements ?",
+      "consentTitle": "Parler à Fori à voix haute ?",
+      "consentBody": "Pendant un appel, votre voix est envoyée à Vapi, notre partenaire vocal, et à ses services de parole Deepgram et ElevenLabs, qui peuvent être situés hors du Maroc. Ils transforment votre voix en texte et les réponses de Fori en voix : ils voient donc aussi les réponses de Fori sur vos abonnements, comme les noms et les montants. Fortis demande à Vapi de ne pas enregistrer les appels. Les questions et réponses sont gardées dans ce chat comme les messages écrits. Vous pouvez désactiver la voix à tout moment dans Profil › Confidentialité.",
+      "consentAgree": "J'accepte",
+      "consentNeeded": "Les appels vocaux demandent d'abord votre accord. Touchez à nouveau le bouton d'appel pour le voir.",
+      "unavailable": "Les appels vocaux avec Fori ne sont pas disponibles pour le moment. Vous pouvez écrire votre question.",
+      "rateLimited": "Vous avez lancé beaucoup d'appels cette heure-ci. Réessayez plus tard.",
+      "micDenied": "Fortis a besoin du micro pour un appel. Vous pouvez l'autoriser dans les Réglages.",
+      "failed": "L'appel n'a pas fonctionné cette fois. Vous pouvez écrire votre question."
     }
   }
 }

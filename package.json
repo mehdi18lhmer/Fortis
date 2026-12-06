@@ -31,6 +31,13 @@
       "ws@>=7.0.0 <7.5.14": "7.5.14",
       "ws@>=8.0.0 <8.23.0": "8.23.1",
       "vite@>=8.3.0 <8.3.3": "8.3.3"
+    },
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "@vapi-ai/react-native>@daily-co/react-native-daily-js": "0.88",
+        "@vapi-ai/react-native>@daily-co/react-native-webrtc": "124.0.6-daily.2",
+        "@vapi-ai/react-native>@react-native-async-storage/async-storage": "2"
+      }
     }
   }
 }

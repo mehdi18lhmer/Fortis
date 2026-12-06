@@ -65,8 +65,11 @@ public class PrivacyExportRepository {
                            created_at AS "createdAt", last_sync_at AS "lastSyncAt", revoked_at AS "revokedAt"
                       FROM connections WHERE user_id = :u"""),
             many("devices", "x.\"createdAt\", x.id", """
-                    SELECT id, platform, last_seen_at AS "lastSeenAt", created_at AS "createdAt", revoked_at AS "revokedAt"
+                    SELECT id, platform, usage_time_zone AS "timeZone", monitoring_started_on AS "monitoringStartedOn", last_seen_at AS "lastSeenAt", created_at AS "createdAt", revoked_at AS "revokedAt"
                       FROM devices WHERE user_id = :u"""),
+            many("deviceUsageApps", "x.\"deviceId\", x.\"serviceId\"", """
+                    SELECT device_id AS "deviceId", service_id AS "serviceId", subscription_id AS "subscriptionId"
+                      FROM device_usage_apps WHERE user_id = :u"""),
             many("subscriptions", "x.\"createdAt\", x.id", """
                     SELECT s.id, m.normalized_name AS merchant, s.plan, s.amount::text AS amount, s.currency,
                            s.billing_cycle AS "billingCycle", s.billing_interval_count AS "billingIntervalCount",
@@ -93,7 +96,9 @@ public class PrivacyExportRepository {
                       FROM discovery_candidates WHERE user_id = :u"""),
             many("usage", "x.day, x.merchant, x.\"deviceId\"", """
                     SELECT u.day, m.normalized_name AS merchant, u.observed_seconds AS "observedSeconds",
-                           u.coverage, u.quality, u.device_id AS "deviceId"
+                           u.coverage, u.quality, u.device_id AS "deviceId", u.service_id AS "serviceId",
+                           u.subscription_id AS "subscriptionId", u.source, u.time_zone AS "timeZone",
+                           u.day_coverage AS "dayCoverage", u.event_id AS "eventId"
                       FROM usage_daily u LEFT JOIN merchants m ON m.id = u.merchant_id
                      WHERE u.user_id = :u"""),
             many("questionnaires", "x.\"createdAt\", x.id", """
