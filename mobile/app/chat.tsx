@@ -7,9 +7,10 @@
 //   - the conversation is kept: the latest one loads when the chat opens; "New chat" deletes it.
 //   - buttons under an answer let the user ask another agent to work (a price check, the review screen).
 //     The backend chooses them by fixed rules; only the user's tap starts anything.
-//   - voice: the phone listens (on-device recognition only) and Fori reads answers out loud.
+//
+// ADR 0010: voice is a Vapi call. Vapi hears the user and speaks Fori's answers; the answers come from the same
+// chat as typed questions and stay in this conversation. The first call asks for the voice consent.
 import type { ApiChatAction } from "@fortis/contracts";
-import * as Speech from "expo-speech";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -21,11 +22,14 @@ import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { IconButton, PrimaryButton, ScreenHeader, SkyBackground, TopScrim } from "../src/components/ui";
-import { askFori, deleteChat, fetchLatestChat } from "../src/features/chat/api";
+import { askFori, deleteChat, fetchLatestChat, startVoiceCall } from "../src/features/chat/api";
 import {
   MAX_MESSAGE_LENGTH, answerParts, canSend, chatErrorKey, chatReducer, foriPose, initialChat, type ChatItem, type ChatState,
 } from "../src/features/chat/conversation";
-import { listenOptions, recognizer, speakableText, speechLanguage, transcriptOf, voiceErrorKey } from "../src/features/chat/voice";
+import {
+  VoiceStartGate, VAPI_ASSISTANT_ID, VOICE_CONSENT, callErrorKey, callOverrides, createVoiceClient, hasVoiceConsent, voiceAvailable, type VoiceClient,
+} from "../src/features/chat/voice";
+import { grantConsent, listConsents } from "../src/features/consents/api";
 import { fetchPriceCheck, requestPriceCheck } from "../src/features/price-check/api";
 import { getLanguage, t } from "../src/i18n";
 import { colors } from "../src/theme";
@@ -49,12 +53,13 @@ function actionLabel(action: ApiChatAction): string {
   }
 }
 
+/** A voice call with Fori: none, starting (consent, token, connecting), or on. */
+type CallState = "idle" | "starting" | "live" | "ending";
+
 const WORK_TEXT = { working: "chat.work.checking", done: "chat.work.done", failed: "chat.work.failed", rateLimited: "chat.work.rateLimited" } as const;
 
-function Bubble({ item, speaking, onSpeak, onAction }: {
+function Bubble({ item, onAction }: {
   item: ChatItem;
-  speaking: boolean;
-  onSpeak: (item: Extract<ChatItem, { role: "fori" }>) => void;
   onAction: (messageId: string, action: ApiChatAction) => void;
 }) {
   if (item.role === "user") {
@@ -88,25 +93,11 @@ function Bubble({ item, speaking, onSpeak, onAction }: {
             ? t("chat.fallback")
             : answerParts(item.text).map((part, i) => (part.bold ? <T key={i} size={15} lh={1.45} weight="semibold">{part.text}</T> : part.text))}
         </T>
-        <View style={styles.bubbleFoot}>
-          {item.tools.length > 0 ? (
-            <T size={12} lh={1.4} color={colors.muted} style={{ flex: 1 }}>
-              {t("chat.basedOn", { facts: item.tools.map((key) => t(key)).join(" · ") })}
-            </T>
-          ) : <View style={{ flex: 1 }} />}
-          {item.text !== null ? (
-            <Tap
-              onPress={() => onSpeak(item)}
-              haptics="selection"
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={speaking ? t("chat.voice.stop") : t("chat.voice.speak")}
-              accessibilityState={{ selected: speaking }}
-            >
-              <Icon name={speaking ? "pause" : "speaker"} size={18} color={speaking ? colors.primary : colors.muted} />
-            </Tap>
-          ) : null}
-        </View>
+        {item.tools.length > 0 ? (
+          <T size={12} lh={1.4} color={colors.muted} style={{ marginTop: 6 }}>
+            {t("chat.basedOn", { facts: item.tools.map((key) => t(key)).join(" · ") })}
+          </T>
+        ) : null}
       </View>
       {item.actions.map((action) => (
         <Tap
@@ -130,8 +121,11 @@ export default function Chat() {
   const { status, session } = useApiSession();
   const [state, dispatch] = useReducer(chatReducer, initialChat);
   const [text, setText] = useState("");
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
+  const [call, setCall] = useState<CallState>("idle");
+  const [foriSpeaking, setForiSpeaking] = useState(false);
+  const voice = useRef<VoiceClient | null>(null);
+  // Keep cancelled SDK starts isolated until they settle; stale events cannot reach a new call.
+  const callAttempt = useRef(new VoiceStartGate());
   const scroll = useRef<ScrollView>(null);
   const ids = useRef(0);
   // The latest state for async work (a price check, a voice answer) that outlives the render it started in.
@@ -144,10 +138,16 @@ export default function Chat() {
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
+    const gate = callAttempt.current;
     return () => {
       mounted.current = false;
-      Speech.stop();
-      recognizer()?.abort();
+      gate.cancel();
+      const client = voice.current;
+      voice.current = null;
+      if (client) {
+        client.removeAllListeners();
+        void client.stop();
+      }
     };
   }, []);
 
@@ -166,29 +166,10 @@ export default function Chat() {
     return () => controller.abort();
   }, [status, session, nextId]);
 
-  // ---- Fori speaks ----
-  const speak = useCallback((id: string, answer: string) => {
-    Speech.stop();
-    setSpeakingId(id);
-    const done = () => {
-      if (mounted.current) setSpeakingId((current) => (current === id ? null : current));
-    };
-    Speech.speak(speakableText(answer), { language: speechLanguage(getLanguage()), onDone: done, onStopped: done, onError: done });
-  }, []);
-
-  const toggleSpeak = (item: Extract<ChatItem, { role: "fori" }>) => {
-    if (speakingId === item.id) {
-      Speech.stop();
-      setSpeakingId(null);
-    } else if (item.text) {
-      speak(item.id, item.text);
-    }
-  };
-
   // ---- asking ----
   // `afterWork`: asked by the app right after an agent finished; `latest` may not have caught up with
   // that yet, so only the reducer's own check (one question at a time) applies.
-  const ask = useCallback(async (question: string, options: { spoken?: boolean; afterWork?: boolean } = {}) => {
+  const ask = useCallback(async (question: string, options: { afterWork?: boolean } = {}) => {
     const now = latest.current;
     if (!canSend(question, !options.afterWork && (now.pending || now.working))) return;
     haptic("light");
@@ -198,12 +179,10 @@ export default function Chat() {
       const reply = await askFori(session, { sessionId: latest.current.sessionId, message: question.trim() });
       if (!mounted.current) return;
       dispatch({ type: "reply", reply });
-      // A question asked out loud gets its answer out loud: a voice conversation.
-      if (options.spoken && !reply.fallback && reply.answer.trim()) speak(reply.messageId, reply.answer);
     } catch (error) {
       if (mounted.current) dispatch({ type: "fail", id: nextId("e"), key: chatErrorKey(error) });
     }
-  }, [session, nextId, speak]);
+  }, [session, nextId]);
 
   // ---- buttons: another agent works for the user ----
   const checkPrices = async (messageId: string, action: ApiChatAction) => {
@@ -257,8 +236,6 @@ export default function Chat() {
         text: t("chat.newChatConfirm"),
         style: "destructive",
         onPress: async () => {
-          Speech.stop();
-          setSpeakingId(null);
           const sessionId = latest.current.sessionId;
           try {
             if (sessionId) await deleteChat(session, sessionId);
@@ -275,70 +252,136 @@ export default function Chat() {
     ]);
   };
 
-  // ---- the user speaks (on the phone only) ----
-  const voice = recognizer();
-  const heard = useRef("");
-  const askRef = useRef(ask);
-  useEffect(() => {
-    askRef.current = ask;
-  }, [ask]);
-  useEffect(() => {
-    if (!voice) return;
-    const subs = [
-      voice.addListener("result", (event) => {
-        const words = transcriptOf(event);
-        heard.current = words;
-        if (mounted.current) setText(words);
-      }),
-      voice.addListener("error", (event) => {
-        heard.current = "";
-        if (!mounted.current) return;
-        setListening(false);
-        const key = voiceErrorKey(event.error);
-        if (key) dispatch({ type: "notice", id: nextId("e"), key });
-      }),
-      voice.addListener("end", () => {
-        if (!mounted.current) return;
-        setListening(false);
-        const words = heard.current;
-        heard.current = "";
-        if (words) void askRef.current(words, { spoken: true });
-      }),
-    ];
-    return () => subs.forEach((s) => s.remove());
-  }, [voice, nextId]);
+  // ---- a voice call with Fori (ADR 0010) ----
+  const canCall = voiceAvailable();
 
-  const toggleListening = async () => {
-    if (!voice) return;
-    if (listening) {
-      voice.stop(); // "end" follows and sends what was heard
-      return;
-    }
-    Speech.stop();
-    setSpeakingId(null);
-    const permission = await voice.requestPermissionsAsync();
-    if (!mounted.current) return;
-    if (!permission.granted) {
-      dispatch({ type: "notice", id: nextId("e"), key: "chat.voice.denied" });
-      return;
-    }
-    // Never let the phone send the voice to a server: without on-device recognition, voice stays off.
-    if (!voice.supportsOnDeviceRecognition()) {
-      dispatch({ type: "notice", id: nextId("e"), key: "chat.voice.notOnPhone" });
-      return;
-    }
+  /** After a call, the backend has the spoken questions and answers: show its conversation. */
+  const reloadAfterCall = useCallback(() => {
+    fetchLatestChat(session)
+      .then((history) => {
+        if (mounted.current) dispatch({ type: "reload", history });
+      })
+      .catch(() => {
+        if (mounted.current) dispatch({ type: "notice", id: nextId("e"), key: "chat.errorHistory" });
+      });
+  }, [session, nextId]);
+
+  const client = useCallback((attempt: number): VoiceClient | null => {
+    // Each attempt owns its client. Late events and cleanup can never affect a newer call.
+    voice.current?.removeAllListeners();
+    voice.current = null;
+    const created = createVoiceClient();
+    if (!created) return null;
+    const current = () => mounted.current && voice.current === created && callAttempt.current.isCurrent(attempt);
+    created.on("call-start", () => {
+      if (current()) setCall("live");
+    });
+    created.on("speech-start", () => {
+      if (current()) setForiSpeaking(true);
+    });
+    created.on("speech-end", () => {
+      if (current()) setForiSpeaking(false);
+    });
+    created.on("call-end", () => {
+      if (!current()) return;
+      created.removeAllListeners();
+      voice.current = null;
+      callAttempt.current.cancel();
+      setCall("idle");
+      setForiSpeaking(false);
+      reloadAfterCall();
+    });
+    created.on("error", (error) => {
+      if (!current()) return;
+      callAttempt.current.cancel();
+      // The SDK reports a failed start here (it does not throw), and may stay "started" after one, so the next
+      // call gets a fresh client.
+      created.removeAllListeners();
+      if (voice.current === created) voice.current = null;
+      void Promise.resolve(created.stop()).catch(() => undefined);
+      if (!mounted.current) return;
+      setCall("idle");
+      setForiSpeaking(false);
+      dispatch({ type: "notice", id: nextId("e"), key: callErrorKey(error) });
+    });
+    voice.current = created;
+    return created;
+  }, [nextId, reloadAfterCall]);
+
+  /** The voice consent, asked in plain words the first time. Resolves true once it is stored. */
+  const voiceConsent = async (): Promise<boolean> => {
+    if (!session) return false;
+    if (hasVoiceConsent(await listConsents(session))) return true;
+    const agreed = await new Promise<boolean>((resolve) => {
+      Alert.alert(t("chat.call.consentTitle"), t("chat.call.consentBody"), [
+        { text: t("common.cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("chat.call.consentAgree"), onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+    if (!agreed) return false;
+    await grantConsent(session, VOICE_CONSENT);
+    return true;
+  };
+
+  const startCall = async () => {
+    if (call !== "idle" || state.pending || state.working) return;
+    const attempt = callAttempt.current.begin();
+    if (attempt === null) return;
+    const vapi = client(attempt);
+    if (!vapi) { callAttempt.current.finish(attempt); return; }
     haptic("medium");
-    heard.current = "";
-    setText("");
-    setListening(true);
-    voice.start(listenOptions(getLanguage()));
+    setCall("starting");
+    const stopped = () => !mounted.current || !callAttempt.current.isCurrent(attempt);
+    try {
+      if (!(await voiceConsent())) {
+        if (mounted.current) setCall("idle");
+        return;
+      }
+      if (stopped()) return;
+      const language = getLanguage();
+      const { voiceToken } = await startVoiceCall(session, { sessionId: latest.current.sessionId, language });
+      if (stopped()) return;
+      await vapi.start(VAPI_ASSISTANT_ID, callOverrides(voiceToken, language, t("chat.call.firstMessage")));
+      if (stopped()) await vapi.stop();
+    } catch (error) {
+      if (stopped()) return;
+      callAttempt.current.cancel();
+      await Promise.resolve(vapi.stop()).catch(() => undefined);
+      if (mounted.current) dispatch({ type: "notice", id: nextId("e"), key: callErrorKey(error) });
+    } finally {
+      callAttempt.current.finish(attempt);
+      if (stopped()) {
+        vapi.removeAllListeners();
+        if (voice.current === vapi) voice.current = null;
+        if (mounted.current) setCall("idle");
+      }
+    }
+  };
+
+  const endCall = () => {
+    if (call === "ending") return;
+    haptic("light");
+    const wasStarting = call === "starting";
+    callAttempt.current.cancel();
+    const vapi = voice.current;
+    voice.current = null;
+    vapi?.removeAllListeners();
+    setForiSpeaking(false);
+    setCall("ending");
+    // A pending start keeps the gate locked until its own finally block runs.
+    void Promise.resolve(vapi?.stop()).catch(() => undefined).finally(() => {
+      if (!wasStarting && mounted.current) {
+        setCall("idle");
+        reloadAfterCall();
+      }
+    });
   };
 
   const header = (
     <ScreenHeader
       title={t("chat.title")}
       left={<IconButton icon="close" label={t("common.close")} onPress={close} />}
-      right={status === "signedIn" && state.items.length > 0 ? <IconButton icon="plus" label={t("chat.newChat")} onPress={newChat} /> : null}
+      right={status === "signedIn" && state.items.length > 0 && call === "idle" ? <IconButton icon="plus" label={t("chat.newChat")} onPress={newChat} /> : null}
     />
   );
 
@@ -367,10 +410,11 @@ export default function Chat() {
     );
   }
 
-  const pose = state.loaded ? foriPose(state) : "read";
+  const inCall = call !== "idle";
+  const pose = inCall ? (foriSpeaking ? "point" : "read") : state.loaded ? foriPose(state) : "read";
   const empty = state.items.length === 0;
   const busy = state.pending || state.working;
-  const sendable = canSend(text, busy) && !listening;
+  const sendable = canSend(text, busy) && !inCall;
 
   return (
     <View style={styles.screen}>
@@ -416,7 +460,7 @@ export default function Chat() {
 
           <View style={styles.thread}>
             {state.items.map((item) => (
-              <Bubble key={item.id} item={item} speaking={speakingId === item.id} onSpeak={toggleSpeak} onAction={onAction} />
+              <Bubble key={item.id} item={item} onAction={onAction} />
             ))}
             {state.pending ? (
               <View style={[styles.bubble, styles.fori]} accessibilityLiveRegion="polite">
@@ -427,29 +471,40 @@ export default function Chat() {
         </ScrollView>
 
         <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          {inCall ? (
+            <View style={styles.callBar} accessibilityLiveRegion="polite">
+              <View style={styles.callDot} />
+              <T size={14} weight="medium" color={colors.ink} style={{ flex: 1 }}>
+                {call === "ending" ? t("chat.call.ending") : call === "starting" ? t("chat.call.connecting") : foriSpeaking ? t("chat.call.speaking") : t("chat.call.listening")}
+              </T>
+              <Tap onPress={endCall} disabled={call === "ending"} haptics="none" style={styles.endCall} accessibilityRole="button" accessibilityLabel={t("chat.call.end")}>
+                <T size={14} weight="semibold" color={colors.white}>{t("chat.call.end")}</T>
+              </Tap>
+            </View>
+          ) : null}
           <View style={styles.inputRow}>
-            {voice ? (
+            {canCall ? (
               <Tap
-                onPress={() => void toggleListening()}
-                disabled={busy}
+                onPress={() => void startCall()}
+                disabled={busy || inCall}
                 haptics="none"
                 pressScale={0.9}
-                style={[styles.mic, listening && styles.micOn, busy && styles.sendOff]}
+                style={[styles.mic, (busy || inCall) && styles.sendOff]}
                 accessibilityRole="button"
-                accessibilityLabel={listening ? t("chat.voice.listening") : t("chat.voice.listen")}
-                accessibilityState={{ selected: listening, disabled: busy }}
+                accessibilityLabel={t("chat.call.start")}
+                accessibilityState={{ disabled: busy || inCall }}
               >
-                <Icon name="mic" size={20} color={listening ? colors.white : colors.primary} strokeWidth={2.2} />
+                <Icon name="call" size={20} color={colors.primary} strokeWidth={2.2} />
               </Tap>
             ) : null}
             <TextInput
               value={text}
               onChangeText={setText}
-              placeholder={listening ? t("chat.voice.listening") : t("chat.placeholder")}
+              placeholder={inCall ? t("chat.call.typingOff") : t("chat.placeholder")}
               placeholderTextColor={colors.muted}
               style={styles.input}
               multiline
-              editable={!listening}
+              editable={!inCall}
               maxLength={MAX_MESSAGE_LENGTH}
               accessibilityLabel={t("chat.placeholder")}
             />
@@ -490,7 +545,6 @@ const styles = StyleSheet.create({
   user: { alignSelf: "flex-end", backgroundColor: colors.primary, borderBottomRightRadius: 6 },
   foriBlock: { alignSelf: "flex-start", maxWidth: "86%", gap: 8 },
   fori: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: colors.white, borderBottomLeftRadius: 6 },
-  bubbleFoot: { flexDirection: "row", alignItems: "flex-end", gap: 10, marginTop: 6 },
   action: {
     flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 14,
     borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
@@ -508,7 +562,12 @@ const styles = StyleSheet.create({
     width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center",
     backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
   },
-  micOn: { backgroundColor: colors.danger, borderColor: colors.danger },
+  callBar: {
+    flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10, paddingVertical: 8, paddingLeft: 14, paddingRight: 8,
+    borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
+  },
+  callDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
+  endCall: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.danger },
   send: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
   sendOff: { backgroundColor: colors.primaryPale },
 });

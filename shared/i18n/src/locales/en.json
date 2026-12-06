@@ -320,7 +320,9 @@
     "deleteFailed": "Couldn’t delete your data. Check your connection and try again.",
     "deletedTitle": "Your data was deleted",
     "deletedBody": "Your Fortis account and everything in it are gone. Receipt text already sent to the AI service follows that service’s own retention rules.",
-    "devAccount": "Developer account"
+    "devAccount": "Developer account",
+    "voice": "Voice calls with Fori",
+    "voiceFailed": "Couldn't change voice calls. Please try again."
   },
   "auth": {
     "createTitle": "Create your account",
@@ -773,7 +775,8 @@
       "spending": "your spending",
       "prices": "official prices",
       "discoveries": "receipts to review",
-      "activity": "the agents' recent work"
+      "activity": "the agents' recent work",
+      "usage": "observed device activity"
     },
     "newChat": "New chat",
     "newChatTitle": "Start a new chat?",
@@ -794,15 +797,23 @@
       "rateLimited": "Too many price checks in the last hour. Please try again later.",
       "followUp": "What are the official prices for {{provider}}?"
     },
-    "voice": {
-      "listen": "Ask by voice",
-      "listening": "Listening… tap to stop",
-      "speak": "Read aloud",
-      "stop": "Stop reading",
-      "denied": "Fortis needs microphone and speech permission. You can allow them in Settings.",
-      "notOnPhone": "Your phone can't turn speech into text on the device for this language, so voice is off. Your voice is never sent to a server.",
-      "noSpeech": "I didn't hear anything. Tap the mic and try again.",
-      "failed": "Voice didn't work this time. You can type your question."
+    "call": {
+      "start": "Call Fori",
+      "connecting": "Calling Fori…",
+      "ending": "Ending call…",
+      "listening": "On a call with Fori · Fori is listening",
+      "speaking": "Fori is speaking…",
+      "end": "End",
+      "typingOff": "Typing is off during the call",
+      "firstMessage": "Hi, I'm Fori. What would you like to know about your subscriptions?",
+      "consentTitle": "Talk to Fori by voice?",
+      "consentBody": "During a call, your voice goes to Vapi, our voice partner, and to its speech services Deepgram and ElevenLabs, which may be outside Morocco. They turn your voice into text and Fori's answers into speech, so they also see Fori's answers about your subscriptions, such as names and amounts. Fortis asks Vapi not to record calls. The questions and answers are kept in this chat like typed ones. You can turn voice off at any time in Profile › Privacy.",
+      "consentAgree": "I agree",
+      "consentNeeded": "Voice calls need your consent first. Tap the call button again to see it.",
+      "unavailable": "Voice calls with Fori aren't available right now. You can type your question.",
+      "rateLimited": "You've started a lot of calls this hour. Please try again later.",
+      "micDenied": "Fortis needs the microphone for a call. You can allow it in Settings.",
+      "failed": "The call didn't work this time. You can type your question."
     }
   }
 }

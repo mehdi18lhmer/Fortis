@@ -18,11 +18,12 @@ const TOOL_LABELS: Record<string, string> = {
   research_plan_options: "chat.tools.prices",
   get_pending_discoveries: "chat.tools.discoveries",
   get_agent_activity: "chat.tools.activity",
+  get_usage_summary: "chat.tools.usage",
 };
 
 export type ChatErrorKey =
   | "chat.errorRateLimited" | "chat.errorOffline" | "chat.errorSignedOut" | "chat.errorGeneric" | "chat.errorHistory"
-  | "chat.voice.denied" | "chat.voice.notOnPhone" | "chat.voice.noSpeech" | "chat.voice.failed";
+  | "chat.call.consentNeeded" | "chat.call.unavailable" | "chat.call.rateLimited" | "chat.call.micDenied" | "chat.call.failed";
 
 /** Another agent working because the user tapped a button (today: the Research Agent's price check). */
 export type WorkState = "working" | "done" | "failed" | "rateLimited";
@@ -64,6 +65,7 @@ export type ChatAction =
   | { type: "reply"; reply: ChatReply }
   | { type: "fail"; id: string; key: ChatErrorKey }
   | { type: "load"; history: ApiChatHistory }
+  | { type: "reload"; history: ApiChatHistory }
   | { type: "loadFailed"; id: string }
   | { type: "reset" }
   | { type: "useAction"; messageId: string; action: ApiChatAction }
@@ -104,6 +106,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "load":
       // A question asked while the history was loading wins: never drop what the user just typed.
       if (state.items.length > 0) return { ...state, loaded: true };
+      return { ...state, loaded: true, sessionId: action.history.sessionId ?? undefined, items: itemsFromHistory(action.history) };
+    case "reload":
+      // After a voice call: the backend kept the spoken questions and answers; show its conversation as it is.
+      if (state.pending) return state;
       return { ...state, loaded: true, sessionId: action.history.sessionId ?? undefined, items: itemsFromHistory(action.history) };
     case "loadFailed":
       return { ...state, loaded: true, items: [...state.items, { id: action.id, role: "error", key: "chat.errorHistory" }] };
