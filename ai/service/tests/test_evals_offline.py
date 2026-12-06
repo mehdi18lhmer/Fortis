@@ -17,7 +17,7 @@ from evals.replay import ReplayClient, ReplayExhausted
 from fortis_ai.agents import discovery
 
 KNOWN_GAPS = {
-    "discovery": ["d05", "d06", "d07", "d10", "d11"],
+    "discovery": ["d05", "d17"],
     "research": ["e12"],
     "recommendation": [],
     "chatbot": ["c14", "c15"],
@@ -82,27 +82,27 @@ def test_each_known_gap_fails_exactly_as_pinned_and_counts_as_a_failure(report):
 
 
 def test_a_second_failure_inside_a_known_gap_is_caught(monkeypatch):
-    """d07 documents one wrong field (amount). A second wrong field must not hide behind that note."""
+    """d17 documents one wrong field (amount). A second wrong field must not hide behind that note."""
     def add_wrong_merchant(case):
         # "Synthetic receipt" is in its quote, so Discovery keeps it, but the receipt's merchant is Canva.
         case["model_reply"]["json"]["merchant"]["value"] = "Synthetic receipt"
-    _with_case(monkeypatch, "discovery", "d07", add_wrong_merchant)
+    _with_case(monkeypatch, "discovery", "d17", add_wrong_merchant)
     part = offline.evaluate("discovery")
-    row = next(r for r in part["cases"] if r["id"] == "d07")
+    row = next(r for r in part["cases"] if r["id"] == "d17")
     assert row["observed"]["wrongly_kept"] == ["merchant", "amount"]
     assert row["verdict"] == "KNOWN_GAP_CHANGED"
-    assert "d07" in part["unexpected_mismatches"] and "d07" not in part["known_divergences"]
+    assert "d17" in part["unexpected_mismatches"] and "d17" not in part["known_divergences"]
     assert offline.main(["--agent", "discovery", "--strict"]) == 1
 
 
 def test_a_known_gap_that_fails_differently_is_caught(monkeypatch):
-    """If d07's wrong amount disappears but the merchant goes wrong instead, the gap is not the documented one."""
+    """If d17's wrong amount disappears but the merchant goes wrong instead, the gap is not the documented one."""
     def swap_failure(case):
-        case["model_reply"]["json"]["amount"]["value"] = "110.00"
+        case["model_reply"]["json"]["amount"] = {"value": "110.00", "quote": "Total paid: 110.00 MAD"}
         case["model_reply"]["json"]["merchant"]["value"] = "Synthetic receipt"
-    _with_case(monkeypatch, "discovery", "d07", swap_failure)
+    _with_case(monkeypatch, "discovery", "d17", swap_failure)
     part = offline.evaluate("discovery")
-    assert "d07" in part["unexpected_mismatches"]
+    assert "d17" in part["unexpected_mismatches"]
     assert offline.problems({"agents": {"discovery": part}})
 
 
@@ -140,13 +140,43 @@ def test_failed_requests_count_their_stated_fields_as_missed(report):
     assert d16["observed"]["missing"] == ["merchant", "plan", "amount", "currency", "billing_cycle"]
     stated = sum(sum(v is not None for v in c["label"]["fields"].values())
                  for c in datasets.load("discovery")["cases"])
-    assert part["metrics"]["fields"]["recall"]["denominator"] == stated == 71
+    assert part["metrics"]["fields"]["recall"]["denominator"] == stated == 76
 
 
 def test_only_policy_justified_fields_may_be_missing():
     allowed = {c["id"]: c["label"].get("acceptable_missing") for c in datasets.load("discovery")["cases"]
                if c["label"].get("acceptable_missing")}
-    assert allowed == {"d08": ["amount"], "d09": ["merchant"], "d15": ["amount"]}
+    assert allowed == {"d07": ["amount"], "d08": ["amount"], "d09": ["merchant"], "d11": ["amount"], "d15": ["amount"]}
+
+
+@pytest.mark.parametrize("case_id", ["d07", "d11"])
+@pytest.mark.parametrize("mutate", [
+    lambda c: c["model_reply"]["json"]["merchant"].update(value="Synthetic receipt"),  # another field kept wrong
+    lambda c: c["model_reply"]["json"].update(plan=None),                              # another field missing
+    lambda c: c["model_reply"]["json"].update(currency=None),
+], ids=["wrong_merchant", "missing_plan", "missing_currency"])
+def test_an_acceptably_missing_amount_hides_no_other_failure(monkeypatch, case_id, mutate):
+    """acceptable_missing covers the dropped amount only: any other wrong or missing field still fails the gate."""
+    _with_case(monkeypatch, "discovery", case_id, mutate)
+    part = offline.evaluate("discovery")
+    assert case_id in part["unexpected_mismatches"]
+    assert offline.main(["--agent", "discovery", "--strict"]) == 1
+
+
+def test_an_acceptably_missing_amount_still_fails_when_a_wrong_amount_is_kept(monkeypatch):
+    """acceptable_missing never excuses a WRONG amount, only a missing one."""
+    def keep_a_wrong_amount(case):
+        case["receipt"] += "Promo: 99.00 MAD\n"
+        case["model_reply"]["json"]["amount"]["quote"] = "Promo: 99.00 MAD"
+    _with_case(monkeypatch, "discovery", "d07", keep_a_wrong_amount)
+    row = next(r for r in offline.evaluate("discovery")["cases"] if r["id"] == "d07")
+    assert row["verdict"] == "UNEXPECTED" and row["observed"]["wrongly_kept"] == ["amount"]
+
+
+def test_corrected_cases_still_count_their_missing_amounts_in_recall(report):
+    rows = {r["id"]: r for r in report["agents"]["discovery"]["cases"]}
+    assert rows["d07"]["observed"]["missing"] == rows["d11"]["observed"]["missing"] == ["amount"]
+    assert rows["d07"]["verdict"] == rows["d11"]["verdict"] == "PASS"
 
 
 def test_summary_prints_every_known_gap_with_its_explanation(capsys):

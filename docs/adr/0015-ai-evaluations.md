@@ -129,7 +129,7 @@ The tests set no accuracy target, because §14 says targets come from pilot eval
 ## Consequences
 
 - The datasets made real guardrail gaps visible. They are recorded as known divergences, **not fixed in this change**:
-  - Discovery does not check that an amount, billing cycle or date matches its own quote. A payment date can be kept as the renewal date. A model-written `USD` passes where the receipt shows only `$`. An injected receipt line can supply a grounded wrong amount. The `is_subscription_receipt` flag cannot be overruled.
+  - Discovery (as first built): did not check that an amount matches its own quote; a payment date could be kept as the renewal date; a model-written `USD` passed where the receipt shows only `$`; an injected line could supply a bare wrong amount. **Fixed on 2026-12-06 (discovery-agent-0.2.0)**: d06, d07, d10 and d11 now pass; d07 and d11 drop the wrong amount, which is acceptably missing like d08. Still open: the `is_subscription_receipt` flag cannot be overruled (d05; the abstention rule waits for a decision on backend user review), and an injected line that itself carries an amount and a currency passes every deterministic check (d17). A billing cycle is still not checked against its quote.
   - Research does not check the billing period against the source.
   - Fori checks chat amounts against all money fields, not per subscription. It does not check dates.
 
