@@ -12,7 +12,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Upgrade populated pre-voice and already-deployed usage databases without editing old migrations. */
 class UsageUpgradeMigrationTest {
-    @ParameterizedTest @ValueSource(ints={13,15})
+    @ParameterizedTest @ValueSource(ints={13,15,16})
     void upgradesExistingDataAndAllowsSeveralAppsForOneSubscription(int baseline) {
         try(var postgres=new PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))) {
             postgres.start();
@@ -30,9 +30,13 @@ class UsageUpgradeMigrationTest {
                     INSERT INTO usage_daily(user_id,device_id,merchant_id,day,observed_seconds,coverage)
                     VALUES (:u,:d,:m,DATE '2026-12-01',NULL,'UNKNOWN'),(:u,:d,:m,DATE '2026-12-02',0,'PARTIAL')
                     """).param("u",user).param("d",device).param("m",merchant).update();
-            if(baseline==15) select(jdbc,user,device,subscription,"com.upgrade.first");
+            if(baseline>=15) select(jdbc,user,device,subscription,"com.upgrade.first");
             Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
             Flyway.configure().dataSource(source).locations("classpath:db/migration").load().validate();
+            assertThat(jdbc.sql("SELECT script FROM flyway_schema_history WHERE version IN ('16','17') ORDER BY version")
+                    .query(String.class).list()).containsExactly("V16__multiple_apps_per_subscription.sql", "V17__outlook_connection.sql");
+            assertThat(jdbc.sql("SELECT count(*) FROM information_schema.columns WHERE table_name='oauth_states' AND column_name='oidc_nonce'")
+                    .query(Integer.class).single()).isEqualTo(1);
             if(baseline==13) select(jdbc,user,device,subscription,"com.upgrade.first");
             select(jdbc,user,device,subscription,"com.upgrade.second");
             var rows=jdbc.sql("SELECT observed_seconds FROM usage_daily WHERE user_id=:u ORDER BY day").param("u",user).query().listOfRows();
