@@ -1,6 +1,6 @@
 # ADR 0009 — Fori: connected to every agent, a kept conversation, and voice on the phone
 
-**Status:** Proposed (built on 2026-12-06; awaiting the project owner's review).
+**Status:** Proposed (built on 2026-12-06; awaiting the project owner's review). Section 4 (voice on the phone) is **replaced by [ADR 0010](0010-fori-voice-calls-with-vapi.md)**: voice is now a Vapi call.
 
 **Date:** 2026-12-06
 
@@ -75,7 +75,7 @@ An answer may carry `actions`. **Spring Boot chooses them by fixed rules from th
 - Retention is unchanged: 30 days after the last message (`fortis.chat.retention`), deleted by `ChatRetentionJob`. The chat says so.
 - Old answers come back **without** buttons, since their facts may be out of date. Fori stays at the top of the chat.
 
-### 4. Voice stays on the phone
+### 4. Voice stays on the phone (replaced by ADR 0010)
 
 - **Listening:**
   - Uses the phone's own speech recognition (`expo-speech-recognition` 57.x) with `requiresOnDeviceRecognition: true`.
