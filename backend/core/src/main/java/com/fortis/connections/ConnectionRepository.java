@@ -13,18 +13,19 @@ import org.springframework.stereotype.Repository;
 
 import tools.jackson.databind.json.JsonMapper;
 
-/** Storage for connections, pending Google sign-ins (oauth_states) and scan runs. Every query is user-scoped. */
+/** Storage for email connections, pending provider sign-ins (oauth_states) and scan runs. */
 @Repository
 public class ConnectionRepository {
 
     public static final String GMAIL = "GMAIL";
+    public static final String OUTLOOK = "OUTLOOK";
 
-    /** A pending sign-in, taken once. */
-    public record PendingSignIn(UUID userId, String codeVerifier, String returnUri) {
+    /** A pending provider sign-in, taken once. */
+    public record PendingSignIn(UUID userId, String provider, String codeVerifier, String nonce, String returnUri) {
     }
 
     /** A connection with what the backend needs internally (never sent to the app). */
-    public record Stored(UUID id, UUID userId, String status, String tokenRef, boolean live) {
+    public record Stored(UUID id, UUID userId, String provider, String status, String tokenRef, boolean live) {
     }
 
     private final JdbcClient jdbc;
@@ -37,23 +38,27 @@ public class ConnectionRepository {
 
     // ---- pending sign-ins -------------------------------------------------------------------------
 
-    public void savePendingSignIn(String stateSha256, UUID userId, String codeVerifier, String returnUri, Instant expiresAt, Instant now) {
+    public void savePendingSignIn(String provider, String stateSha256, UUID userId, String codeVerifier, String nonce,
+            String returnUri, Instant expiresAt, Instant now) {
         jdbc.sql("DELETE FROM oauth_states WHERE expires_at <= :now").param("now", ts(now)).update();
         jdbc.sql("""
-                        INSERT INTO oauth_states (state_sha256, user_id, provider, code_verifier, return_uri, expires_at, created_at)
-                        VALUES (:s, :u, 'GMAIL', :v, :r, :e, :now)""")
-                .param("s", stateSha256).param("u", userId).param("v", codeVerifier).param("r", returnUri)
+                        INSERT INTO oauth_states (state_sha256, user_id, provider, code_verifier, oidc_nonce, return_uri, expires_at, created_at)
+                        VALUES (:s, :u, :p, :v, :nonce, :r, :e, :now)""")
+                .param("s", stateSha256).param("u", userId).param("p", provider).param("v", codeVerifier)
+                .param("nonce", nonce).param("r", returnUri)
                 .param("e", ts(expiresAt)).param("now", ts(now)).update();
     }
 
     /** Takes (deletes) the pending sign-in: a state works once, and only before it expires. */
-    public Optional<PendingSignIn> takePendingSignIn(String stateSha256, Instant now) {
+    public Optional<PendingSignIn> takePendingSignIn(String stateSha256, String provider, Instant now) {
         return jdbc.sql("""
-                        DELETE FROM oauth_states WHERE state_sha256 = :s
-                        RETURNING user_id, code_verifier, return_uri, expires_at""")
+                        DELETE FROM oauth_states WHERE state_sha256 = :s AND provider = :p
+                        RETURNING user_id, provider, code_verifier, oidc_nonce, return_uri, expires_at""")
                 .param("s", stateSha256)
+                .param("p", provider)
                 .query((rs, n) -> rs.getTimestamp("expires_at").toInstant().isAfter(now)
-                        ? new PendingSignIn(rs.getObject("user_id", UUID.class), rs.getString("code_verifier"), rs.getString("return_uri"))
+                        ? new PendingSignIn(rs.getObject("user_id", UUID.class), rs.getString("provider"),
+                                rs.getString("code_verifier"), rs.getString("oidc_nonce"), rs.getString("return_uri"))
                         : null)
                 .optional();
     }
@@ -63,31 +68,66 @@ public class ConnectionRepository {
     /** Live (not revoked) connections of this provider, locked until the transaction ends. */
     public List<Stored> liveForUpdate(UUID userId, String provider) {
         return jdbc.sql("""
-                        SELECT id, user_id, status, encrypted_token_ref, revoked_at IS NULL AS live FROM connections
+                        SELECT id, user_id, provider, status, encrypted_token_ref, revoked_at IS NULL AS live FROM connections
                          WHERE user_id = :u AND provider = :p AND revoked_at IS NULL FOR UPDATE""")
                 .param("u", userId).param("p", provider).query(ConnectionRepository::stored).list();
     }
 
     public Optional<Stored> find(UUID userId, UUID id) {
         return jdbc.sql("""
-                        SELECT id, user_id, status, encrypted_token_ref, revoked_at IS NULL AS live
+                        SELECT id, user_id, provider, status, encrypted_token_ref, revoked_at IS NULL AS live
                           FROM connections WHERE user_id = :u AND id = :id""")
                 .param("u", userId).param("id", id).query(ConnectionRepository::stored).optional();
     }
 
     public Optional<Stored> findLive(UUID userId, String provider) {
         return jdbc.sql("""
-                        SELECT id, user_id, status, encrypted_token_ref, revoked_at IS NULL AS live FROM connections
+                        SELECT id, user_id, provider, status, encrypted_token_ref, revoked_at IS NULL AS live FROM connections
                          WHERE user_id = :u AND provider = :p AND revoked_at IS NULL""")
                 .param("u", userId).param("p", provider).query(ConnectionRepository::stored).optional();
     }
 
-    public UUID insertActive(UUID userId, String provider, String account, List<String> scopes, String tokenRef, Instant now) {
+    public Optional<Stored> findByProviderAccount(UUID userId, String provider, String account) {
         return jdbc.sql("""
-                        INSERT INTO connections (user_id, provider, provider_account_id, status, scopes, encrypted_token_ref, created_at)
-                        VALUES (:u, :p, :a, 'ACTIVE', CAST(:s AS jsonb), :t, :now) RETURNING id""")
-                .param("u", userId).param("p", provider).param("a", account).param("s", json.writeValueAsString(scopes))
+                        SELECT id, user_id, provider, status, encrypted_token_ref, revoked_at IS NULL AS live
+                          FROM connections
+                         WHERE user_id = :u AND provider = :p AND provider_account_id = :a
+                         ORDER BY created_at DESC LIMIT 1 FOR UPDATE
+                        """)
+                .param("u", userId).param("p", provider).param("a", account)
+                .query(ConnectionRepository::stored).optional();
+    }
+
+    public UUID insertActive(UUID userId, String provider, String accountId, String accountLabel, List<String> scopes,
+            String tokenRef, Instant now) {
+        return jdbc.sql("""
+                        INSERT INTO connections (user_id, provider, provider_account_id, provider_account_label, status,
+                                                 scopes, encrypted_token_ref, created_at)
+                        VALUES (:u, :p, :a, :label, 'ACTIVE', CAST(:s AS jsonb), :t, :now) RETURNING id""")
+                .param("u", userId).param("p", provider).param("a", accountId).param("label", accountLabel)
+                .param("s", json.writeValueAsString(scopes))
                 .param("t", tokenRef).param("now", ts(now)).query(UUID.class).single();
+    }
+
+    public void activate(UUID userId, UUID id, String accountId, String accountLabel, List<String> scopes, String tokenRef) {
+        jdbc.sql("""
+                        UPDATE connections
+                           SET provider_account_id = :a, provider_account_label = :label, status = 'ACTIVE',
+                               scopes = CAST(:s AS jsonb),
+                               encrypted_token_ref = :t, revoked_at = NULL, sync_cursor = NULL, last_sync_at = NULL
+                         WHERE user_id = :u AND id = :id
+                        """)
+                .param("u", userId).param("id", id).param("a", accountId).param("label", accountLabel)
+                .param("s", json.writeValueAsString(scopes))
+                .param("t", tokenRef).update();
+    }
+
+    public boolean replaceTokenRef(UUID userId, UUID id, String oldRef, String newRef) {
+        return jdbc.sql("""
+                        UPDATE connections SET encrypted_token_ref = :newRef
+                         WHERE user_id = :u AND id = :id AND encrypted_token_ref = :oldRef AND revoked_at IS NULL
+                        """)
+                .param("u", userId).param("id", id).param("oldRef", oldRef).param("newRef", newRef).update() == 1;
     }
 
     /** REVOKED, the token reference removed. Repeat = no change. */
@@ -114,7 +154,8 @@ public class ConnectionRepository {
 
     public List<ConnectionView> list(UUID userId) {
         return jdbc.sql("""
-                        SELECT c.id, c.provider, c.provider_account_id, c.status, c.scopes::text AS scopes, c.created_at,
+                        SELECT c.id, c.provider, COALESCE(c.provider_account_label, c.provider_account_id) AS provider_account_id,
+                               c.status, c.scopes::text AS scopes, c.created_at,
                                c.last_sync_at, c.revoked_at,
                                r.status AS scan_status, r.messages_seen, r.started_at, r.completed_at, r.error_code,
                                (SELECT count(*) FROM email_message_refs m WHERE m.user_id = c.user_id
@@ -155,8 +196,8 @@ public class ConnectionRepository {
     }
 
     private static Stored stored(ResultSet rs, int n) throws SQLException {
-        return new Stored(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class), rs.getString("status"),
-                rs.getString("encrypted_token_ref"), rs.getBoolean("live"));
+        return new Stored(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class), rs.getString("provider"),
+                rs.getString("status"), rs.getString("encrypted_token_ref"), rs.getBoolean("live"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

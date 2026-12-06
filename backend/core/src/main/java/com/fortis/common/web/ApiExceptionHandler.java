@@ -197,6 +197,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(com.fortis.connections.ConnectionExceptions.OutlookUnavailable.class)
+    ProblemDetail handleOutlookUnavailable(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setType(URI.create("https://fortis.app/problems/outlook-unavailable"));
+        problem.setTitle("Outlook not available");
+        return problem;
+    }
+
     /** 400 — the app asked to come back to a link that is not its own. */
     @ExceptionHandler(com.fortis.connections.ConnectionExceptions.InvalidReturnUri.class)
     ProblemDetail handleInvalidReturnUri(RuntimeException ex) {

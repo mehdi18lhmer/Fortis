@@ -2,7 +2,7 @@
 
 > **Audience:** Claude (coding assistant), engineers, designers, and project collaborators.  
 > **Document type:** Implementation handoff / architecture source of truth.  
-> **Edition:** 2026-11-26. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)).  
+> **Edition:** 2026-12-06. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)); records the Outlook mailbox-access policy ([ADR 0007](docs/adr/0007-outlook-mailbox-access.md)).
 > **Status:** Planned system, **not** a statement that any integration, model, or feature is already implemented.
 
 ## 0. Instructions for Claude and Codex the Development Team
@@ -221,6 +221,8 @@ Example extraction (illustrative):
 
 **Safeguards:** restrict access to one authenticated account; least-privilege scopes (Gmail read-only is a *restricted* scope and public deployment may require Google verification); minimize data sent to the external LLM and redact unnecessary personal fields; never execute instructions embedded in messages; preserve provenance; deduplicate with provider message IDs; make user approval explicit.
 
+**Outlook is a separate mailbox connection, not a Fortis sign-in method.** The current Fortis identity/session flow remains unchanged; Microsoft OAuth is used only to authorize a mailbox and identify the connected mailbox for reconnect/deduplication. The backend uses authorization code + PKCE, single-use state and nonce, and stores the refresh token in the existing `TokenVault`. Microsoft Graph delegated `Mail.Read` can access the whole mailbox; disclose that breadth before consent. Fortis itself only searches the Inbox for subscription-related messages after the user taps **Check now**. Connecting does not scan, and there are no scheduled or background Outlook scans. Search windows and message counts are bounded; message IDs use Graph's immutable-ID preference consistently. Work/school tenant admin-consent policies may block a user grant; Fortis reports that state and does not attempt to bypass it. See [ADR 0007](docs/adr/0007-outlook-mailbox-access.md).
+
 ### 3.2 Research Agent
 
 The Research Agent uses an LLM to plan tool calls and summarize retrieved evidence. **It cannot use model memory as proof of current prices or local tax rules.** Retrieval adapters, not the model, fetch the original pages or API data.
@@ -375,7 +377,7 @@ Runs are shown to the user by `GET /v1/workflows` (§11.1). Finished runs are de
 | Test/synthetic receipts | Controlled receipt records for integration tests | First working demo | Not proof of real-world extraction quality |
 | Receipt-forwarding address | Incoming future invoices/receipts | MVP default path | Must provision inbound mail, verify webhooks, detect forgery |
 | Gmail OAuth | Authorized subscription-related email candidates | MVP conditional | Restricted-scope approval and security review may apply |
-| Outlook / Microsoft Graph | Authorized mail via appropriate OAuth scopes | Alternate/next | Provider permissions and policies apply |
+| Outlook / Microsoft Graph | User-requested search of subscription-related Inbox mail | Conditional; manual-only | Delegated `Mail.Read` is mailbox-wide; tenant policy may require admin consent |
 | PDF/image import | User-provided receipt/invoice documents | MVP secondary | Scan files; extraction may be ambiguous |
 | Android usage | Selected app foreground activity, daily summaries | Controlled pilot | Special OS access; not proof of paid plan; only observed device |
 | Provider-authorized APIs | Specific fields exposed by *actual* eligible provider | Later pilot | No universal subscription, status, or cancellation API |
@@ -465,7 +467,7 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `consents` | id, user_id, source_type, purpose, scope_json, policy_version, granted_at, revoked_at | Consent purpose, scope, timestamp and revocation |
 | `connections` | id, user_id, provider, provider_account_id, encrypted_token_ref, scopes, expires_at, status, sync_cursor, last_sync_at | OAuth metadata (email connections). Tokens live in secret storage, **not** plaintext in the database |
 | `connection_secrets` | id, user_id, key_version, nonce, ciphertext | V1 token vault (ADR 0006): AES-256-GCM ciphertext; the key is outside the database. Referenced by `connections.encrypted_token_ref` |
-| `oauth_states` | state_sha256, user_id, provider, code_verifier, return_uri, expires_at | Pending Google sign-ins: single use, 10 minutes |
+| `oauth_states` | state_sha256, user_id, provider, code_verifier, oidc_nonce nullable, return_uri, expires_at | Pending provider sign-ins: single use, 10 minutes; Microsoft state also binds the ID token nonce |
 | `email_scan_runs` | id, connection_id, cursor, started_at, completed_at, status, error_code | Manual/initial scan history and incremental sync |
 | `email_message_refs` | id, user_id, connection_id, provider_message_id, received_at, content_hash, processed_at | Deduplication and minimal evidence metadata — **not** an inbox archive |
 | `merchants` | id, normalized_name, aliases, known_app_package_ids, category | Canonical merchant catalog |
@@ -511,7 +513,7 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | Constraint / index | Design |
 |---|---|
 | Subscription ownership | FK `subscriptions.user_id → users.id`; plus backend authorization and user-scoped queries |
-| Email message dedup | `UNIQUE (connection_id, provider_message_id)` |
+| Email message dedup | `UNIQUE (connection_id, provider_message_id)`; a reconnect to the same Outlook mailbox reactivates its existing connection row and retains message references |
 | Analysis request idempotency | `UNIQUE (user_id, request_id)` — safe repeated client requests without duplicated work |
 | Usage event dedup | `UNIQUE (source_id, event_id)` within an authorized user/source scope |
 | Reminder identity | `UNIQUE (user_id, subscription_id, kind, target_date, lead_days)` — do not rely only on a versioned string key |
@@ -742,10 +744,12 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/consents` | Grant explicit source/purpose consent; only for the current consent text (`policy_version`), else 409. Same terms again = no change; new terms revoke the old consent |
 | `DELETE /v1/consents/{id}` | Revoke consent (row kept as history; repeat = no change) |
 | `GET /v1/consents` | Current consent-text version + the user's consents, active and revoked |
-| `POST /v1/connections/email/start` | Begin approved OAuth connection. Body `{returnUri}` (an allowlisted app link) → `{authorizationUrl}`. Needs `EMAIL_RECEIPT` + `DISCOVERY` consent (else 403 `consent-required`); 400 for another return address; 503 `gmail-unavailable` when the flag is off or not configured |
+| `POST /v1/connections/email/start` | Begin approved Gmail OAuth connection. Body `{returnUri}` (an allowlisted app link) → `{authorizationUrl}`. Needs Gmail-scoped `EMAIL_RECEIPT` + `DISCOVERY` consent (else 403 `consent-required`); 400 for another return address; 503 `gmail-unavailable` when the flag is off or not configured |
 | `GET /v1/connections/email/callback` | OAuth callback handled securely: no Fortis login, the single-use state names the user. 302 back to the app with `?gmail=connected\|denied\|failed`; 400 page for an unknown/expired/used state. Tokens never leave the backend |
-| `GET /v1/connections` | `{gmailAvailable, connections}`: status (ACTIVE / ERROR = reconnect / REVOKED), Gmail address, scopes, last scan (status, messages, receipts, error code). No token or reference |
-| `DELETE /v1/connections/{id}` | Disconnect/revoke connector: revoked at Google (best effort), secret deleted, row kept as REVOKED; 404 if not the user's |
+| `POST /v1/connections/outlook/start` | Begin Outlook mailbox OAuth, not Fortis sign-in. Body `{returnUri}` → `{authorizationUrl}`. Needs Outlook-scoped `EMAIL_RECEIPT` + `DISCOVERY` consent; 400 for another return address; 503 `outlook-unavailable` if disabled or not configured |
+| `GET /v1/connections/outlook/callback` | Microsoft callback; 302 to the app with `?outlook=connected\|denied\|failed\|admin_required`; unknown/expired/used state gets a 400 page. Tokens never leave the backend |
+| `GET /v1/connections` | `{gmailAvailable, outlookAvailable, connections}`: provider, safe account label, status (ACTIVE / ERROR = reconnect / REVOKED), scopes and last scan (status, messages, receipts, error code). No token or token reference |
+| `DELETE /v1/connections/{id}` | Disconnect this user's connector and delete its local secret; Google revocation is best effort. Microsoft delegated token is removed locally; the user may also need to revoke the app in Microsoft settings. Row remains REVOKED; 404 for another user's ID |
 | `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake. Needs an active `DOCUMENT_UPLOAD` + `DISCOVERY` consent, else 403 `consent-required` naming the consent and text version (nothing stored); the Discovery worker re-checks it before the text reaches the AI |
 | `GET /v1/subscriptions` | Canonical subscription list with evidence quality |
 | `GET /v1/subscriptions/{id}` | Own subscription details |
@@ -758,6 +762,7 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion}`; 404 if not the user's |
 | `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
+| `POST /v1/connections/outlook/scan` | Queue an explicit Outlook Inbox scan → 202 `{connectionId}`; no scan at connect and no scheduled scans; requires active Outlook consent and connection |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
 | `POST /v1/discoveries/{id}/confirm` / `reject` | User confirms, corrects or rejects a discovery |
 | `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback, actions}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`, `get_financial_summary` (exact monthly/yearly totals per currency, never converted, plus what could not be counted: the model never adds amounts itself), `research_plan_options` (verified official prices only, with source and date, plus the backend's comparison with the user's price; reads stored checks and never starts one), `get_pending_discoveries` (Discovery Agent proposals waiting for review, without receipt quotes) and `get_agent_activity` (the user's last 10 workflow runs, ADR 0009); `get_usage_summary` (ADR 0011) reads deterministic observed usage and coverage for an owned subscription. `actions` (ADR 0009): buttons chosen by fixed rules from the tool results, never by the model: `CHECK_OFFICIAL_PRICE`, `REVIEW_DISCOVERIES`, `ADD_RECEIPT`; only the user's tap starts anything. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
@@ -830,7 +835,7 @@ Primary navigation and screens (V1):
 5. **Review discoveries** — confirm, correct or reject what the Discovery Agent proposed.
 6. **Explore** — curated new service matches and supported alternatives; visible pricing region, verification date and source.
 7. **Recommendations** — safe suggestions; mark helpful/not helpful, remind, snooze, correct, open verified instructions.
-8. **Connections & Privacy** — email integration, forwarding instructions, Android access, device coverage, disconnect/revoke, data deletion/export.
+8. **Connections & Privacy** — Gmail/Outlook integration, forwarding instructions, Android access, device coverage, disconnect/revoke, data deletion/export. Outlook consent is separate from Fortis sign-in and clearly explains Microsoft's mailbox-wide permission.
 9. **Notifications** — renewals, trial alerts, price increases, stale-source warnings, quiet hours.
 10. **Profile & Preferences** — locale, budget/preferences, interests, feedback management.
 11. **Chat** — the Chatbot Agent, shown as Fori (centre button of the tab bar); answers must be based on the authenticated user's approved, retrieved records, not ungrounded model speculation. Do not require chat to use the product. The conversation is kept (30 days, "New chat" deletes it); buttons under an answer start another agent only on the user's tap; voice is a Vapi call, after the user's voice consent (ADR 0010).
@@ -845,7 +850,7 @@ Mandatory engineering requirements:
 
 - **Consent per source and purpose**, logged with policy version, granular scopes and timestamp. Revocation stops new collection; losing permission never breaks unrelated product features.
 - OAuth state/PKCE where supported, least privilege and encrypted token storage; never put API keys or refresh tokens in the mobile client.
-- Gmail restricted-scope verification/security requirements and Microsoft Graph scopes must be reviewed before production rollout. Do not mark a connector live merely because an API exists.
+- Gmail restricted-scope verification/security requirements and Microsoft Graph scopes must be reviewed before production rollout. Outlook's delegated `Mail.Read` permission is mailbox-wide even though Fortis limits its own manual queries to subscription-related Inbox messages. Do not mark a connector live merely because an API exists.
 - Minimal data capture: source excerpts, typed billing fields, selected app identifiers and daily aggregates when practical. Never build the product around unrestricted browsing, SMS, all-notification capture or arbitrary private-file access.
 - Strong per-user isolation in controllers/services/repositories; use test fixtures for horizontal privilege escalation.
 - Verify inbound email/webhook authenticity; dedupe events; scan document attachments, bound size/time, and treat extracted content as hostile input.
@@ -887,6 +892,9 @@ Not allowed: raw email bodies, password/token values, full private receipts, arb
 - Research cites the exact plan/country price with source and date; it never attributes a difference to tax without an official source; expired findings are not shown as current.
 - Chatbot calls only allowed tools, is scoped to the logged-in user, and falls back safely when the provider is down.
 - Discovery fixture emails produce valid candidates with evidence and `null` for unknown fields.
+- Outlook sign-in state is single-use, PKCE- and nonce-bound; a mismatched ID token or missing provider-specific consent cannot create a connection.
+- Connecting Outlook queues no scan; a user-triggered scan searches only the Inbox, uses immutable message IDs consistently, deduplicates on reconnect/rescan, and stops before AI handoff when Outlook consent is revoked even if Gmail consent remains active.
+- Outlook throttling/reconnect failures are visible and bounded; another user cannot see, scan, or disconnect the connection.
 - Recommendation Agent explanations cite actual evidence or say “unknown”; hostile invoice text cannot redirect its behavior.
 - Alternative recommendations are withheld/qualified when current region/plan prices are unavailable.
 - Synthetic fixtures are never reported as production accuracy.
@@ -1059,6 +1067,7 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 |---|---|
 | Authentication provider/session method | Use Spring Security with a well-supported, tested identity flow; do not roll custom cryptography |
 | Gmail scopes, OAuth owner, consent UI, initial sync mode | Gmail first; build with synthetic/forwarded receipts and fixture emails; keep OAuth behind a feature flag until Google review succeeds. Built (ADR 0006, proposed): `gmail.readonly`, backend-owned OAuth, on-demand scans of the last 180 days (≤ 30 messages); scheduled re-scans not built |
+| Outlook mailbox access and Microsoft sign-in | Separate mailbox authorization from Fortis identity. Accepted implementation default (ADR 0007): backend-owned Microsoft OAuth with delegated `Mail.Read`; disclose that Microsoft grants mailbox-wide access, but Fortis searches subscription-related Inbox messages only after an explicit user request (last 180 days, ≤ 30 unique messages). No initial or scheduled scan. A tenant may require admin consent; report it without bypass. Microsoft sign-in for Fortis is not added |
 | Secret storage for OAuth tokens | **Not chosen yet.** V1 default (ADR 0006): AES-256-GCM in `connection_secrets`, key `FORTIS_TOKEN_ENCRYPTION_KEY` outside the database; swap for a managed secret store behind the `TokenVault` interface |
 | Whether the four agent roles are separate workflows | One Python service, one shared Groq client, per-role instructions and tool permissions |
 | Value policy rubric, questionnaire fields, insufficient-evidence fallback | Conservative, documented `value-v1`; prefer `INSUFFICIENT_EVIDENCE` over a guess; team approval before display |

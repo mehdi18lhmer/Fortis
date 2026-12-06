@@ -47,7 +47,8 @@ public class PrivacyService {
 
     /**
      * Erases everything for this user, in one transaction. Repeating it changes nothing. Connected
-     * mailboxes are first revoked at the provider (best effort), so Google drops Fortis's access too.
+     * Gmail access is revoked at Google (best effort); Microsoft refresh tokens are removed locally
+     * because Microsoft does not expose a user-token revocation endpoint for this delegated flow.
      */
     @Transactional
     public Erasure erase(UUID userId) {

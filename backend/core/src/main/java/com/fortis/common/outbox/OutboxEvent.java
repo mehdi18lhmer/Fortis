@@ -41,6 +41,9 @@ public record OutboxEvent(
         /** Look up official plan prices for one provider and country (research/ResearchWorker). */
         public static final String RESEARCH_LOOKUP_REQUESTED = "RESEARCH_LOOKUP_REQUESTED";
 
+        /** Scan an Outlook connection for billing emails after an explicit user request. */
+        public static final String OUTLOOK_SCAN_REQUESTED = "OUTLOOK_SCAN_REQUESTED";
+
         private EventTypes() {
         }
     }

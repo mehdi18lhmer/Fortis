@@ -106,6 +106,14 @@
       "title": "Gmail",
       "body": "أدِر إذن البحث عن إيصالات الاشتراكات."
     },
+    "outlook": {
+      "title": "Outlook",
+      "body": "أدِر الفحص اليدوي للعثور على إيصالات الاشتراك."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "body": "اربط Outlook للبحث عن إيصالات الاشتراك عندما تطلب ذلك."
+    },
     "upload": {
       "title": "رفع إيصال",
       "body": "فاتورة PDF أو لقطة شاشة."
@@ -400,7 +408,7 @@
     "permissionSaved": "تم حفظ إذن البحث عن الاشتراكات في Gmail",
     "permissionInactive": "البحث عن الاشتراكات في Gmail غير مفعّل",
     "draftTerms": "مسودة الموافقة. بالسماح، تأذن لـ Fortis باستخدام رسائل الفوترة هذه من حساب Gmail الذي ستمنح إذن الوصول إليه لاحقًا للعثور على اشتراكاتك. يمكنك سحب الإذن هنا.",
-    "replacePermission": "سيحل هذا الإذن محل إذنك الحالي للبحث عن الاشتراكات عبر البريد.",
+    "replacePermission": "يحدّث هذا الإذن صلاحية البحث في Gmail.",
     "termsUnavailable": "نص الإذن الحالي غير متاح في هذا الإصدار من Fortis.",
     "allow": "السماح بالبحث عن الإيصالات",
     "revoke": "سحب الإذن",
@@ -425,6 +433,61 @@
       "connected": "تم ربط Gmail. يبحث Fortis عن الإيصالات.",
       "denied": "لم يتم ربط Gmail: يلزم إذن القراءة في Gmail.",
       "failed": "تعذر ربط Gmail. حاول مرة أخرى."
+    }
+  },
+  "outlook": {
+    "title": "إذن Outlook",
+    "heading": "اعثر على إيصالات الاشتراكات في Outlook",
+    "body": "يُربط Outlook للوصول إلى البريد فقط، ولا يغيّر طريقة تسجيل دخولك إلى Fortis. تمنح Microsoft صلاحية Mail.Read لصندوق البريد كله، لكن Fortis يبحث عن رسائل الاشتراك في صندوق الوارد فقط عندما تضغط على «افحص الآن». لا توجد عمليات فحص تلقائية.",
+    "readTitle": "ما الذي يفعله Fortis",
+    "read1": "تغطي Mail.Read صندوق البريد كله. يبحث Fortis عن رسائل الاشتراكات في الوارد ولا يبحث في الرسائل الأخرى.",
+    "read2": "لا يقرأ Fortis تفاصيل الرسائل المطابقة إلا بعد أن تطلب الفحص. لا يوجد فحص في الخلفية.",
+    "read3": "يُرسل نص الرسائل المحددة إلى خدمة Discovery في Fortis لاستخراج البيانات، وقد يعالجه مزود الذكاء الاصطناعي.",
+    "foriA11y": "Fori يبحث في Outlook",
+    "account": "Outlook",
+    "manage": "الأذونات",
+    "checking": "جارٍ التحقق من إذن Outlook…",
+    "signInRequired": "سجّل الدخول إلى Fortis لربط Outlook.",
+    "loadError": "تعذّر على Fortis تحميل إذن Outlook.",
+    "loadConnectionError": "تعذّر على Fortis تحميل اتصال Outlook.",
+    "updateError": "تعذّر على Fortis تأكيد التغيير. تحقّق من الحالة الحالية وحاول مجددًا عند الحاجة.",
+    "actionError": "لم ينجح ذلك. تحقق من اتصالك وحاول مجددًا.",
+    "serverUnavailable": "ربط Outlook غير متاح بعد على هذا الخادم.",
+    "permissionSaved": "تم حفظ إذن اكتشاف الاشتراكات في Outlook",
+    "permissionInactive": "اكتشاف الاشتراكات في Outlook غير مفعّل",
+    "draftTerms": "مسودة موافقة. بالسماح، تأذن لـ Fortis بمعالجة رسائل الاشتراك في صندوق الوارد من حساب Outlook الذي ستسمح بالوصول إليه. صلاحية Mail.Read من Microsoft أوسع ويمكنها الوصول إلى صندوق البريد كله؛ يقتصر بحث Fortis على الرسائل المتعلقة بالاشتراكات ولا يبدأ الفحص إلا بطلبك. يمكنك سحب إذن Fortis هنا.",
+    "termsUnavailable": "نص الإذن الحالي غير متاح في هذا الإصدار من Fortis.",
+    "allowAndConnect": "السماح وربط Outlook",
+    "updatePermission": "الموافقة على الإذن المحدّث",
+    "revoke": "سحب الإذن",
+    "connect": "ربط Outlook",
+    "reconnect": "إعادة ربط Outlook",
+    "reconnectNeeded": "لم تعد Microsoft تسمح لـ Fortis بقراءة هذا الحساب. أعد ربطه للمتابعة.",
+    "connectedAs": "متصل بـ {{account}}",
+    "checkNow": "البحث عن رسائل الاشتراك",
+    "disconnect": "فصل Outlook",
+    "disconnectTitle": "فصل Outlook؟",
+    "disconnectBody": "يحذف Fortis رمز Outlook المحفوظ لديه ويتوقف عن الوصول مستقبلًا. قد تظل Microsoft تعرض Fortis كتطبيق مصرّح له؛ أزله أيضًا من إعدادات حساب Microsoft أو المؤسسة لإلغاء الإذن بالكامل. تبقى الاشتراكات التي أكّدتها.",
+    "review": "راجع ما وجده Fortis",
+    "scanNever": "لم يتم الفحص بعد. لن يبدأ Fortis الفحص إلا عندما تضغط على الزر.",
+    "scanRunning": "جارٍ البحث عن رسائل الاشتراك في صندوق الوارد…",
+    "scanStatusUnavailable": "حالة الفحص غير متاحة. حدّث الحالة للمحاولة مرة أخرى.",
+    "scanStatusTimeout": "الفحص لا يزال قيد الانتظار. حدّث الحالة للاطلاع على آخر مستجداته.",
+    "refreshStatus": "تحديث الحالة",
+    "scanDone": "آخر فحص {{when}}: {{emails}} رسائل جديدة، {{receipts}} للمراجعة.",
+    "scanFailed": "لم يكتمل الفحص الأخير. حاول لاحقًا.",
+    "browserClosed": "أُغلق تسجيل الدخول إلى Microsoft. لم يتم ربط صندوق البريد.",
+    "later": "ليس الآن",
+    "promptTitle": "هل تريد ربط Outlook؟",
+    "promptBody": "اربط Outlook للعثور على إيصالات الاشتراك. إذا تخطيت ذلك، سيطلب Fortis منك مجددًا عند تسجيل الدخول في المرة القادمة.",
+    "promptConnect": "ربط",
+    "promptCheckFailedTitle": "لم يتم التحقق من إذن Outlook",
+    "promptCheckFailedBody": "تعذّر على Fortis التحقق من اتصال Outlook. يمكنك المحاولة من «ربط المصادر».",
+    "result": {
+      "connected": "تم ربط Outlook. لم يبدأ أي فحص؛ اضغط على زر البحث عندما تكون مستعدًا.",
+      "denied": "لم يتم ربط Outlook. لم يفحص Fortis صندوق بريدك.",
+      "failed": "تعذّر ربط Outlook. حاول مرة أخرى.",
+      "admin_required": "تتطلب مؤسستك في Microsoft للعمل أو الدراسة موافقة مسؤول على هذا التطبيق. لا يستطيع Fortis الفحص حتى يوافق المسؤول."
     }
   },
   "usage": {
