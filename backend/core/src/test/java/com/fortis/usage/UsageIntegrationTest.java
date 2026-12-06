@@ -138,6 +138,49 @@ class UsageIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(exported).contains("deviceUsageApps","com.synthetic.music").doesNotContain(token,"usage_token_hash");
     }
+    @Test void twoSelectedAppsCanBelongToOneOwnedSubscription() throws Exception {
+        String body=registration(sub).replace("}]", "},{\"serviceId\":\"com.synthetic.video\",\"subscriptionId\":\""+sub+"\"}]");
+        String registered=mvc.perform(post("/v1/devices/register").with(TestUsers.as(user))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String device=JsonPath.read(registered,"$.deviceId"), token=JsonPath.read(registered,"$.deviceToken");
+        mvc.perform(post("/v1/usage/daily").with(TestUsers.as(user)).header("X-Fortis-Device-Token",token)
+                .contentType(MediaType.APPLICATION_JSON).content(batch(device,"music-app",10))).andExpect(status().isOk());
+        mvc.perform(post("/v1/usage/daily").with(TestUsers.as(user)).header("X-Fortis-Device-Token",token)
+                .contentType(MediaType.APPLICATION_JSON).content(batch(device,"video-app",20).replace("com.synthetic.music","com.synthetic.video")))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql("SELECT count(*) FROM usage_daily WHERE user_id=:u AND subscription_id=:s")
+                .param("u",user).param("s",sub).query(Integer.class).single()).isEqualTo(2);
+        when(client.summarize(any())).thenAnswer(call->{
+            java.util.Map<String,Object> payload=call.getArgument(0);
+            assertThat((java.util.List<?>)payload.get("service_ids")).hasSize(2);
+            assertThat((java.util.List<?>)payload.get("rows")).hasSize(2);
+            return java.util.Map.of("services",java.util.List.of());
+        });
+        mvc.perform(get("/v1/subscriptions/"+sub+"/usage").with(TestUsers.as(user)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.selections.length()").value(2));
+        mvc.perform(post("/v1/devices/register").with(TestUsers.as(user)).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("com.synthetic.video","com.synthetic.music"))).andExpect(status().isBadRequest());
+    }
+    @Test void malformedAnalyzerResponseIsA503AtThePublicEndpoint() throws Exception {
+        register();
+        var request=new java.util.concurrent.atomic.AtomicReference<java.util.Map<String,Object>>();
+        var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/v1/usage/summarize",exchange->{
+            exchange.getRequestBody().readAllBytes();
+            String invalid="{\"schema_version\":\"ai-api-v1\",\"request_id\":\""+request.get().get("request_id")+"\",\"services\":[{\"service_id\":\"com.synthetic.music\"}]}";
+            byte[] bytes=invalid.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type","application/json");
+            exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);exchange.close();
+        });
+        server.start();
+        try {
+            var realClient=new HttpUsageClient("http://localhost:"+server.getAddress().getPort(),"test-usage",java.time.Duration.ofSeconds(5));
+            when(client.summarize(any())).thenAnswer(call->{request.set(call.getArgument(0));return realClient.summarize(request.get());});
+            mvc.perform(get("/v1/subscriptions/"+sub+"/usage").with(TestUsers.as(user)))
+                    .andExpect(status().isServiceUnavailable());
+        } finally {server.stop(0);}
+    }
     @Test void selectedAppsAreOwnedAndRegistrationRequiresConsent() throws Exception {
         mvc.perform(post("/v1/devices/register").with(TestUsers.as(TestUsers.create(jdbc)))
                 .contentType(MediaType.APPLICATION_JSON).content(registration(sub))).andExpect(status().isForbidden());

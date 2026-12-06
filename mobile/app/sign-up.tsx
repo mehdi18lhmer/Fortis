@@ -2,10 +2,13 @@
 // Fori waves, and covers its eyes while the password field is focused.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Alert, LayoutAnimation, StyleSheet, TextInput, View } from "react-native";
+import { Alert, LayoutAnimation, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { ForiWaiting, RoundButton } from "../src/components/fori/experience";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Fori } from "../src/components/fori/Fori";
 import { Checkbox, Field, FormScreen, OrDivider, TextField } from "../src/components/forms";
-import { SetupHeader, SpeechBubble } from "../src/components/setup";
+import { SetupHeader } from "../src/components/setup";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
@@ -21,11 +24,13 @@ type Mode = "signup" | "login";
 
 export default function SignUp() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string; from?: string }>();
   const { signUp, logIn } = useAccount();
   const googleSignIn = useGoogleSignIn();
 
   const [mode, setMode] = useState<Mode>(params.mode === "login" ? "login" : "signup");
+  const [formVisible, setFormVisible] = useState(params.mode === "login");
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [password, setPassword] = useState("");
@@ -105,6 +110,21 @@ export default function SignUp() {
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
+  if (googleSignIn.busy) return <ForiWaiting />;
+  if (!formVisible) return <LinearGradient colors={[colors.white, colors.primarySoft, colors.primaryPale]} style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}>
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><T size={20} weight="bold" color={colors.primary}>fortis</T><RoundButton icon="close" label={t("common.close")} onPress={back} /></View>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingVertical: 24 }}>
+      <Fori pose="wave" size={190} accessibilityLabel={t("fori.a11y.wave")} />
+      <T size={43} weight="bold" tracking={-0.04} align="center" accessibilityRole="header">{t("experience.authTitle")}</T>
+      <T size={16} lh={1.6} color={colors.ink3} align="center">{t("experience.authBody")}</T>
+    </ScrollView>
+    <View style={{ gap: 14 }}>
+      <PrimaryButton label={t("auth.google")} onPress={google} disabled={googleSignIn.preparing} />
+      <SecondaryButton label={t("experience.authEmail")} onPress={() => setFormVisible(true)} />
+      <Tap onPress={() => { switchMode("login"); setFormVisible(true); }} accessibilityRole="button" style={{ padding: 12 }}><T size={14} align="center" weight="medium" color={colors.primary}>{t("experience.authSignIn")}</T></Tap>
+      <Tap onPress={() => router.push("/privacy")} accessibilityRole="link"><T size={12} align="center" color={colors.muted}>{t("experience.privacyLink")}</T></Tap>
+    </View>
+  </LinearGradient>;
   return (
     <FormScreen
       footer={
@@ -127,15 +147,15 @@ export default function SignUp() {
       <View style={styles.foriRow}>
         <Fori
           pose={passwordFocused ? "peek" : "wave"}
-          size={64}
+          size={86}
           accessibilityLabel={passwordFocused ? t("auth.foriPeek") : t("auth.foriWave")}
         />
-        <SpeechBubble style={styles.bubble}>{t("auth.bubble")}</SpeechBubble>
+
       </View>
 
       <View style={styles.head}>
         <T size={26} weight="bold" tracking={-0.02} accessibilityRole="header">
-          {signup ? t("auth.createTitle") : t("auth.loginTitle")}
+          {t("experience.authForm")}
         </T>
         <T size={14} lh={1.5} color={colors.ink3} style={{ marginTop: 6 }}>
           {signup ? t("auth.createBody") : t("auth.loginBody")}
@@ -240,6 +260,7 @@ export default function SignUp() {
         {signup ? (
           <View style={{ gap: 4 }}>
             <Checkbox checked={acceptedTerms} onChange={setAcceptedTerms} label={t("auth.terms")} invalid={shown("terms")} />
+            <Tap onPress={() => router.push("/privacy")} accessibilityRole="link"><T size={13} color={colors.primary}>{t("experience.privacyLink")}</T></Tap>
             {shown("terms") ? <T size={12} color={colors.danger}>{t("auth.errTerms")}</T> : null}
           </View>
         ) : null}
@@ -250,9 +271,9 @@ export default function SignUp() {
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row" },
-  foriRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginTop: 14 },
+  foriRow: { alignItems: "center", marginTop: 20 },
   bubble: { marginTop: 2, maxWidth: 236 },
-  head: { marginTop: 12 },
+  head: { marginTop: 20, alignItems: "center" },
   tabs: { flexDirection: "row", gap: 8, marginTop: 14 },
   tab: { height: 36, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   tabOn: { backgroundColor: colors.primary, boxShadow: "0px 4px 10px rgba(31, 111, 235, 0.25)" },

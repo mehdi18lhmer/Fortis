@@ -40,8 +40,8 @@ public class UsageService {
         if(!UsageTimeZones.valid(r.timeZone())) throw bad("Use an IANA time zone.");
         LocalDate today=LocalDate.now(clock.withZone(ZoneId.of(r.timeZone())));
         if(r.monitoringStartedOn().isAfter(today) || r.monitoringStartedOn().isBefore(today.minusDays(90))) throw bad("Monitoring start must be within the last 90 days.");
-        Set<String> apps=new HashSet<>();Set<UUID> subs=new HashSet<>();
-        for(var app:r.apps()) if(!apps.add(app.serviceId()) || !subs.add(app.subscriptionId())) throw bad("Select each app and subscription once per device.");
+        Set<String> apps=new HashSet<>();
+        for(var app:r.apps()) if(!apps.add(app.serviceId())) throw bad("Select each app only once per device.");
         return tx.execute(status->{
             // Same lock order as ConsentService: revocation and intake cannot cross each other.
             repository.lockUser(user);

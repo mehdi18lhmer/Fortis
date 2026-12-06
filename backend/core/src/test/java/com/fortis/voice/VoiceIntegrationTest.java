@@ -195,6 +195,40 @@ class VoiceIntegrationTest {
     }
 
     @Test
+    void missingOrMalformedCallIdsCannotUseOrBindAToken() throws Exception {
+        grantVoiceConsent(user);
+        String token=token(user,"en");
+        String missing=vapiBody(token,"binding-call","Hello").replace("\"id\":\"binding-call\",", "");
+        for(String body:List.of(missing,vapiBody(token,"invalid/call","Hello"),vapiBody(token,"a".repeat(101),"Hello"))) {
+            assertThat(spoken(vapi(body))).isEqualTo(VoiceLines.NOT_CONNECTED);
+        }
+        verify(agent,never()).step(any());
+        assertThat(jdbc.sql("SELECT count(*) FROM voice_calls WHERE user_id=:u AND vapi_call_id IS NOT NULL")
+                .param("u",user).query(Integer.class).single()).isZero();
+        when(agent.step(any())).thenReturn(answer("Hello."));
+        assertThat(spoken(vapi(vapiBody(token,"binding-call","Hello")))).contains("Hello.");
+        Mockito.reset(agent);
+        assertThat(spoken(vapi(missing))).isEqualTo(VoiceLines.NOT_CONNECTED);
+        assertThat(spoken(vapi(vapiBody(token,"another-call","Hello")))).isEqualTo(VoiceLines.NOT_CONNECTED);
+        verify(agent,never()).step(any());
+    }
+
+    @Test
+    void revocationDuringGenerationWithholdsThePrivateAnswer() throws Exception {
+        UUID consent=grantVoiceConsent(user);
+        String token=token(user,"en");
+        when(agent.step(any())).thenAnswer(invocation->{
+            jdbc.sql("UPDATE consents SET revoked_at=now() WHERE id=:id").param("id",consent).update();
+            return answer("Private subscription answer that must not be spoken.");
+        });
+        String stream=vapi(vapiBody(token,"inflight-call","What do I pay?"));
+        assertThat(spoken(stream)).isEqualTo("One moment. "+VoiceLines.NOT_CONNECTED);
+        assertThat(stream).doesNotContain("Private subscription answer");
+        assertThat(jdbc.sql("SELECT questions FROM voice_calls WHERE user_id=:u")
+                .param("u",user).query(Integer.class).single()).isZero();
+    }
+
+    @Test
     void aRevokedConsentStopsNewCallsAtOnce() throws Exception {
         UUID consent = grantVoiceConsent(user);
         token(user, "en");

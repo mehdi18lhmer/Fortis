@@ -10,6 +10,8 @@
 //
 // ADR 0010: voice is a Vapi call. Vapi hears the user and speaks Fori's answers; the answers come from the same
 // chat as typed questions and stay in this conversation. The first call asks for the voice consent.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ForiWelcome, ForiWaiting, ForiCallStage } from "../src/components/fori/experience";
 import type { ApiChatAction } from "@fortis/contracts";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -121,6 +123,21 @@ export default function Chat() {
   const { status, session } = useApiSession();
   const [state, dispatch] = useReducer(chatReducer, initialChat);
   const [text, setText] = useState("");
+  const [showWelcome, setShowWelcome] = useState<boolean | null>(null);
+  const [caption, setCaption] = useState("");
+  const [captions, setCaptions] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [canMute, setCanMute] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem("fortis:fori-welcome:v1").then(value => { if (active) setShowWelcome(value !== "seen"); })
+      .catch(() => { if (active) setShowWelcome(true); });
+    return () => { active = false; };
+  }, []);
+  const enterChat = () => {
+    setShowWelcome(false);
+    void AsyncStorage.setItem("fortis:fori-welcome:v1", "seen").catch(() => undefined);
+  };
   const [call, setCall] = useState<CallState>("idle");
   const [foriSpeaking, setForiSpeaking] = useState(false);
   const voice = useRef<VoiceClient | null>(null);
@@ -272,9 +289,13 @@ export default function Chat() {
     voice.current = null;
     const created = createVoiceClient();
     if (!created) return null;
+    setCanMute(typeof created.setMuted === "function");
     const current = () => mounted.current && voice.current === created && callAttempt.current.isCurrent(attempt);
     created.on("call-start", () => {
       if (current()) setCall("live");
+    });
+    created.on("message", message => {
+      if (current() && message.type === "transcript" && typeof message.transcript === "string") setCaption(message.transcript);
     });
     created.on("speech-start", () => {
       if (current()) setForiSpeaking(true);
@@ -330,6 +351,8 @@ export default function Chat() {
     const vapi = client(attempt);
     if (!vapi) { callAttempt.current.finish(attempt); return; }
     haptic("medium");
+    setMuted(false);
+    setCaption("");
     setCall("starting");
     const stopped = () => !mounted.current || !callAttempt.current.isCurrent(attempt);
     try {
@@ -367,6 +390,7 @@ export default function Chat() {
     voice.current = null;
     vapi?.removeAllListeners();
     setForiSpeaking(false);
+    setCanMute(false);
     setCall("ending");
     // A pending start keeps the gate locked until its own finally block runs.
     void Promise.resolve(vapi?.stop()).catch(() => undefined).finally(() => {
@@ -381,11 +405,16 @@ export default function Chat() {
     <ScreenHeader
       title={t("chat.title")}
       left={<IconButton icon="close" label={t("common.close")} onPress={close} />}
-      right={status === "signedIn" && state.items.length > 0 && call === "idle" ? <IconButton icon="plus" label={t("chat.newChat")} onPress={newChat} /> : null}
+      right={call === "idle" ? <View style={{ flexDirection: "row", gap: 6 }}>
+        <IconButton icon="sparkle" label={t("experience.rateChat")} onPress={() => router.push("/fori-rating")} />
+        <IconButton icon="shield" label={t("experience.privacyTitle")} onPress={() => router.push("/privacy")} />
+        {status === "signedIn" && state.items.length > 0 ? <IconButton icon="plus" label={t("chat.newChat")} onPress={newChat} /> : null}
+      </View> : null}
     />
   );
 
-  if (status === "loading") return <View style={styles.screen} />;
+  if (status === "loading" || showWelcome === null) return <ForiWaiting />;
+  if (showWelcome) return <ForiWelcome onContinue={enterChat} onClose={close} />;
 
   if (status !== "signedIn") {
     return (
@@ -416,9 +445,14 @@ export default function Chat() {
   const busy = state.pending || state.working;
   const sendable = canSend(text, busy) && !inCall;
 
+  if (inCall) return <ForiCallStage state={call} speaking={foriSpeaking} caption={caption} captions={captions}
+        onCaptions={() => setCaptions(value => !value)} muted={muted}
+        onMute={canMute ? () => { voice.current?.setMuted?.(!muted); setMuted(value => !value); } : undefined}
+        onPrivacy={() => router.push("/privacy")} onEnd={endCall} />;
+
   return (
     <View style={styles.screen}>
-      <SkyBackground height={260} />
+      <View style={{ height: 180, backgroundColor: colors.primarySoft, position: "absolute", top: 0, left: 0, right: 0 }} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView
           ref={scroll}
@@ -463,9 +497,7 @@ export default function Chat() {
               <Bubble key={item.id} item={item} onAction={onAction} />
             ))}
             {state.pending ? (
-              <View style={[styles.bubble, styles.fori]} accessibilityLiveRegion="polite">
-                <T size={14} color={colors.ink3}>{t("chat.thinking")}</T>
-              </View>
+              <ForiWaiting compact label={t("chat.thinking")} />
             ) : null}
           </View>
         </ScrollView>
@@ -520,6 +552,13 @@ export default function Chat() {
               <Icon name="arrowUpRight" size={20} color={colors.white} strokeWidth={2.4} />
             </Tap>
           </View>
+          <View style={styles.dock} accessibilityRole="tablist">
+            <Tap onPress={() => scroll.current?.scrollTo({ y: 0, animated: true })} accessibilityRole="tab" accessibilityLabel={t("chat.title")} accessibilityState={{ selected: true }} style={styles.dockSelected}><Icon name="chat" size={23} color={colors.primary} /></Tap>
+            {([
+              ["subs", "tabs.subs", "/subscriptions"], ["bulb", "tabs.insights", "/insights"],
+              ["bell", "alerts.title", "/alerts"], ["user", "tabs.profile", "/profile"],
+            ] as const).map(([icon, label, route]) => <Tap key={route} disabled={inCall} onPress={() => router.replace(route)} accessibilityRole="tab" accessibilityLabel={t(label)} style={styles.dockItem}><Icon name={icon} size={23} color={colors.ink2} /></Tap>)}
+          </View>
           <T size={11} lh={1.4} color={colors.muted} align="center" style={{ marginTop: 6 }}>
             {t("chat.disclaimer")}
           </T>
@@ -531,10 +570,10 @@ export default function Chat() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: colors.white },
   pad: { paddingHorizontal: 20 },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
-  hero: { alignItems: "center", marginTop: 12 },
+  hero: { alignItems: "center", marginTop: 16, paddingBottom: 10 },
   suggestions: { gap: 10, marginTop: 24 },
   suggestion: {
     flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, paddingHorizontal: 16,
@@ -544,7 +583,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: "86%", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 20 },
   user: { alignSelf: "flex-end", backgroundColor: colors.primary, borderBottomRightRadius: 6 },
   foriBlock: { alignSelf: "flex-start", maxWidth: "86%", gap: 8 },
-  fori: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: colors.white, borderBottomLeftRadius: 6 },
+  fori: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: colors.chipMuted, borderBottomLeftRadius: 6 },
   action: {
     flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 14,
     borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
@@ -552,7 +591,10 @@ const styles = StyleSheet.create({
   work: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", paddingHorizontal: 6, paddingVertical: 4 },
   error: { alignSelf: "flex-start", backgroundColor: colors.dangerSoft, borderBottomLeftRadius: 6 },
   signedOut: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingBottom: 80 },
-  composer: { paddingHorizontal: 16, paddingTop: 10, backgroundColor: colors.canvas, borderTopWidth: 1, borderTopColor: colors.line },
+  dock: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 6, borderRadius: 30, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, marginTop: 12 },
+  dockItem: { width: 48, height: 44, alignItems: "center", justifyContent: "center" },
+  dockSelected: { width: 62, height: 44, borderRadius: 24, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  composer: { paddingHorizontal: 16, paddingTop: 10, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
   input: {
     flex: 1, minHeight: 46, maxHeight: 140, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13,

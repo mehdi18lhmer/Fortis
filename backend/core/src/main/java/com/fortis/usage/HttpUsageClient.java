@@ -4,7 +4,6 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import com.fortis.common.ai.AiServiceHttp;
-import com.fortis.common.ai.AiServiceException;
 @Component
 public class HttpUsageClient implements UsageClient {
     private final AiServiceHttp http;
@@ -16,9 +15,7 @@ public class HttpUsageClient implements UsageClient {
     @Override @SuppressWarnings("unchecked")
     public Map<String,Object> summarize(Map<String,Object> request) {
         Map<String,Object> response=http.post("/v1/usage/summarize",request,Map.class);
-        if(!"ai-api-v1".equals(response.get("schema_version"))
-                || !request.get("request_id").equals(response.get("request_id"))
-                || !(response.get("services") instanceof java.util.List<?>)) throw new AiServiceException("AI_BAD_RESPONSE");
+        UsageSummaryValidation.validate(response,request);
         return response;
     }
 }
