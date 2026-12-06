@@ -14,6 +14,9 @@ Implemented now:
 - ``POST /v1/research/lookup`` — provider + plan + country in (no user data), official plan prices out:
   each with its source URL, whether the source is the provider's official site, and whether this
   service read that page itself and found the same price (``agents/price_lookup.py``).
+- ``POST /v1/recommendations/generate`` — one user's analyzed subscriptions in (no user id), a validated
+  KEEP / REVIEW suggestion or ``REJECTED`` per item out (``recommendation_wire.py``, ADR 0012). Spring Boot
+  stores its deterministic template for every rejected item and when this endpoint answers 503.
 
 Nothing is stored here: Spring Boot owns all data (§19 invariant 3).
 
@@ -35,7 +38,8 @@ from __future__ import annotations
 import hmac
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -46,12 +50,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from fortis_ai.agents import chatbot as chatbot_agent
 from fortis_ai.agents import discovery as discovery_agent
 from fortis_ai.agents import price_lookup
+from fortis_ai.agents import recommendation as recommendation_agent
+from fortis_ai.api import recommendation_wire
 from fortis_ai.api.usage_wire import UsageRequest, summarize as summarize_usage
 from fortis_ai.schemas.usage import InvalidUsageError
 from fortis_ai.api.analysis_wire import AnalysisRunRequest, AnalysisRunResponse, to_response
 from fortis_ai.api.value_wire import ValueAssessRequest, ValueAssessResponse, assess
 from fortis_ai.config import MissingCredentialError, load_env
 from fortis_ai.orchestration.analysis import run_analysis
+from fortis_ai.policies.recommendation_rules import RecommendationItem
 
 SCHEMA_VERSION = "ai-api-v1"
 TOKEN_HEADER = "X-Fortis-Service-Token"
@@ -61,6 +68,7 @@ log = logging.getLogger("fortis_ai.api")
 Extractor = Callable[[str], discovery_agent.DiscoveryResult]
 PriceLookup = Callable[[str, str | None, str], price_lookup.LookupResult]
 ChatStepper = Callable[[list[dict[str, str]], tuple[chatbot_agent.ToolRound, ...], list[str]], chatbot_agent.ChatStep]
+Recommender = Callable[[Sequence[RecommendationItem], date], recommendation_agent.GenerationResult]
 
 
 class ExtractRequest(BaseModel):
@@ -191,12 +199,14 @@ def require_service_token(token: Annotated[str | None, Header(alias=TOKEN_HEADER
 
 
 def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = None,
-               prices: PriceLookup | None = None) -> FastAPI:
-    """Build the app. Tests pass fakes (``extractor``, ``chat``, ``prices``); production uses the Groq-backed agents."""
+               prices: PriceLookup | None = None, recommender: Recommender | None = None) -> FastAPI:
+    """Build the app. Tests pass fakes (``extractor``, ``chat``, ``prices``, ``recommender``); production uses
+    the Groq-backed agents."""
     load_env()  # repository-root .env, without overriding real environment variables
     extract = extractor or discovery_agent.discover
     chat_step = chat or chatbot_agent.chat_step
     look_up = prices or price_lookup.lookup
+    recommend = recommender or recommendation_agent.recommend
     app = FastAPI(title="Fortis AI (private)", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(RequestValidationError)
@@ -318,5 +328,29 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             agent=AgentOut(model_id=result.model, prompt_version=price_lookup.PROMPT_VERSION,
                            agent_version=price_lookup.AGENT_VERSION, latency_ms=result.latency_ms) if result.model else None,
         )
+
+    @app.post("/v1/recommendations/generate", response_model=recommendation_wire.RecommendationGenerateResponse,
+              dependencies=[Depends(require_service_token)])
+    def recommendations_generate(
+            request: recommendation_wire.RecommendationGenerateRequest) -> recommendation_wire.RecommendationGenerateResponse:
+        try:
+            items = recommendation_wire.to_items(request)
+        except ValueError:
+            # A price the Financial Analyzer refuses. Its message can contain input values: only a code goes out.
+            raise HTTPException(status_code=422, detail="INVALID_RECOMMENDATION_REQUEST") from None
+        try:
+            result = recommend(items, request.as_of)
+        except MissingCredentialError:
+            raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
+        except recommendation_agent.RecommendationUnavailable as error:
+            # The code and the request id only — never names, prices or answers (ARCHITECTURE.md §13).
+            log.warning("recommendation request_id=%s failed: %s", request.request_id, error.code)
+            raise HTTPException(status_code=503, detail=error.code) from None
+        rejected = [o for o in result.items if o.status == recommendation_agent.REJECTED]
+        log.info("recommendation request_id=%s items=%d validated=%d rejected=%d reasons=%s dropped=%d latency_ms=%s",
+                 request.request_id, len(result.items), len(result.items) - len(rejected), len(rejected),
+                 ",".join(sorted({r for o in rejected for r in o.rejection_reasons})) or "-", len(result.dropped),
+                 result.latency_ms)
+        return recommendation_wire.to_response(request.request_id, result)
 
     return app
