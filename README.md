@@ -110,7 +110,8 @@ interrupted, and a later run resumes from the remaining old-version rows. The
 run fails on a missing key or invalid ciphertext instead of skipping that
 secret. Verify progress with
 `SELECT key_version, count(*) FROM connection_secrets GROUP BY key_version;`.
-Keep old keys configured until the runner completes and the query confirms zero
-rows for each old key version. Retain old keys until no retained database
-backups contain ciphertext encrypted with those versions. Never enable the run
-flag on every replica.
+After the runner completes, verify zero old-version rows with
+`SELECT count(*) FROM connection_secrets WHERE key_version <> 'v2';` (replace
+`v2` with the active version). Keep old keys configured until that query returns
+zero, and retain them until no retained database backups contain ciphertext
+encrypted with those versions. Never enable the run flag on every replica.
