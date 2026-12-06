@@ -315,6 +315,8 @@ Groq 20B initially (test 120B for complex queries). The model chooses from a **s
 
 Example: *“Should I keep Canva?”* → `get_value_assessment` + `get_financial_summary` + `research_plan_options` → explain the observed cost, the user's stated importance, any incomplete usage, and a verified cheaper plan **only if evidence supports it**. If no current official pricing is available, say so.
 
+**Answers:** plain text for the app (short sentences or "- " lines; no tables, headings or code). Internal ids are for tool calls only: the prompt forbids them and the AI service removes any UUID from an answer before it leaves (`chatbot.without_ids`). Asked about another person or account, the assistant says it only sees the user's own Fortis data (`chat-prompt-v4`).
+
 **Controls:** no tool can search arbitrary user IDs, access the whole database or call unaudited URLs; the backend scopes every request to the logged-in user. Bounded iterations, latency and token budgets, safe retries, audit logs and a readable fallback when the provider is unavailable. Persist model, prompt, tool and policy versions so answers can be traced.
 
 ### 3.6 The orchestrator

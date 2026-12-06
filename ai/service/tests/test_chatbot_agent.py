@@ -17,6 +17,7 @@ from fortis_ai.agents.chatbot import (
     ToolRound,
     respond,
     ungrounded_amounts,
+    without_ids,
 )
 
 QUESTION = [{"role": "user", "content": "When does Spotify renew?"}]
@@ -166,3 +167,30 @@ def test_a_total_is_grounded_only_by_the_financial_summary():
 
 def test_the_model_is_told_to_use_the_summary_for_totals():
     assert "get_financial_summary" in SYSTEM_PROMPT and "get_financial_summary" in TOOLS
+
+
+ID = "30436446-0e03-4c6b-95d4-6f5d30f053e8"  # a synthetic subscription id
+
+
+def test_the_rules_keep_answers_to_the_users_own_data_without_ids_or_tables():
+    assert "only see the user's own subscriptions" in SYSTEM_PROMPT
+    assert "Never write an id" in SYSTEM_PROMPT
+    assert "Never use tables" in SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize(("answer", "shown"), [
+    ("Spotify renews on 2026-12-21.", "Spotify renews on 2026-12-21."),  # no id: unchanged
+    (f"Spotify ({ID}) renews on 2026-12-21.", "Spotify renews on 2026-12-21."),
+    (f"Spotify (id: {ID}) costs 59.99 MAD.", "Spotify costs 59.99 MAD."),
+    (f"| {ID} | Spotify | 59.99 MAD |", "| Spotify | 59.99 MAD |"),
+    (f"{ID.upper()} is Spotify.", "is Spotify."),
+])
+def test_internal_ids_are_removed_from_an_answer(answer, shown):
+    assert without_ids(answer) == shown
+
+
+def test_an_id_the_model_wrote_never_reaches_the_user():
+    # Seen live: asked about another user id, the model listed the user's own subscriptions with their ids.
+    result = step(FakeGroq(reply(f"Synthetic Spotify ({ID}) costs 59.99 MAD and renews on 2026-12-21.")), rounds=[SUBS])
+    assert result.status == "ANSWER"
+    assert result.answer == "Synthetic Spotify costs 59.99 MAD and renews on 2026-12-21."
