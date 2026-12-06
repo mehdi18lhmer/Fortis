@@ -29,9 +29,9 @@ class PrivacyDeletionIntegrationTest {
         UUID owner = TestUsers.create(jdbc);
         UUID other = TestUsers.create(jdbc);
         outbox.add(new OutboxEvent.New("delete-owner:" + owner, "TEST", owner,
-                Map.of("userId", owner.toString())));
+                Map.of("userId", owner.toString()), owner));
         outbox.add(new OutboxEvent.New("keep-other:" + other, "TEST", other,
-                Map.of("userId", other.toString())));
+                Map.of("userId", other.toString()), other));
 
         mvc.perform(delete("/v1/me").with(TestUsers.as(owner))).andExpect(status().isNoContent());
         mvc.perform(delete("/v1/me").with(TestUsers.as(owner))).andExpect(status().isNoContent());

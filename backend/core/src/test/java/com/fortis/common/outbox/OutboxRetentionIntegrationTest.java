@@ -25,8 +25,8 @@ class OutboxRetentionIntegrationTest {
         UUID user = TestUsers.create(jdbc);
         String terminalKey = "cleanup-terminal:" + UUID.randomUUID();
         String pendingKey = "cleanup-pending:" + UUID.randomUUID();
-        outbox.add(new OutboxEvent.New(terminalKey, "TEST_TERMINAL", user, Map.of("userId", user.toString())));
-        outbox.add(new OutboxEvent.New(pendingKey, "TEST_PENDING", user, Map.of("userId", user.toString())));
+        outbox.add(new OutboxEvent.New(terminalKey, "TEST_TERMINAL", user, Map.of("userId", user.toString()), user));
+        outbox.add(new OutboxEvent.New(pendingKey, "TEST_PENDING", user, Map.of("userId", user.toString()), user));
         jdbc.sql("UPDATE outbox_events SET created_at=now()-interval '60 days',processed_at=now()-interval '60 days' WHERE idempotency_key=:key")
                 .param("key", terminalKey).update();
         jdbc.sql("UPDATE outbox_events SET created_at=now()-interval '60 days',available_at=now()+interval '1 day' WHERE idempotency_key=:key")

@@ -32,6 +32,7 @@ The schema targets PostgreSQL 17, matching `infra/docker/docker-compose.yml`. It
 | V10 | Consents: at most one active consent per (user, source, purpose) (unique partial index), history index, `scope_json` must be an object |
 | V11 | Gmail connection/scan consent enforcement, per-device usage event dedupe, relational citations, retained chat content, user-owned outbox deletion |
 | V12 | Receipt payment-date extraction support, case-insensitive email uniqueness, notification attempt metadata, terminal outbox retention indexes, shared `updated_at` triggers |
+| V13 | Correct chat-content retention deadlines and enforce reminder-to-owned-outbox event links |
 
 For a disposable fresh database, apply every file in version order. The test runner below does this and refuses a nonempty public schema. **The Spring Boot backend applies these migrations with Flyway when it starts** (`backend/core/pom.xml` copies this directory into the jar as `classpath:db/migration`), so the local Docker database starts empty and gets its schema on the first backend run. The backend's Testcontainers tests apply the same files to a throw-away PostgreSQL 17 on every test run.
 

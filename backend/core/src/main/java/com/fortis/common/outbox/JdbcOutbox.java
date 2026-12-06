@@ -41,7 +41,8 @@ public class JdbcOutbox implements Outbox {
 
     @Override
     public void add(OutboxEvent.New event) {
-        UUID userId = ownerId(event.payload());
+        UUID userId = event.userId();
+        validatePayloadOwner(event.payload(), userId);
         // ON CONFLICT ... DO NOTHING: a second event with the same idempotency key is ignored.
         // CAST(... AS jsonb): we send the JSON as text and PostgreSQL turns it into JSONB.
         jdbc.sql("""
@@ -58,14 +59,17 @@ public class JdbcOutbox implements Outbox {
                 .update();
     }
 
-    private static UUID ownerId(Map<String, Object> payload) {
+    private static void validatePayloadOwner(Map<String, Object> payload, UUID ownerId) {
         Object raw = payload.get("userId");
         if (raw == null) raw = payload.get("user_id");
-        if (raw == null) return null; // public research and system-wide work has no user owner
+        if (raw == null) return; // ownership is supplied explicitly by the producer
         try {
-            return UUID.fromString(raw.toString());
+            UUID payloadOwner = UUID.fromString(raw.toString());
+            if (!payloadOwner.equals(ownerId)) {
+                throw new IllegalArgumentException("Outbox payload owner does not match explicit event owner");
+            }
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("User-owned outbox event has an invalid user id", e);
+            throw new IllegalArgumentException("Outbox payload has an invalid or mismatched user id", e);
         }
     }
 

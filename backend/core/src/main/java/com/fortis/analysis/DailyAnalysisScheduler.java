@@ -74,7 +74,7 @@ public class DailyAnalysisScheduler {
                     "analysis:daily:" + userId + ":" + todayUtc,
                     OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                     userId,
-                    Map.of("userId", userId.toString(), "reason", "DAILY")));
+                    Map.of("userId", userId.toString(), "reason", "DAILY"), userId));
         }
         return userIds.size();
     }

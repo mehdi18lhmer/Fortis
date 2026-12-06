@@ -61,7 +61,7 @@ public class ReminderService {
                 "reminder-due:" + reminderId,
                 OutboxEvent.EventTypes.REMINDER_DUE,
                 reminderId,
-                Map.of("reminderId", reminderId.toString(), "userId", userId.toString())));
+                Map.of("reminderId", reminderId.toString(), "userId", userId.toString()), userId));
         outbox.deferUntil(eventId, dueAt);
         reminders.linkOutboxEvent(userId, reminderId, eventId);
         return true;

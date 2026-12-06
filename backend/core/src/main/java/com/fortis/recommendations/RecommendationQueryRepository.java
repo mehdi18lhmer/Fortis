@@ -69,12 +69,16 @@ public class RecommendationQueryRepository {
         if (sqlArray == null) {
             return List.of();
         }
-        Object value = sqlArray.getArray();
-        if (!(value instanceof Object[] ids)) {
-            throw new SQLException("Expected a PostgreSQL UUID array");
+        try {
+            Object value = sqlArray.getArray();
+            if (!(value instanceof Object[] ids)) {
+                throw new SQLException("Expected a PostgreSQL UUID array");
+            }
+            return java.util.Arrays.stream(ids)
+                    .map(id -> id instanceof UUID uuid ? uuid : UUID.fromString(id.toString()))
+                    .toList();
+        } finally {
+            sqlArray.free();
         }
-        return java.util.Arrays.stream(ids)
-                .map(id -> id instanceof UUID uuid ? uuid : UUID.fromString(id.toString()))
-                .toList();
     }
 }

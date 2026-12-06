@@ -82,10 +82,11 @@ public class ExtractionValidator {
             quotes.remove(DiscoveryFields.AMOUNT);
             quotes.remove(DiscoveryFields.CURRENCY);
         }
-        List<String> unknownFields = DiscoveryFields.CORE_FIELDS.stream().filter(name -> !fields.containsKey(name)).toList();
+        List<String> unknownFields = DiscoveryFields.ALL.stream().filter(name -> !fields.containsKey(name)).toList();
         Quality quality = Quality.AMBIGUOUS;
         if (fields.containsKey(DiscoveryFields.MERCHANT)) {
-            quality = unknownFields.isEmpty() ? Quality.COMPLETE : Quality.PARTIAL;
+            quality = DiscoveryFields.CORE_FIELDS.stream().allMatch(fields::containsKey)
+                    ? Quality.COMPLETE : Quality.PARTIAL;
         }
         return new ValidatedExtraction(fields, quotes, unknownFields, quality);
     }

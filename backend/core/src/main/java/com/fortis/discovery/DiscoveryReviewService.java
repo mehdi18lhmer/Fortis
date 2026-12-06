@@ -93,7 +93,7 @@ public class DiscoveryReviewService {
                 "analysis:candidate-confirmed:" + candidateId,
                 OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                 userId,
-                Map.of("userId", userId.toString(), "reason", "SUBSCRIPTION_CONFIRMED")));
+                Map.of("userId", userId.toString(), "reason", "SUBSCRIPTION_CONFIRMED"), userId));
     }
 
     /** "This is not a subscription." Same lock + checks as confirm, but nothing is created. */

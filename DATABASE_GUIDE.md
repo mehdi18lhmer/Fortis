@@ -109,6 +109,6 @@ The reminder worker and delivery audit exist; external push/email delivery still
 
 ## Testing and fixtures
 
-Run `PGDATABASE=fortis_test bash database/tests/run_tests.sh` against a fresh disposable database. It applies V1–V12, loads the seed twice, compares all fixture contents, and checks ownership, approvals, snapshots, proposals, deduplication, unknown/zero usage, finite money and deletion. The suite targets PostgreSQL 17.
+Run `PGDATABASE=fortis_test bash database/tests/run_tests.sh` against a fresh disposable database. It applies V1–V13, loads the seed twice, compares all fixture contents, and checks ownership, approvals, snapshots, proposals, deduplication, unknown/zero usage, finite money and deletion. The suite targets PostgreSQL 17.
 
 Fixtures use synthetic names, reserved `.test` emails, protected fixture references and illustrative outputs. `ON CONFLICT DO NOTHING` prevents duplicate insertion and preserves existing values; it does not refresh fixtures after they change. Use a new disposable database to test a new fixture definition.

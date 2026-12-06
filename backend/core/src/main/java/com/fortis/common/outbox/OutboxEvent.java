@@ -41,6 +41,6 @@ public record OutboxEvent(
     }
 
     /** What a producer passes to Outbox.add(): the row before the database gives it an id. */
-    public record New(String idempotencyKey, String eventType, UUID aggregateId, Map<String, Object> payload) {
+    public record New(String idempotencyKey, String eventType, UUID aggregateId, Map<String, Object> payload, UUID userId) {
     }
 }
