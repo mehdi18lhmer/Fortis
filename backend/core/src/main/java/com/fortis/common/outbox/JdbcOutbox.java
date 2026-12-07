@@ -41,6 +41,10 @@ public class JdbcOutbox implements Outbox {
 
     @Override
     public void add(OutboxEvent.New event) {
+        add(event, clock.instant());
+    }
+
+    private void add(OutboxEvent.New event, Instant availableAt) {
         UUID userId = event.userId();
         if (userId == null && isUserOwnedEvent(event.eventType())) {
             throw new IllegalArgumentException("User-owned outbox events require an explicit owner");
@@ -57,7 +61,7 @@ public class JdbcOutbox implements Outbox {
                 .param("type", event.eventType())
                 .param("aggregateId", event.aggregateId())
                 .param("payload", json.writeValueAsString(event.payload()))
-                .param("now", utcNow())
+                .param("now", availableAt.atOffset(ZoneOffset.UTC))
                 .param("userId", userId)
                 .update();
     }
@@ -89,7 +93,12 @@ public class JdbcOutbox implements Outbox {
      * event (reminders.outbox_event_id).
      */
     public UUID addReturningId(OutboxEvent.New event) {
-        add(event);
+        return addReturningId(event, clock.instant());
+    }
+
+    /** Adds a delayed event, e.g. a reminder that must not be claimed before its due time. */
+    public UUID addReturningId(OutboxEvent.New event, Instant availableAt) {
+        add(event, availableAt);
         return jdbc.sql("SELECT id FROM outbox_events WHERE idempotency_key = :key")
                 .param("key", event.idempotencyKey())
                 .query(UUID.class)

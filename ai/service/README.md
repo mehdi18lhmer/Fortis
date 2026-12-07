@@ -28,6 +28,15 @@ Private Python intelligence code for Fortis. **Status: proposal on `feature/fort
 | `fortis_ai/tools/searxng.py` | agents | Self-hosted SearXNG `web_search` tool (default provider; standard library only) |
 | `fortis_ai/agents/research.py` | 7 (start) | Minimal Research Agent loop: Groq plans searches, SearXNG (or Exa) retrieves, answer cites URLs. No persistence or verification yet |
 | `tests/test_agents_config.py`, `tests/test_research_agent.py`, `tests/test_searxng_search.py` | agents | Unit tests with fake Groq/Exa/SearXNG (no keys, no network) |
+| `fortis_ai/policies/recommendation_rules.py` | 8 | Recommendation rules (no LLM): allowed actions per level, the facts the model sees, every validator ([ADR 0012](../../docs/adr/0012-recommendation-agent.md)) |
+| `fortis_ai/agents/recommendation.py` | 8 | Recommendation Agent: one strict-JSON Groq call per user, per-item validation |
+| `fortis_ai/api/recommendation_wire.py` | 8 | Contract of `POST /v1/recommendations/generate` |
+| `tests/test_recommendation_rules.py`, `tests/test_recommendation_agent.py`, `tests/test_api_recommendation.py` | 8 | Rules, agent (fake Groq) and endpoint tests |
+| `fortis_ai/agents/deadline.py` | chains | Time budget with checkpoints for one agent request; the price lookup uses it ([ADR 0014](../../docs/adr/0014-agent-chain-handoff-contracts.md)) |
+| `tests/test_agent_call_budgets.py` | chains | Every agent: one Groq attempt, a timeout below the backend's read timeout; real SDK, mocked network |
+| `tests/test_research_deadline.py` | chains | Lookup budget with a fake clock: capped Groq timeouts, refused steps, 503 code, configuration |
+| `tests/test_price_check_contract.py` | chains | Reproduces the open Java/Python rounding gap in `price_check` (no rule changed) |
+| `tests/test_contract_fixtures.py` | chains | Checks `docs/contracts/ai-api-v1` against the live routes; no personal data; error codes |
 
 The analyzers are pure Python: their only runtime dependency is the pinned `tzdata` package (the IANA time-zone database, maintained by the CPython core team). The agent layer needs the optional `agents` extra (`openai`, `exa-py`). No FastAPI, monitoring collectors, or notification delivery yet.
 
@@ -82,13 +91,72 @@ assert result.policy_status == "DRAFT"
 
 Run `python -m pytest tests/test_value.py` from `ai/service`, or `python -m pytest` for the full service suite. The existing analyzer JSON boundary is still undecided; `Decimal`, `Fraction` and date fields need explicit wire encoding when private HTTP is implemented. Do not change the stored policy level through an LLM or turn LOW into automatic cancellation.
 
+## Recommendation Agent (Milestone 8, ADR 0012)
+
+Replaces the backend's fixed template sentences with personalized ones, without giving the model any authority.
+**Python side built; the Spring Boot integration is not built yet**, so nothing calls it in the running app.
+
+- **Endpoint:** `POST /v1/recommendations/generate`, service token required. Up to 20 subscriptions of one user
+  in; per item `VALIDATED` (action + explanation) or `REJECTED` (reason codes) out. 503 `LLM_NOT_CONFIGURED` /
+  `LLM_CALL_FAILED` / `LLM_INVALID_OUTPUT` when the model cannot answer. For every rejected item and every 503
+  the backend stores its existing deterministic template.
+- **Actions (V1):** `KEEP` / `REVIEW` only, from the policy level: `HIGH` → KEEP; `MODERATE` → KEEP or REVIEW;
+  `LOW` → REVIEW; `INSUFFICIENT_EVIDENCE` → KEEP. The model never changes the level.
+- **Limitation, `INSUFFICIENT_EVIDENCE` → KEEP:** kept for backend compatibility, but it means *"no change
+  suggested yet"*, never *"keeping it is good"*. The explanation must say Fortis does not know enough yet, and
+  endorsement wording is rejected. Do not count or show such a KEEP as a positive verdict (ADR 0012 §1).
+- **What the model sees:** per item an opaque key (`s1`, …), merchant and plan (redacted, fenced), the billed price,
+  the Financial Analyzer's monthly equivalent, the user's monthly total in that currency (only when the backend
+  sends `includes_all_subscriptions: true` and every subscription could be counted, ADR 0014), the stored assessment, questionnaire scores, a renewal date (only
+  `STATED_ON_EVIDENCE` / `USER_PROVIDED`, in the future, not during a trial), a verified price comparison and
+  optional usage. **Never** user ids, subscription UUIDs, questionnaire response ids, notes, e-mails or receipts.
+- **Validators** (`recommendation_rules.check`, full list in ADR 0012 §3): action in the allowed set; every
+  amount, date and currency from the item's money/date facts (never from a merchant or plan name; no percentages,
+  relative dates or currency symbols that are not the item's); usage frequency only with usage data and adequate
+  coverage, and no "never uses" at all; official price only from the verified check, its own domain and its own
+  direction; no tax/fee, cancellation (incl. auto-renew off, let it lapse), saving, refund, cheaper-plan,
+  alternative, payment or "Fortis will…" language; no value label or endorsement beyond the policy's; no
+  instruction text, ids, URLs, e-mails, markdown or non-English text; at most 400 characters. A name that itself
+  carries a claim is checked like the rest of the text (the item then falls back to the template).
+- **Model:** `GROQ_MODEL_RECOMMENDATION`, default `openai/gpt-oss-120b`; `temperature=0`; reasoning effort low;
+  8,192 completion tokens (a cut-off answer is refused); one attempt, 25 s.
+- **Tests** use a fake Groq client: no key, no network, no paid call.
+
+## Agent chains: handoff contracts (ADR 0014)
+
+No chain runs automatically yet, and there is no Python orchestrator. Spring Boot decides when an agent runs (ARCHITECTURE.md §3.6). This service guarantees the following for the planned chains:
+
+- **Price lookup time budget:** `RESEARCH_LOOKUP_DEADLINE_SECONDS` (default 120 s, 10–140 s, below the backend's 150 s timeout).
+  - It is checked before each Groq call, search round and page fetch; the lookup then answers 503 `LOOKUP_DEADLINE_EXCEEDED`, and the backend retries.
+  - Groq SDK retries are off for lookups. Exa requests time out after 10 s (`EXA_TIMEOUT_SECONDS`; exa-py's default is 600 s), like SearXNG and page fetches.
+  - A step already running is not interrupted, and these timeouts apply per connect and per read, not per request. Time spent queued in the web server before the handler starts is not counted. So this is a budget, not a hard limit or an end-to-end deadline.
+- **Call budgets (every agent endpoint):** one Groq attempt per request, SDK retries off, with a timeout at least 5 s below the backend's read timeout. The backend already retries (Discovery, Research) or falls back (chat, Recommendation).
+
+  | Endpoint | Groq timeout | Backend read timeout |
+  |---|---|---|
+  | Discovery | 25 s | 30 s (`fortis.ai.timeout`) |
+  | Chat step | 15 s | 20 s (`fortis.chat.step-timeout`) |
+  | Research lookup | at most 40 s per call, 120 s budget | 150 s |
+  | Recommendation | 25 s | not built yet |
+
+  These are limits per attempt, not end-to-end deadlines. The SDK's timeout applies to connecting and to each read, not to the whole request; DNS and time queued in the web server are not counted. Failures keep their codes (`LLM_CALL_FAILED`), and nothing else changes. `tests/test_agent_call_budgets.py` checks this against the backend's settings without changing them. See ADR 0014 §2.
+- **Totals:** `includes_all_subscriptions` (default `false`) must be `true` before any monthly total reaches the model.
+- **Contract fixtures:** `docs/contracts/ai-api-v1/`, synthetic, checked against the live routes.
+- **Open decision:** the rounding rule for `price_check`. See ADR 0014 §6 and `tests/test_price_check_contract.py`.
+
+## Offline evaluations (ADR 0015)
+
+`python -m evals.offline` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports guardrail metrics with their denominators and lists the known guardrail gaps. It measures the guardrails, not a real model's quality. See [`evals/README.md`](evals/README.md).
+
+The live tier (`python -m evals.live.run`, [`evals/live/README.md`](evals/live/README.md)) does a dry run unless you pass `--execute` with `FORTIS_EVAL_LIVE=1` and `GROQ_API_KEY` in the environment. It is capped at 10 cases and 10 model calls and never runs in CI.
+
 ## Agents: setup and run
 
 ```bash
 cd ai/service
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[test,agents]"
-python -m pytest                      # all tests, no keys needed
+pip install -e ".[test,agents,api]"   # what CI installs; without [api] the API and contract tests are skipped
+python -m pytest -p no:cacheprovider  # all tests, as CI runs them: fakes only, no keys, no network
 ```
 
 Put `GROQ_API_KEY` in the repository-root `.env` (git-ignored; see `.env.example`) and start the local SearXNG search (needs Docker; `SEARXNG_SECRET` must be set in `.env`):
@@ -382,11 +450,11 @@ Requires Python 3.11+. From `ai/service/`:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e '.[test]'   # installs pytest and the pinned tzdata
-.venv/bin/python -m pytest
+.venv/bin/pip install -e '.[test,agents,api]'   # pytest, the pinned tzdata, the agent SDKs and FastAPI
+.venv/bin/python -m pytest -p no:cacheprovider
 ```
 
-CI runs the same commands on Ubuntu for Python 3.11 and 3.14 (the `python` job in `.github/workflows/ci.yml`).
+CI runs these commands on Ubuntu for Python 3.11 and 3.14 (the `python` job in `.github/workflows/ci.yml`). With only `.[test]`, the analyzer tests run but the agent, API and contract tests are skipped.
 
 The repository `.gitignore` ignores the virtual environment and Python caches (`.venv/`, `__pycache__/`, `.pytest_cache/`, `*.egg-info/`).
 

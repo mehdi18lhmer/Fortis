@@ -60,7 +60,7 @@ public class DataRetentionWorker {
                      WHERE retention_until <= :now
                      ORDER BY retention_until, message_id LIMIT :limit FOR UPDATE SKIP LOCKED
                 ), cleared AS (
-                    UPDATE chat_messages m SET content_ref=NULL, content_purged_at=:now
+                    UPDATE chat_messages m SET content=NULL, content_ref=NULL, content_purged_at=:now
                       FROM batch b
                      WHERE m.user_id=b.user_id AND m.id=b.message_id
                     RETURNING m.user_id, m.id

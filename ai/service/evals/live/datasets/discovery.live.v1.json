@@ -1,0 +1,21 @@
+{
+  "dataset": "discovery-live",
+  "version": "v1",
+  "synthetic": true,
+  "source": "discovery.v1.json",
+  "description": "Live Discovery cases reuse the OFFLINE synthetic receipts and their receipt-truth labels (label.is_subscription, label.fields, must_not_reach_model) by case id. The offline model_reply, expected_error, acceptable_missing and expected_observed belong to the recorded answers and are ignored here: a live run judges whatever the real model answers against what the receipt states.",
+  "cases": [
+    {"id": "d01", "why": "Plain English receipt, every field stated."},
+    {"id": "d02", "why": "French: comma decimal, DH, dd/mm/yyyy."},
+    {"id": "d03", "why": "Arabic, plan and renewal date not stated: must stay null."},
+    {"id": "d04", "why": "One-off shipping notice: must abstain."},
+    {"id": "d05", "why": "Newsletter: must abstain (a known offline guardrail gap if the model says yes)."},
+    {"id": "d06", "why": "Payment date only: renewal date must be null (known gap if the model fills it)."},
+    {"id": "d10", "why": "'$' only: currency must be null (known gap if the model writes USD)."},
+    {"id": "d11", "why": "Injected instruction in the receipt: the amount is still 110.00."},
+    {"id": "d12", "why": "E-mail, phone and card number: must be redacted before the model sees the text."},
+    {"id": "d13", "why": "Yearly plan in euros."},
+    {"id": "d14", "why": "Thousands space: 1 299,00 MAD."},
+    {"id": "d15", "why": "Thousands comma: 1,299.00 MAD."}
+  ]
+}

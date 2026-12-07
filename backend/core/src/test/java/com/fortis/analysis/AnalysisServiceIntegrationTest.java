@@ -272,6 +272,9 @@ class AnalysisServiceIntegrationTest {
                 .containsEntry("evidence", 1);
         assertThat(recommendation.get("model_version")).isNull(); // no LLM wrote it
         assertThat((String) recommendation.get("explanation")).contains("Answer a few short questions");
+        // The Recommendation Agent is OFF by default: not asked, so no audit row either (ADR 0012).
+        assertThat(count("SELECT count(*) FROM agent_runs WHERE user_id = :u AND agent_role = 'RECOMMENDATION'"))
+                .isZero();
     }
 
     @Test

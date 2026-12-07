@@ -24,6 +24,29 @@ public class EvidenceRepository {
      * The raw receipt text, or empty if it no longer exists (deleted at retention / on request)
      * or if the evidence is not this user's.
      */
+    /** The evidence's source_type (PASTED_TEXT, EMAIL_RECEIPT, …), or empty if not this user's. */
+    public Optional<String> findSourceType(UUID userId, UUID evidenceId) {
+        return jdbc.sql("SELECT source_type FROM evidence WHERE user_id = :u AND id = :id")
+                .param("u", userId).param("id", evidenceId).query(String.class).optional();
+    }
+
+    public Optional<String> findConnectionProvider(UUID userId, UUID evidenceId) {
+        return jdbc.sql("""
+                        SELECT c.provider FROM evidence e
+                        JOIN connections c ON c.user_id = e.user_id AND c.id = e.connection_id
+                        WHERE e.user_id = :u AND e.id = :id
+                        """)
+                .param("u", userId).param("id", evidenceId).query(String.class).optional();
+    }
+
+    /** For an email receipt: records what Discovery made of it on its message ref (no-op otherwise). */
+    public void markMessageOutcome(UUID userId, UUID evidenceId, String outcome) {
+        jdbc.sql("""
+                        UPDATE email_message_refs SET outcome = :o, processed_at = now()
+                         WHERE user_id = :u AND evidence_id = :e""")
+                .param("o", outcome).param("u", userId).param("e", evidenceId).update();
+    }
+
     public Optional<String> findText(UUID userId, UUID evidenceId) {
         return jdbc.sql("SELECT text FROM evidence_texts WHERE evidence_id = :id AND user_id = :userId")
                 .param("id", evidenceId)

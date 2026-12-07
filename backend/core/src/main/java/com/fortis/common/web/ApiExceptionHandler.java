@@ -16,13 +16,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.fortis.chat.ChatRateLimitedException;
+import com.fortis.chat.ChatSessionNotFoundException;
 import com.fortis.consent.ConsentNotFoundException;
 import com.fortis.consent.ConsentPolicyOutdatedException;
+import com.fortis.consent.ConsentRequiredException;
 import com.fortis.consent.InvalidConsentScopeException;
 import com.fortis.discovery.DiscoveryAlreadyReviewedException;
 import com.fortis.discovery.DiscoveryNotFoundException;
 import com.fortis.ingestion.IdempotencyKeyConflictException;
 import com.fortis.ingestion.ReceiptNotFoundException;
+import com.fortis.recommendations.RecommendationNotFoundException;
 import com.fortis.subscriptions.SubscriptionFields;
 import com.fortis.subscriptions.SubscriptionNotFoundException;
 
@@ -55,8 +59,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI VALIDATION_TYPE = URI.create("https://fortis.app/problems/validation");
     static final URI IDEMPOTENCY_CONFLICT_TYPE = URI.create("https://fortis.app/problems/idempotency-key-conflict");
     static final URI NOT_FOUND_TYPE = URI.create("https://fortis.app/problems/not-found");
+    static final URI GMAIL_UNAVAILABLE_TYPE = URI.create("https://fortis.app/problems/gmail-unavailable");
+    static final URI VOICE_UNAVAILABLE_TYPE = URI.create("https://fortis.app/problems/voice-unavailable");
     static final URI ALREADY_REVIEWED_TYPE = URI.create("https://fortis.app/problems/already-reviewed");
     static final URI CONSENT_POLICY_OUTDATED_TYPE = URI.create("https://fortis.app/problems/consent-policy-outdated");
+    static final URI RATE_LIMITED_TYPE = URI.create("https://fortis.app/problems/rate-limited");
+    static final URI CONSENT_REQUIRED_TYPE = URI.create("https://fortis.app/problems/consent-required");
 
     /**
      * 400 — the input broke a rule from ReceiptRequest (@NotBlank, @Size, @Pattern).
@@ -95,13 +103,26 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** 404 — no such discovery / subscription / receipt / consent for this user. */
+    /** 404 — no such discovery / subscription / receipt / consent / chat session / recommendation for this user. */
     @ExceptionHandler({DiscoveryNotFoundException.class, SubscriptionNotFoundException.class,
-            ReceiptNotFoundException.class, ConsentNotFoundException.class})
+            ReceiptNotFoundException.class, ConsentNotFoundException.class, ChatSessionNotFoundException.class,
+            RecommendationNotFoundException.class,
+            com.fortis.connections.ConnectionExceptions.ConnectionNotFound.class,
+            com.fortis.orchestration.WorkflowNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setType(NOT_FOUND_TYPE);
         problem.setTitle("Not found");
+        return problem;
+    }
+
+    /** 429 — too many chat questions, price checks or voice calls in the last hour (each costs AI calls). */
+    @ExceptionHandler({ChatRateLimitedException.class, com.fortis.research.PriceCheckRateLimitedException.class,
+            com.fortis.voice.VoiceExceptions.VoiceRateLimited.class})
+    ProblemDetail handleRateLimited(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        problem.setType(RATE_LIMITED_TYPE);
+        problem.setTitle("Too many requests");
         return problem;
     }
 
@@ -150,6 +171,57 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setType(VALIDATION_TYPE);
         problem.setTitle("Invalid request");
         problem.setProperty("errors", List.of(Map.of("field", "scope", "message", ex.getMessage())));
+        return problem;
+    }
+
+    /**
+     * 403 — the user has not allowed this data use, so nothing was collected (§19.1). The app asks
+     * the user for exactly this consent (sourceType + purpose, showing the policyVersion text), sends
+     * POST /v1/consents, then retries.
+     */
+    /** 503 — the Gmail connection is switched off or not configured on this server. */
+    @ExceptionHandler(com.fortis.connections.ConnectionExceptions.GmailUnavailable.class)
+    ProblemDetail handleGmailUnavailable(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setType(GMAIL_UNAVAILABLE_TYPE);
+        problem.setTitle("Gmail not available");
+        return problem;
+    }
+
+    /** 503 — voice calls with Fori are switched off or not configured on this server (ADR 0010). */
+    @ExceptionHandler(com.fortis.voice.VoiceExceptions.VoiceUnavailable.class)
+    ProblemDetail handleVoiceUnavailable(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setType(VOICE_UNAVAILABLE_TYPE);
+        problem.setTitle("Voice not available");
+        return problem;
+    }
+
+    @ExceptionHandler(com.fortis.connections.ConnectionExceptions.OutlookUnavailable.class)
+    ProblemDetail handleOutlookUnavailable(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setType(URI.create("https://fortis.app/problems/outlook-unavailable"));
+        problem.setTitle("Outlook not available");
+        return problem;
+    }
+
+    /** 400 — the app asked to come back to a link that is not its own. */
+    @ExceptionHandler(com.fortis.connections.ConnectionExceptions.InvalidReturnUri.class)
+    ProblemDetail handleInvalidReturnUri(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setType(VALIDATION_TYPE);
+        problem.setTitle("Invalid request");
+        return problem;
+    }
+
+    @ExceptionHandler(ConsentRequiredException.class)
+    ProblemDetail handleConsentRequired(ConsentRequiredException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setType(CONSENT_REQUIRED_TYPE);
+        problem.setTitle("Consent required");
+        problem.setProperty("sourceType", ex.sourceType());
+        problem.setProperty("purpose", ex.purpose());
+        problem.setProperty("policyVersion", ex.policyVersion());
         return problem;
     }
 }

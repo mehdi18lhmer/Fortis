@@ -1,0 +1,30 @@
+{
+  "schema_version": "ai-api-v1",
+  "request_id": "00000000-0000-4000-8000-00000000a001",
+  "status": "COMPLETED",
+  "findings": [
+    {
+      "plan": "Standard",
+      "amount": "80",
+      "currency": "MAD",
+      "billing_cycle": "MONTHLY",
+      "tax_treatment": "UNKNOWN",
+      "source_url": "https://help.netflix.com/en/node/24926",
+      "source_domain": "help.netflix.com",
+      "official": true,
+      "verified": true,
+      "quote": "Standard: 80 MAD/month"
+    }
+  ],
+  "domains_version": "official-domains-v1-draft",
+  "searches": 1,
+  "dropped": [
+    "QUOTE_NOT_IN_RESULTS"
+  ],
+  "agent": {
+    "model_id": "openai/gpt-oss-120b",
+    "prompt_version": "price-lookup-prompt-v1",
+    "agent_version": "price-lookup-0.1.0",
+    "latency_ms": 0
+  }
+}

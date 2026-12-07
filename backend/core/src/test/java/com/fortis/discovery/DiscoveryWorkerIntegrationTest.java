@@ -8,6 +8,7 @@ import static com.fortis.discovery.DiscoveryFixtures.f;
 import static com.fortis.discovery.DiscoveryFixtures.receiptProcessed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,6 +59,7 @@ class DiscoveryWorkerIntegrationTest {
     void setUp() {
         DiscoveryFixtures.drainOutbox(jdbc);
         user = TestUsers.create(jdbc);
+        TestUsers.grantReceiptConsent(jdbc, user);
     }
 
     @Test
@@ -80,7 +82,7 @@ class DiscoveryWorkerIntegrationTest {
                 .containsEntry("quality", "COMPLETE")
                 .containsEntry("amount", "110.00")
                 .containsEntry("amount_quote", "Total paid: 110.00 MAD")
-                .containsEntry("unknown", "[]")
+                .containsEntry("unknown", "[\"charge_date\"]")
                 .containsEntry("model_id", "openai/gpt-oss-120b");
 
         var run = jdbc.sql("SELECT agent_role, status, input_evidence_id, latency_ms, agent_version FROM agent_runs WHERE id = :id")
@@ -105,7 +107,7 @@ class DiscoveryWorkerIntegrationTest {
                         SELECT quality, unknown_fields::text AS unknown, (proposed_fields_json->'renewal_date') IS NOT NULL AS has_date
                           FROM discovery_candidates WHERE evidence_id = :e""")
                 .param("e", evidenceId).query().singleRow();
-        assertThat(row).containsEntry("quality", "PARTIAL").containsEntry("unknown", "[\"renewal_date\"]")
+        assertThat(row).containsEntry("quality", "PARTIAL").containsEntry("unknown", "[\"renewal_date\", \"charge_date\"]")
                 .containsEntry("has_date", false);
     }
 
@@ -186,6 +188,20 @@ class DiscoveryWorkerIntegrationTest {
 
     private Map<String, Object> evidenceRow(UUID evidenceId) {
         return jdbc.sql("SELECT status, event_type FROM evidence WHERE id = :e").param("e", evidenceId).query().singleRow();
+    }
+
+    @Test
+    void aRevokeBeforeTheWorkerRunsMeansTheTextNeverGoesToTheAi() {
+        UUID evidenceId = receipts.receive(user, new ReceiptRequest("key-" + UUID.randomUUID(), CANVA_RECEIPT)).receipt().id();
+        jdbc.sql("UPDATE consents SET revoked_at = now() WHERE user_id = :u AND revoked_at IS NULL").param("u", user).update();
+
+        assertThat(worker.processDue()).isEqualTo(1);
+
+        verify(client, never()).extract(any()); // §8.1: revoked consent => stop
+        assertThat(evidenceRow(evidenceId)).containsEntry("status", "INVALID");
+        assertThat(waitingEvents(evidenceId)).isZero(); // done, not retried forever
+        assertThat(jdbc.sql("SELECT count(*) FROM discovery_candidates WHERE evidence_id = :e")
+                .param("e", evidenceId).query(Integer.class).single()).isZero();
     }
 
     private int waitingEvents(UUID evidenceId) {

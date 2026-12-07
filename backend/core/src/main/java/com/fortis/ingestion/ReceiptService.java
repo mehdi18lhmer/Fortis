@@ -4,11 +4,15 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fortis.common.outbox.Outbox;
 import com.fortis.common.outbox.OutboxEvent;
+import com.fortis.consent.ConsentGate;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 
 /**
  * STEP 3 + STEP 5 — The business rules for receiving a receipt.
@@ -25,19 +29,37 @@ import com.fortis.common.outbox.OutboxEvent;
 @Service
 public class ReceiptService {
 
+    /**
+     * The consent a pasted receipt needs (ARCHITECTURE.md §19.1, §4 "user-provided receipt documents"):
+     * the user gives Fortis a receipt themselves (DOCUMENT_UPLOAD) so Fortis can find subscriptions in
+     * it (DISCOVERY). The Discovery worker checks the same consent again before the text goes to the AI.
+     */
+    public static final String CONSENT_SOURCE = "DOCUMENT_UPLOAD";
+    public static final String CONSENT_PURPOSE = "DISCOVERY";
+    public static final String FORWARDING_SOURCE = "EMAIL_RECEIPT";
+    public static final String FORWARDING_PROVIDER = "FORWARDING";
+
     private final ReceiptRepository repository;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final Clock clock;
+    private final ConsentGate consents;
 
     /**
      * CONSTRUCTOR INJECTION: Spring sees this constructor and passes in the beans it needs
      * (the repository, the outbox and the Clock from ClockConfig). We never write "new" for them.
      * The fields are final, so they can never change after the service is built.
      */
-    public ReceiptService(ReceiptRepository repository, Outbox outbox, Clock clock) {
+    /** Without the orchestrator's record (unit tests): the job still goes to the outbox. */
+    public ReceiptService(ReceiptRepository repository, Outbox outbox, Clock clock, ConsentGate consents) {
+        this(repository, Workflows.untracked(outbox), clock, consents);
+    }
+
+    @Autowired
+    public ReceiptService(ReceiptRepository repository, Workflows workflows, Clock clock, ConsentGate consents) {
         this.repository = repository;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.clock = clock;
+        this.consents = consents;
     }
 
     /**
@@ -66,19 +88,44 @@ public class ReceiptService {
      * fails (an exception), PostgreSQL rolls BOTH back — no receipt that the worker never sees,
      * and no worker event for a receipt that was not saved.
      *
+     * CONSENT FIRST (§19.1): without an active DOCUMENT_UPLOAD + DISCOVERY consent nothing is saved
+     * and ConsentRequiredException answers 403. The check locks the consent row until this
+     * transaction ends, so a revoke at the same moment waits: the receipt is either saved while the
+     * consent is active, or not at all. A retry of an earlier receipt is checked too: after a revoke,
+     * no intake at all.
+     *
      * @param userId the logged-in user (from CurrentUser in the controller — never from the request)
      */
     @Transactional
     public IntakeResult receive(UUID userId, ReceiptRequest request) {
-        Receipt candidate = Receipt.newReceipt(userId, request.idempotencyKey(), request.text(), clock.instant());
+        consents.requireActive(userId, CONSENT_SOURCE, CONSENT_PURPOSE);
+        return intake(userId, request.idempotencyKey(), request.text(), "PASTED_TEXT", "app_paste", "UPLOAD");
+    }
+
+    /** Receives plain-text content normalized by the trusted inbound-mail adapter. */
+    @Transactional
+    public IntakeResult receiveForwarded(UUID userId, String messageId, String text) {
+        consents.requireActiveForProvider(userId, FORWARDING_SOURCE, CONSENT_PURPOSE, FORWARDING_PROVIDER);
+        if (messageId == null || messageId.isBlank() || messageId.length() > 200
+                || text == null || text.isBlank() || text.length() > ReceiptRequest.TEXT_MAX_LENGTH) {
+            throw new InvalidForwardedReceiptException();
+        }
+        return intake(userId, "forwarded-" + com.fortis.common.Sha256.hex(messageId), text,
+                "EMAIL_FORWARDING", "forwarding", "FORWARDING");
+    }
+
+    private IntakeResult intake(UUID userId, String idempotencyKey, String text, String sourceType,
+            String channel, String trigger) {
+        Receipt candidate = Receipt.newReceipt(userId, idempotencyKey, text, clock.instant());
 
         // One atomic call: either our candidate is saved, or we get the receipt that already
         // had this (user, key). Two parallel requests can never both be "created".
-        Receipt stored = repository.saveIfAbsent(candidate, request.text());
+        Receipt stored = repository.saveIfAbsent(candidate, text, sourceType, channel);
 
         if (stored.id().equals(candidate.id())) {
-            // A new receipt: ask the Discovery worker to extract it (ARCHITECTURE.md §8.1).
-            outbox.add(new OutboxEvent.New(
+            // A new receipt: open a RECEIPT workflow, whose first job asks the Discovery worker to
+            // extract it (ARCHITECTURE.md §3.6, §8.1).
+            workflows.start(Workflow.RECEIPT, userId, stored.id(), trigger, new OutboxEvent.New(
                     "evidence-received:" + stored.id(), // stable key: adding it twice is harmless
                     OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
                     stored.id(),

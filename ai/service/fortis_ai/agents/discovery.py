@@ -38,6 +38,11 @@ AGENT_VERSION = "discovery-agent-0.2.0"
 FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date", "charge_date")
 BILLING_CYCLES = ("WEEKLY", "MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL", "BIENNIAL", "IRREGULAR")
 NOT_A_SUBSCRIPTION_RECEIPT = "NOT_A_SUBSCRIPTION_RECEIPT"
+# One Groq call, no SDK retry: the backend reads for 30 s (fortis.ai.timeout) and its DiscoveryWorker retries a failed
+# extraction with backoff. An SDK retry would keep calling Groq after the backend stopped waiting, while the worker's
+# own retry starts a second extraction. Per request phase (connect, each read), not an end-to-end deadline: see
+# ai/service/README.md "Call budgets".
+TIMEOUT_SECONDS = 25.0
 MAX_TEXT_CHARS = 20_000
 
 _OPEN, _CLOSE = "<<<RECEIPT", "RECEIPT>>>"
@@ -89,6 +94,26 @@ _REDACTIONS = (
 REDACTED = "[REDACTED]"
 
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
+
+# Currency words and symbols that name ONE currency, as they appear on receipts. The model often
+# returns the word ("DH", "درهم") instead of the ISO code the prompt asks for; this table turns it into
+# the code deterministically, and only when the word itself is in the quote. "Dirham" and "DH" are
+# read as the Moroccan dirham: Fortis's market is Morocco (default currency MAD); the user confirms
+# every field before it becomes a subscription. Ambiguous symbols ("$", "kr") are not mapped.
+CURRENCY_ALIASES: dict[str, str] = {
+    "dh": "MAD", "dhs": "MAD", "dirham": "MAD", "dirhams": "MAD", "درهم": "MAD", "دراهم": "MAD", "د.م.": "MAD", "د.م": "MAD",
+    "€": "EUR", "euro": "EUR", "euros": "EUR", "يورو": "EUR",
+    "£": "GBP",
+}
+
+
+def normalize_currency(value: str, quote: str) -> str:
+    """ISO code for a currency word/symbol that the quote really contains; otherwise the value unchanged."""
+    v = value.strip()
+    code = CURRENCY_ALIASES.get(v.lower())
+    if code and v.lower() in _collapse(quote).lower():
+        return code
+    return v.upper() if _CURRENCY.match(v.upper()) and v.upper() in _collapse(quote).upper() else v
 _SPACES = re.compile(r"\s+")
 
 
@@ -166,6 +191,8 @@ def check_fields(raw: dict[str, Any], text: str) -> tuple[dict[str, ExtractedFie
             fields[name] = None
             continue
         value, quote = item.get("value"), item.get("quote")
+        if name == "currency" and isinstance(value, str) and isinstance(quote, str):
+            value = normalize_currency(value, quote)
         if isinstance(value, str) and isinstance(quote, str) and _is_grounded(quote, text) and _value_is_valid(name, value, quote):
             fields[name] = ExtractedField(value.strip(), quote.strip())
         else:
@@ -218,7 +245,8 @@ def discover(text: str, settings: Settings | None = None) -> DiscoveryResult:
     from fortis_ai.llm.groq import groq_client
 
     settings = settings or get_settings()
-    return extract_receipt(text, client=groq_client(settings), model=settings.model_for(ROLE))
+    client = groq_client(settings, timeout_seconds=TIMEOUT_SECONDS).with_options(max_retries=0)
+    return extract_receipt(text, client=client, model=settings.model_for(ROLE))
 
 
 def main(argv: list[str]) -> int:

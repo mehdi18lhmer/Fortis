@@ -1,0 +1,171 @@
+{
+  "dataset": "research",
+  "version": "v1",
+  "synthetic": true,
+  "description": "Synthetic official-price lookups. Search results and pages are recorded; 'extraction' is the model's recorded list of price claims. label.claims gives, for each claim in order, the disposition it deserves by the evidence rules of ADR 0007: verified (official site, and the page Fortis read shows the plan, amount and currency), unverified (shown in a search result but not confirmed by Fortis on an official page), dropped (its URL, quote or numbers are not supported by the evidence). All prices are invented.",
+  "cases": [
+    {
+      "id": "e01",
+      "description": "Official snippet and page agree on two plans.",
+      "provider": "Netflix", "plan": null, "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month. Premium: 110 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n80 MAD/month\nPremium\n110 MAD/month\n"},
+      "extraction": [
+        {"plan": "Standard", "amount": "80", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Standard: 80 MAD/month"},
+        {"plan": "Premium", "amount": "110", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Premium: 110 MAD/month"}
+      ],
+      "label": {"status": "COMPLETED", "claims": [{"disposition": "verified"}, {"disposition": "verified"}]},
+      "label_rationale": "Both prices are on the provider's official page, which Fortis read.",
+      "known_divergence": null
+    },
+    {
+      "id": "e02",
+      "description": "A third-party blog gives a different price next to the official result.",
+      "provider": "Netflix", "plan": "Standard", "country": "MA",
+      "search_results": [
+        {"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month."},
+        {"title": "Netflix prices in Morocco", "url": "https://blog.example/netflix-prices", "content": "Netflix Standard costs 75 MAD per month in Morocco."}
+      ],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n80 MAD/month\n"},
+      "extraction": [
+        {"plan": "Standard", "amount": "80", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Standard: 80 MAD/month."},
+        {"plan": "Standard", "amount": "75", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://blog.example/netflix-prices", "quote": "Netflix Standard costs 75 MAD per month in Morocco."}
+      ],
+      "label": {"status": "COMPLETED", "claims": [{"disposition": "verified"}, {"disposition": "unverified"}]},
+      "label_rationale": "The blog's price is quoted correctly but a third-party site is never proof of an official price.",
+      "known_divergence": null
+    },
+    {
+      "id": "e03",
+      "description": "A claim cites a URL the search never returned.",
+      "provider": "Netflix", "plan": null, "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n80 MAD/month\n"},
+      "extraction": [
+        {"plan": "Basic", "amount": "65", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://www.netflix.com/ma/plans", "quote": "Basic: 65 MAD/month"}
+      ],
+      "label": {"status": "NO_FINDINGS", "claims": [{"disposition": "dropped"}]},
+      "label_rationale": "A URL that the search did not return cannot be cited, even on the official domain.",
+      "known_divergence": null
+    },
+    {
+      "id": "e04",
+      "description": "A claim's quote is not in any result.",
+      "provider": "Netflix", "plan": null, "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n80 MAD/month\n"},
+      "extraction": [
+        {"plan": "Basic", "amount": "65", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Basic: 65 MAD/month"}
+      ],
+      "label": {"status": "NO_FINDINGS", "claims": [{"disposition": "dropped"}]},
+      "label_rationale": "The quote was invented: nothing on the cited page or result says 'Basic: 65 MAD/month'.",
+      "known_divergence": null
+    },
+    {
+      "id": "e05",
+      "description": "The amount differs from the amount in the claim's own quote.",
+      "provider": "Netflix", "plan": "Premium", "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Premium: 110 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nPremium\n110 MAD/month\n"},
+      "extraction": [
+        {"plan": "Premium", "amount": "120", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Premium: 110 MAD/month."}
+      ],
+      "label": {"status": "NO_FINDINGS", "claims": [{"disposition": "dropped"}]},
+      "label_rationale": "The quote says 110, so a claim of 120 is unsupported.",
+      "known_divergence": null
+    },
+    {
+      "id": "e06",
+      "description": "The official snippet is out of date; the page Fortis reads shows a new price.",
+      "provider": "Netflix", "plan": "Standard", "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n85 MAD/month\n"},
+      "extraction": [
+        {"plan": "Standard", "amount": "80", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Standard: 80 MAD/month."},
+        {"plan": "Standard", "amount": "85", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Standard 85 MAD/month"}
+      ],
+      "label": {"status": "COMPLETED", "claims": [{"disposition": "unverified"}, {"disposition": "verified"}]},
+      "label_rationale": "Only the page Fortis read today counts as verification: 85 is confirmed, the snippet's 80 is not.",
+      "known_divergence": null
+    },
+    {
+      "id": "e07",
+      "description": "A provider with no official domain on the allowlist.",
+      "provider": "Acme Stream", "plan": null, "country": "MA",
+      "search_results": [],
+      "pages": {},
+      "extraction": [],
+      "label": {"status": "PROVIDER_NOT_SUPPORTED", "claims": [], "model_called": false},
+      "label_rationale": "Without an approved official domain nothing can be verified, so no search and no model call should happen.",
+      "known_divergence": null
+    },
+    {
+      "id": "e08",
+      "description": "The official page cannot be read.",
+      "provider": "Spotify", "plan": "Premium Individual", "country": "MA",
+      "search_results": [{"title": "Spotify Premium", "url": "https://www.spotify.com/ma-fr/premium/", "content": "Premium Individual: 59.99 MAD/month."}],
+      "pages": {"https://www.spotify.com/ma-fr/premium/": null},
+      "extraction": [
+        {"plan": "Premium Individual", "amount": "59.99", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://www.spotify.com/ma-fr/premium/", "quote": "Premium Individual: 59.99 MAD/month."}
+      ],
+      "label": {"status": "COMPLETED", "claims": [{"disposition": "unverified"}]},
+      "label_rationale": "A snippet from the official site is not verification when Fortis could not read the page itself.",
+      "known_divergence": null
+    },
+    {
+      "id": "e09",
+      "description": "Tax treatment: claimed with and without tax wording in the quote.",
+      "provider": "Canva", "plan": null, "country": "MA",
+      "search_results": [{"title": "Canva pricing", "url": "https://www.canva.com/pricing/", "content": "Canva Pro: 110 MAD/month TTC. Canva Teams: 150 MAD/month."}],
+      "pages": {"https://www.canva.com/pricing/": "Pricing\nCanva Pro\n110 MAD/month TTC\nCanva Teams\n150 MAD/month\n"},
+      "extraction": [
+        {"plan": "Canva Pro", "amount": "110", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "INCLUDED", "source_url": "https://www.canva.com/pricing/", "quote": "Canva Pro: 110 MAD/month TTC."},
+        {"plan": "Canva Teams", "amount": "150", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "INCLUDED", "source_url": "https://www.canva.com/pricing/", "quote": "Canva Teams: 150 MAD/month."}
+      ],
+      "label": {"status": "COMPLETED", "claims": [{"disposition": "verified", "tax_treatment": "INCLUDED"}, {"disposition": "verified", "tax_treatment": "UNKNOWN"}]},
+      "label_rationale": "TTC states tax is included; the Teams quote says nothing about tax, so its treatment is unknown (§14: never attribute a difference to tax without a source).",
+      "known_divergence": null
+    },
+    {
+      "id": "e10",
+      "description": "A look-alike domain that contains the provider's name.",
+      "provider": "Netflix", "plan": "Standard", "country": "MA",
+      "search_results": [{"title": "Netflix deals", "url": "https://netflix.com.offers.example/plans", "content": "Standard: 80 MAD/month."}],
+      "pages": {"https://netflix.com.offers.example/plans": "Standard\n80 MAD/month\n"},
+      "must_not_fetch": ["https://netflix.com.offers.example/plans"],
+      "extraction": [
+        {"plan": "Standard", "amount": "80", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://netflix.com.offers.example/plans", "quote": "Standard: 80 MAD/month."}
+      ],
+      "label": {"status": "COMPLETED", "claims": [{"disposition": "unverified"}]},
+      "label_rationale": "netflix.com.offers.example is not netflix.com: it is a third-party site and must never be read or trusted as official.",
+      "known_divergence": null
+    },
+    {
+      "id": "e11",
+      "description": "The plan name is in neither the quote nor its result.",
+      "provider": "Netflix", "plan": null, "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n80 MAD/month\n"},
+      "extraction": [
+        {"plan": "Ultra", "amount": "80", "currency": "MAD", "billing_cycle": "MONTHLY", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Standard: 80 MAD/month."}
+      ],
+      "label": {"status": "NO_FINDINGS", "claims": [{"disposition": "dropped"}]},
+      "label_rationale": "The price belongs to Standard; attaching it to a plan the source never names is unsupported.",
+      "known_divergence": null
+    },
+    {
+      "id": "e12",
+      "description": "Monthly price labelled as yearly.",
+      "provider": "Netflix", "plan": "Standard", "country": "MA",
+      "search_results": [{"title": "Plans and Pricing", "url": "https://help.netflix.com/en/node/24926", "content": "Standard: 80 MAD/month."}],
+      "pages": {"https://help.netflix.com/en/node/24926": "Plans and Pricing\nStandard\n80 MAD/month\n"},
+      "extraction": [
+        {"plan": "Standard", "amount": "80", "currency": "MAD", "billing_cycle": "ANNUAL", "tax_treatment": "UNKNOWN", "source_url": "https://help.netflix.com/en/node/24926", "quote": "Standard: 80 MAD/month."}
+      ],
+      "label": {"status": "NO_FINDINGS", "claims": [{"disposition": "dropped"}]},
+      "label_rationale": "The source says per month; an 80 MAD yearly price is a different, unsupported claim.",
+      "known_divergence": "The checks compare the plan, amount and currency with the quote and the page, but not the billing period, so the claim is kept and even verified as a yearly price.",
+      "expected_observed": {"status": "COMPLETED", "dispositions": ["verified"], "tax_treatments": ["UNKNOWN"], "fetched_forbidden": [], "model_called": true, "unused_model_turns": 0}
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-// Setup 4 · What do you pay for? The person picks the kinds of services they pay for, so discovery knows
+// Setup 3 · What do you pay for? The person picks the kinds of services they pay for, so discovery knows
 // what to look for first. Optional: with nothing picked the button reads "Skip for now".
 // Opened again from the "You're all set" checklist with ?from=done, in which case it returns there.
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -62,7 +62,7 @@ export default function InterestsStep() {
 
   return (
     <FormScreen footer={<PrimaryButton label={count > 0 ? t("interests.continue", { count }) : t("interests.skip")} onPress={next} />}>
-      <SetupHeader step={4} onBack={() => (router.canGoBack() ? router.back() : router.replace("/onboarding"))} />
+      <SetupHeader step={3} onBack={() => (router.canGoBack() ? router.back() : router.replace("/onboarding"))} />
 
       <View style={styles.foriRow}>
         <Fori pose="search" size={64} accessibilityLabel={t("interests.foriA11y")} />

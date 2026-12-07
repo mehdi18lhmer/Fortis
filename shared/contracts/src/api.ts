@@ -95,6 +95,118 @@ export interface ApiRecommendation {
   createdAt: string;
 }
 
+/** POST /v1/chat/messages — omit sessionId to start a new conversation. */
+export interface ApiChatRequest {
+  sessionId?: string;
+  message: string; // 1..2000 characters
+}
+
+/** 200 answer of POST /v1/chat/messages. */
+export interface ApiChatReply {
+  sessionId: string;
+  messageId: string;
+  answer: string;
+  toolsUsed: string[]; // the Fortis facts the answer is based on
+  fallback: boolean; // true: the assistant could not answer; show a localized "try later" instead of `answer`
+  createdAt: string;
+  actions: ApiChatAction[]; // buttons under the answer (ADR 0009); empty on a fallback
+}
+
+/**
+ * A button under an answer that lets the user ask another agent to work (ADR 0009). Chosen by the backend
+ * from the answer's tool results by fixed rules, never by the model; only the user's tap starts anything.
+ */
+export type ApiChatAction =
+  | { type: "CHECK_OFFICIAL_PRICE"; subscriptionId: string; label: string | null; count: null }
+  | { type: "REVIEW_DISCOVERIES"; subscriptionId: null; label: null; count: number }
+  | { type: "ADD_RECEIPT"; subscriptionId: null; label: null; count: null };
+
+/** 200 answer of GET /v1/chat/sessions/latest: the conversation to show again (empty when there is none). */
+export interface ApiChatHistory {
+  sessionId: string | null;
+  retentionUntil: string | null; // Fortis deletes the conversation then
+  messages: {
+    id: string;
+    role: "USER" | "ASSISTANT";
+    text: string;
+    toolsUsed: string[];
+    fallback: boolean;
+    createdAt: string;
+  }[];
+}
+
+/**
+ * POST /v1/voice/calls (ADR 0010): start a voice call with Fori through Vapi. Needs the VOICE / CHAT consent.
+ * Omit sessionId to start a new conversation; the spoken questions and answers are kept in it like typed ones.
+ */
+export interface ApiVoiceCallRequest {
+  sessionId?: string;
+  language: "en" | "fr" | "ar";
+}
+
+/** 201 answer of POST /v1/voice/calls. The app gives `voiceToken` to Vapi in the call's assistant metadata. */
+export interface ApiVoiceCall {
+  voiceToken: string;
+  expiresAt: string;
+}
+
+/** A verified, official, unexpired plan price in one country (GET /v1/explore/services). */
+export interface ApiPlanPrice {
+  plan: string | null;
+  amount: string; // decimal string, e.g. "39.99"
+  currency: string;
+  billingCycle: string;
+  taxTreatment: "INCLUDED" | "EXCLUDED" | "NOT_APPLICABLE" | "UNKNOWN";
+  sourceUrl: string;
+  retrievedAt: string;
+  verifiedAt: string;
+  expiresAt: string;
+}
+
+/** One curated service on the Explore screen: region, verification date and source always visible. */
+export interface ApiExploreService {
+  id: string;
+  name: string;
+  category: string;
+  regions: string[];
+  description: string | null;
+  availability: "AVAILABLE" | "LIMITED" | "UNKNOWN";
+  catalogVerifiedAt: string;
+  stale: boolean; // the catalog check is old: show "may be out of date"
+  catalogSource: string;
+  matchesInterests: boolean;
+  prices: ApiPlanPrice[]; // empty when no country was asked
+}
+
+/** GET /v1/explore/services?category&country&q&lang&page&size */
+export interface ApiExplorePage {
+  items: ApiExploreService[];
+  page: number;
+  size: number;
+  hasMore: boolean;
+  pricingCountry: string | null;
+}
+
+/** POST /v1/recommendations/{id}/feedback — at least one field. Stored only: changes no label or subscription. */
+export interface ApiRecommendationFeedbackRequest {
+  helpfulness?: 1 | 2 | 3 | 4 | 5;
+  correctedValueLevel?: "HIGH" | "MODERATE" | "LOW";
+  userReportedAction?:
+    | "KEPT" | "REVIEWED" | "DOWNGRADED" | "CANCEL_REQUESTED" | "CANCELLED_REPORTED" | "REPLACED" | "NO_ACTION" | "OTHER";
+  comments?: string; // max 2000 characters
+}
+
+/** 201 answer of POST /v1/recommendations/{id}/feedback. */
+export interface ApiRecommendationFeedback {
+  id: string;
+  recommendationId: string;
+  helpfulness: number | null;
+  correctedValueLevel: "HIGH" | "MODERATE" | "LOW" | null;
+  userReportedAction: string | null;
+  comments: string | null;
+  createdAt: string;
+}
+
 /** RFC 9457 problem details, the body of every API error. */
 export interface ApiProblem {
   type?: string;
@@ -102,6 +214,12 @@ export interface ApiProblem {
   status?: number;
   detail?: string;
   errors?: { field: string; message: string }[];
+  /** 403 consent-required: the consent to ask for, and the consent text version to show. */
+  sourceType?: string;
+  purpose?: string;
+  policyVersion?: string;
+  /** 409 consent-policy-outdated: the consent text version the server accepts now. */
+  currentPolicyVersion?: string;
 }
 
 // ---- Writing (§18: receipt -> discovery -> confirm; §9.1 questionnaire) ----------------------------
@@ -181,7 +299,7 @@ export interface ApiQuestionnaire {
 // ---- Consent (POST / DELETE / GET /v1/consents; Java: ConsentRequest, ConsentView) ----------------
 
 /** Sources a user can consent to. (The database also knows CATALOG and OTHER; the API refuses them.) */
-export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API";
+export type ApiConsentSource = "EMAIL_RECEIPT" | "DOCUMENT_UPLOAD" | "ANDROID_USAGE" | "PROVIDER_API" | "VOICE" | "PUSH_NOTIFICATION";
 
 /** What Fortis may do with the data. TRAINING is refused until an approved purpose exists (§20). */
 export type ApiConsentPurpose =
@@ -213,4 +331,75 @@ export interface ApiConsent {
 export interface ApiConsentList {
   policyVersion: string;
   consents: ApiConsent[];
+}
+
+/** Usage intake v1: Android collector supplies only explicitly selected app/day aggregates. */
+export interface ApiUsageApp { serviceId: string; subscriptionId: string }
+export interface ApiDeviceRegistration {
+  platform: "ANDROID";
+  timeZone: string;
+  monitoringStartedOn: string;
+  apps: ApiUsageApp[];
+}
+/** Keep deviceToken in secure device storage; it is returned only at registration. */
+export interface ApiRegisteredDevice { deviceId: string; deviceToken: string }
+export interface ApiUsageDevice {
+  id: string;
+  platform: string;
+  timeZone: string | null;
+  monitoringStartedOn: string | null;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+}
+export interface ApiDeviceList { devices: ApiUsageDevice[] }
+export interface ApiDailyUsageEvent {
+  eventId: string;
+  serviceId: string;
+  day: string;
+  observedSeconds: number;
+  dayCoverage: "FULL_DAY" | "PARTIAL_DAY";
+}
+/** POST /v1/usage/daily also requires X-Fortis-Device-Token and the user's login. */
+export interface ApiDailyUsageBatch { deviceId: string; events: ApiDailyUsageEvent[] }
+export interface ApiUsageAccepted { accepted: number; duplicates: number }
+export interface ApiUsageDeviceSummary {
+  source: "ANDROID_USAGE_STATS";
+  device_id: string;
+  time_zone: string;
+  time_zone_matches_window: boolean;
+  coverage_state: string;
+  observed_seconds_total: number | null;
+  active_days: number | null;
+  observed_days: number;
+  full_days: number;
+  partial_days: number;
+  verified_zero_days: number;
+  partial_zero_days: number;
+  missing_days: number;
+  not_monitored_days: number;
+}
+export interface ApiUsageServiceSummary {
+  service_id: string;
+  coverage_state: string;
+  limitations: string[];
+  devices: ApiUsageDeviceSummary[];
+  cross_device: {
+    total_is_exact: boolean;
+    exact_seconds: number | null;
+    lower_bound_seconds: number | null;
+    upper_bound_seconds: number | null;
+    assumption: string;
+  };
+}
+/** Last 30 completed days. Coverage describes that historical window; monitoringEnabled is current. */
+export interface ApiSubscriptionUsage {
+  subscriptionId: string;
+  start: string;
+  end: string;
+  timeZone: string;
+  monitoringEnabled: boolean;
+  selections: ApiUsageApp[];
+  coverage: "NONE_CONNECTED" | "SEE_SERVICES";
+  services: ApiUsageServiceSummary[];
+  note: string;
 }

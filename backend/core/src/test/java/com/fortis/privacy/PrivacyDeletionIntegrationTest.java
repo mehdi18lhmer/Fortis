@@ -48,6 +48,6 @@ class PrivacyDeletionIntegrationTest {
         mvc.perform(delete("/v1/me")).andExpect(status().isUnauthorized());
         mvc.perform(post("/v1/privacy/delete-request")).andExpect(status().isUnauthorized());
         UUID user = TestUsers.create(jdbc);
-        mvc.perform(post("/v1/privacy/delete-request").with(TestUsers.as(user))).andExpect(status().isNoContent());
+        mvc.perform(post("/v1/privacy/delete-request").with(TestUsers.as(user))).andExpect(status().isBadRequest());
     }
 }

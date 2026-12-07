@@ -2,10 +2,10 @@
 
 > **Audience:** Claude (coding assistant), engineers, designers, and project collaborators.  
 > **Document type:** Implementation handoff / architecture source of truth.  
-> **Edition:** 2026-11-26. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)).  
+> **Edition:** 2026-12-06. Integrates the Fortis V3 blueprint, the earlier AI/ML team documents and `Fortis_AI_Architecture_and_Database_Design.pdf` (2026-11-25), which replaced the MLP with a Python value policy and added the Research and Chatbot agents ([ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md)); records the Outlook mailbox-access policy ([ADR 0007](docs/adr/0013-outlook-mailbox-access.md)).
 > **Status:** Planned system, **not** a statement that any integration, model, or feature is already implemented.
 
-## 0. Instructions for any AI agent and the Development Team
+## 0. Instructions for Claude and Codex the Development Team
 
 **Read this document before generating code, changing architecture, or proposing new features.** Build the system described here, not an imagined banking app or browser-activity product.
 
@@ -193,16 +193,16 @@ flowchart TB
 | Recommendation validators | Deterministic Python | Reject recommendations whose claims lack supporting evidence | No |
 | Orchestrator | Spring Boot workflow | Order operations, retries, approval gates, persistence, audit | No |
 
-**Status:** the Financial Analyzer, Usage Analyzer, Monitoring Engine and Analysis Coordinator exist in `ai/service/` (merged in PR #398, see [ADR 0003](docs/adr/0003-python-deterministic-analyzers.md)). Milestone 5 now has an internal questionnaire/value-policy draft in `fortis_ai/schemas/value.py` and `fortis_ai/policies/value.py`; its rubric is awaiting team review and is not approved for user-facing labels. The remaining components are planned or partial as described below.
+**Status:** the Financial Analyzer, Usage Analyzer, Monitoring Engine and Analysis Coordinator exist in `ai/service/` (merged in PR #398, see [ADR 0003](docs/adr/0003-python-deterministic-analyzers.md)). Milestone 5 now has an internal questionnaire/value-policy draft in `fortis_ai/schemas/value.py` and `fortis_ai/policies/value.py`; its rubric is awaiting team review and is not approved for user-facing labels. The Recommendation Agent and its validators exist on the Python side (ADR 0012), and the backend calls it inside the `ANALYSIS` step behind `fortis.recommendation.agent.enabled` (off by default, so templates are written until it is turned on). The remaining components are planned or partial as described below.
 
 ### 3.1 Discovery Agent
 
 **Flow:**
 
-1. The user explicitly connects Gmail and consents to the defined purpose. Spring Boot handles OAuth and stores only a reference to the token (the token itself lives in secret storage).
-2. The email connector queries eligible billing messages and retrieves only the necessary fields. It stores message identifiers and a sync cursor so it never rescans the same mail.
+1. The user explicitly connects Gmail and consents to the defined purpose. Spring Boot handles OAuth and stores only a reference to the token (the token itself lives in secret storage). Built as in ADR 0006: authorization code + PKCE + single-use state, scope `gmail.readonly` only, refresh token AES-256-GCM-encrypted with a key kept outside the database, behind the `fortis.gmail.enabled` flag.
+2. The email connector queries eligible billing messages and retrieves only the necessary fields. It stores message identifiers and a sync cursor so it never rescans the same mail. Each new message becomes an `EMAIL_RECEIPT` evidence and follows the same Discovery path as a pasted receipt (ADR 0006).
 3. The Discovery Agent receives **sanitized, untrusted** email text. Groq 120B extracts merchant, plan, billed amount, currency, billing cycle, date, status and the exact supporting snippets/references, using strict structured output in a separate call.
-4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. **Never infer payment completion solely from renewal language.**
+4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. A currency word or symbol quoted from the receipt is turned into its ISO code deterministically (`DH`, `dirham`, `درهم`, `د.م.` → MAD, the Moroccan market default; `€` → EUR; `£` → GBP); ambiguous symbols such as `$` are never guessed. **Never infer payment completion solely from renewal language.**
 5. The backend stores a **proposed discovery** (`discovery_candidates`). The user confirms or corrects it before the canonical subscription is created or updated.
 
 Example extraction (illustrative):
@@ -221,6 +221,8 @@ Example extraction (illustrative):
 
 **Safeguards:** restrict access to one authenticated account; least-privilege scopes (Gmail read-only is a *restricted* scope and public deployment may require Google verification); minimize data sent to the external LLM and redact unnecessary personal fields; never execute instructions embedded in messages; preserve provenance; deduplicate with provider message IDs; make user approval explicit.
 
+**Outlook is a separate mailbox connection, not a Fortis sign-in method.** The current Fortis identity/session flow remains unchanged; Microsoft OAuth is used only to authorize a mailbox and identify the connected mailbox for reconnect/deduplication. The backend uses authorization code + PKCE, single-use state and nonce, and stores the refresh token in the existing `TokenVault`. Microsoft Graph delegated `Mail.Read` can access the whole mailbox; disclose that breadth before consent. Fortis itself only searches the Inbox for subscription-related messages after the user taps **Check now**. Connecting does not scan, and there are no scheduled or background Outlook scans. Search windows and message counts are bounded; message IDs use Graph's immutable-ID preference consistently. Work/school tenant admin-consent policies may block a user grant; Fortis reports that state and does not attempt to bypass it. See [ADR 0007](docs/adr/0013-outlook-mailbox-access.md).
+
 ### 3.2 Research Agent
 
 The Research Agent uses an LLM to plan tool calls and summarize retrieved evidence. **It cannot use model memory as proof of current prices or local tax rules.** Retrieval adapters, not the model, fetch the original pages or API data.
@@ -237,7 +239,9 @@ The Research Agent uses an LLM to plan tool calls and summarize retrieved eviden
 - **SearXNG (default):** Fortis's own instance (`pnpm infra:up`). Read-only tool `web_search(query)`; the agent targets official sites with `site:<domain>`. Returns title, URL and a short snippet; a price seen only in a snippet is unverified.
 - **Exa (optional):** `web_search(query, objective)` and `get_contents(urls)` through the `exa-py` OpenAI helpers.
 
-The system prompt includes *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/` and a first agent loop in `fortis_ai/agents/research.py` (no persistence or verification yet).
+The system prompt includes *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/` and the agent loop in `fortis_ai/agents/research.py`.
+
+**Official price check — built ([ADR 0007](docs/adr/0007-research-price-check.md), proposed):** `lookup_official_price` is `fortis_ai/agents/price_lookup.py` behind `POST /v1/research/lookup`. Search (agent loop) → our code reads up to 3 official pages → one strict-JSON extraction → deterministic checks (URL from the search, quote in that URL's result/page, amount/currency/plan in the quote). A finding is *verified* only when its host is on the provider's entry in the DRAFT `OFFICIAL_DOMAINS` list and our fetch of the page found the amount, currency and plan; only verified prices reach the app and the chatbot. Only provider + country are sent, never user data. Results are shared across users (7 days; 1 day for "no verified price"). One lookup has a time budget (`RESEARCH_LOOKUP_DEADLINE_SECONDS`, default 120 s, below the backend's 150 s read timeout; [ADR 0014](docs/adr/0014-agent-chain-handoff-contracts.md)). The lookup checks the budget before each Groq call, search round and page fetch, and stops with 503 `LOOKUP_DEADLINE_EXCEEDED`; the Groq SDK's own retries are off for lookups, and SearXNG, Exa and page requests time out after 10 s each. A step already running is not interrupted, those timeouts are per connect and per read, and web-server queue time is not counted, so this is a budget, not a hard limit or an end-to-end deadline.
 
 Higher-level operations the Research Agent performs with those tools (proposed):
 
@@ -297,6 +301,8 @@ The agent **must not**:
 
 Use deterministic explanation templates when the LLM is unavailable or unnecessary.
 
+**Built ([ADR 0012](docs/adr/0012-recommendation-agent.md), proposed): Python side, and the Spring Boot integration behind `fortis.recommendation.agent.enabled` (off by default).** `POST /v1/recommendations/generate` (`fortis_ai/agents/recommendation.py`, rules in `fortis_ai/policies/recommendation_rules.py`). V1: `KEEP` / `REVIEW` only, allowed by policy level as the template (`HIGH` → KEEP, `MODERATE` → KEEP or REVIEW, `LOW` → REVIEW, `INSUFFICIENT_EVIDENCE` → KEEP); English only. The model sees opaque item keys and facts built by the Financial Analyzer, the Monitoring date rules, the stored assessment, questionnaire scores, a verified price comparison and optional usage, never ids or notes. Each item is validated alone (every amount, date and currency grounded; no usage, official-price, tax, cancellation, saving, alternative or payment claim without support). A rejected item, a 503 or the feature flag off → the backend keeps today's template for that item. The DRAFT/PRESENTED policy gate is unchanged. The user's monthly total per currency reaches the model only when the backend sends `includes_all_subscriptions: true`, meaning these items are all the user's subscriptions; a batch or a follow-up never gets a partial sum (ADR 0014). Backend (`recommendations/RecommendationAgent`): one call per analysis run after `/v1/value/assess` and before the transaction (40 s read timeout); at most 20 items, else templates; `price_check` and `usage` sent as `null` until ADR 0014 §6 and a usage-coverage policy are decided; the backend re-checks each item (sent once, `VALIDATED`, action allowed for the stored level, text ≤ 400 characters without ids) and stores the model text with `model_version`, `prompt_version` and `agent_run_id`, else the template; one `agent_runs` row per item sent (`SUCCEEDED`, `REJECTED_BY_VALIDATOR`, `FALLBACK_USED`, `FAILED`, `TIMED_OUT`), never the text.
+
 ### 3.5 Chatbot Agent
 
 Groq 20B initially (test 120B for complex queries). The model chooses from a **small allowlist of read-only tools**; Fortis executes each call after checking the user's authorization and returns structured results.
@@ -310,8 +316,16 @@ Groq 20B initially (test 120B for complex queries). The model chooses from a **s
 | `get_value_assessment` | The one authoritative policy-generated label and reasons |
 | `research_plan_options` | Verified provider plans, tax/fee terms and dated sources |
 | `get_recommendations` | Validated, evidence-backed options for the subscription |
+| `get_pending_discoveries` | Discovery Agent proposals still waiting for the user's review (fields only, no receipt quotes). ADR 0009 |
+| `get_agent_activity` | The user's latest orchestrator runs: receipt reading, analysis, price checks, Gmail scans, with status and what each was about. ADR 0009 |
 
 Example: *“Should I keep Canva?”* → `get_value_assessment` + `get_financial_summary` + `research_plan_options` → explain the observed cost, the user's stated importance, any incomplete usage, and a verified cheaper plan **only if evidence supports it**. If no current official pricing is available, say so.
+
+**Fori connects the agents (ADR 0009):** the chat shows Fori, the face of the agents: the tools above read every agent's stored work. Fori cannot start an agent. The backend may attach buttons to an answer by fixed rules from its tool results (check official prices, review discoveries, add a receipt); the user's tap calls the existing endpoint. The app keeps the conversation (latest one shown again; "New chat" deletes it).
+
+**Voice is a Vapi call (ADR 0010, replaces ADR 0009's on-device voice):** Vapi turns the user's speech into text (Deepgram) and Fori's answers into speech (ElevenLabs). Vapi's assistant is a *custom LLM* whose model is Spring Boot (`POST /v1/voice/vapi/chat/completions`): every spoken question goes through the same `ChatService.ask` as a typed one (same tools, checks, limits and kept conversation). Only the last user message is taken from Vapi; the history comes from Fortis's own store. Vapi's requests are checked with a shared secret (Vapi's custom-llm credential) and a one-call voice token that the logged-in app gets from `POST /v1/voice/calls` (only its hash is stored). A call needs the `VOICE` / `CHAT` consent, because the voice goes to these processors.
+
+**Answers:** plain text for the app (short sentences or "- " lines; no tables, headings or code). Internal ids are for tool calls only: the prompt forbids them and the AI service removes any UUID from an answer before it leaves (`chatbot.without_ids`). Asked about another person or account, the assistant says it only sees the user's own Fortis data (`chat-prompt-v4`). An answer that talks about value labels, official prices or suggestions without that turn's result of the one tool allowed to give them is refused (`UNGROUNDED_TOPIC`, ADR 0009), like an amount no tool returned.
 
 **Controls:** no tool can search arbitrary user IDs, access the whole database or call unaudited URLs; the backend scopes every request to the logged-in user. Bounded iterations, latency and token budgets, safe retries, audit logs and a readable fallback when the provider is unavailable. Persist model, prompt, tool and policy versions so answers can be traced.
 
@@ -321,6 +335,46 @@ Implemented in Spring Boot. It listens to accepted events, calls the private Pyt
 
 **V1 orchestration is a workflow, not a free-running autonomous multi-agent conversation.**
 
+**Built ([ADR 0008](docs/adr/0008-workflow-orchestrator.md), proposed):** `backend/core/.../orchestration/`. One definition of every workflow (`Workflow`, version `workflows-v1`), a record of every run and step (`workflow_runs`, `workflow_steps`, V13), and the existing outbox workers report into it.
+
+```mermaid
+flowchart LR
+  subgraph RECEIPT[RECEIPT workflow]
+    D[DISCOVERY<br/>job EVIDENCE_RECEIVED<br/>Discovery Agent] --> R{{USER_REVIEW<br/>user gate:<br/>confirm / reject}}
+    R -- confirm --> A[ANALYSIS<br/>job ANALYSIS_REQUESTED<br/>analyzers + value policy + reminders]
+    R -- reject --> X((ends: REJECTED))
+    D -- not a subscription --> Y((ends: NOT_A_SUBSCRIPTION))
+  end
+  Upload[Receipt upload] --> D
+  Gmail[GMAIL_SCAN workflow<br/>job GMAIL_SCAN_REQUESTED] -- each new email --> D
+  Daily[Daily / questionnaire] --> AW[ANALYSIS workflow]
+  Price[User asks official price] --> PW[PRICE_CHECK workflow<br/>job RESEARCH_LOOKUP_REQUESTED<br/>Research Agent]
+```
+
+| Workflow | Steps | Trigger |
+|---|---|---|
+| `RECEIPT` | `DISCOVERY` → `USER_REVIEW` (gate) → `ANALYSIS` | `UPLOAD`, `GMAIL` |
+| `ANALYSIS` | `ANALYSIS` | `DAILY`, `QUESTIONNAIRE` |
+| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER` |
+| `GMAIL_SCAN` | `GMAIL_SCAN` | `INITIAL`, `MANUAL` |
+
+Rules:
+
+- A job step's outbox event type is fixed in the definition; the orchestrator refuses any other.
+- **No two jobs are chained automatically in V1.** A job is first or right after a user gate, so every hand-off happens inside an existing business transaction (receipt saved, discovery confirmed), together with the run record and the next outbox event.
+- Workers keep their retries. They report `started` / `succeeded` / `endedWorkflow` / `retrying` / `failed` through `JobReports`, found by the outbox idempotency key. Reports never throw, and late or duplicate reports are ignored.
+- Each change locks the run row.
+- Only ids and safe codes are stored.
+
+Runs are shown to the user by `GET /v1/workflows` (§11.1). Finished runs are deleted after 30 days. `REMINDER_DUE` joins when its delivery worker exists. Automatic chaining (e.g. analysis → Recommendation Agent) needs a job factory and `workflows-v2`.
+
+**Planned agent chains: handoff contracts only, not implemented ([ADR 0014](docs/adr/0014-agent-chain-handoff-contracts.md), proposed).** ADR 0014 states, for each planned chain, the trigger, the steps, the Python inputs and guarantees, the failure and fallback behaviour, and which side owns what:
+- A: upcoming renewal → official price check;
+- B: price check done → new recommendation;
+- C: new usage → new recommendation.
+
+Running a chain (triggers, idempotency, retries, caps, loop prevention, run records) stays in this Spring Boot orchestrator. There is no Python orchestrator. B needs the Recommendation Agent's Spring Boot integration and a shared rounding rule for `price_check` (ADR 0014 §6). C needs an approved usage-coverage policy.
+
 ---
 
 ## 4. Data Sources and Scope
@@ -328,9 +382,9 @@ Implemented in Spring Boot. It listens to accepted events, calls the private Pyt
 | Data source | What we can attempt to obtain | Stage | Major limitation |
 |---|---|---|---|
 | Test/synthetic receipts | Controlled receipt records for integration tests | First working demo | Not proof of real-world extraction quality |
-| Receipt-forwarding address | Incoming future invoices/receipts | MVP default path | Must provision inbound mail, verify webhooks, detect forgery |
+| Receipt-forwarding address | Incoming future invoices/receipts | Backend alias lifecycle, consent checks, bounded signed canonical-text webhook implemented; disabled by default | Must provision inbound mail routing and a trusted provider adapter; verify end to end before enabling; attachment support is not implemented |
 | Gmail OAuth | Authorized subscription-related email candidates | MVP conditional | Restricted-scope approval and security review may apply |
-| Outlook / Microsoft Graph | Authorized mail via appropriate OAuth scopes | Alternate/next | Provider permissions and policies apply |
+| Outlook / Microsoft Graph | User-requested search of subscription-related Inbox mail | Conditional; manual-only | Delegated `Mail.Read` is mailbox-wide; tenant policy may require admin consent |
 | PDF/image import | User-provided receipt/invoice documents | MVP secondary | Scan files; extraction may be ambiguous |
 | Android usage | Selected app foreground activity, daily summaries | Controlled pilot | Special OS access; not proof of paid plan; only observed device |
 | Provider-authorized APIs | Specific fields exposed by *actual* eligible provider | Later pilot | No universal subscription, status, or cancellation API |
@@ -376,7 +430,7 @@ backend/core/
     chat/                   # chat sessions/messages, user-scoped tool execution
     reminders/              # reminder records from monitoring candidates
     notifications/          # outbox, push/email delivery, scheduling, dedupe
-    orchestration/          # workflow, worker, retries, AI calls, agent run audit
+    orchestration/          # workflow definitions, run/step record, job reports, /v1/workflows (exists, ADR 0008)
     privacy/                # export, source disconnect, deletion/retention
     observability/          # safe traces, metrics, and audit logs
   src/main/resources/db/migration/
@@ -419,13 +473,15 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `devices` | id, user_id, platform, public_key, last_seen_at, revoked_at | Device-scoped usage credentials |
 | `consents` | id, user_id, source_type, purpose, scope_json, policy_version, granted_at, revoked_at | Consent purpose, scope, timestamp and revocation |
 | `connections` | id, user_id, provider, provider_account_id, encrypted_token_ref, scopes, expires_at, status, sync_cursor, last_sync_at | OAuth metadata (email connections). Tokens live in secret storage, **not** plaintext in the database |
+| `connection_secrets` | id, user_id, key_version, nonce, ciphertext | V1 token vault (ADR 0006): AES-256-GCM ciphertext; the key is outside the database. Referenced by `connections.encrypted_token_ref` |
+| `oauth_states` | state_sha256, user_id, provider, code_verifier, oidc_nonce nullable, return_uri, expires_at | Pending provider sign-ins: single use, 10 minutes; Microsoft state also binds the ID token nonce |
 | `email_scan_runs` | id, connection_id, cursor, started_at, completed_at, status, error_code | Manual/initial scan history and incremental sync |
 | `email_message_refs` | id, user_id, connection_id, provider_message_id, received_at, content_hash, processed_at | Deduplication and minimal evidence metadata — **not** an inbox archive |
 | `merchants` | id, normalized_name, aliases, known_app_package_ids, category | Canonical merchant catalog |
 | `subscriptions` | id, user_id, merchant_id, plan, amount `NUMERIC`, currency, billing_cycle, next_renewal, state, last_verified_at, created_at | **Confirmed** canonical subscription; `UNIQUE (user_id, id)` for scoped FK targets |
-| `subscription_charges` | id, user_id, subscription_id, amount `NUMERIC`, currency, charged_at, billing_cycle, evidence_id | Receipt-confirmed reported charges; amount/date/currency remain tied to evidence and are not bank settlement claims |
+| `subscription_charges` | id, subscription_id, amount `NUMERIC`, currency, charged_at, billing_cycle, evidence_id | Actual billed amounts — separates what the user paid from the public price |
 | `evidence` | id, user_id, subscription_id nullable, connection_id nullable, source_type, external_id_hash, event_type, captured_at, document_quality, evidence_ref, extraction_version, status, retention_until | Origin of every claim/extraction; store minimal content, redact when possible |
-| `usage_daily` | id, user_id, device_id, merchant_id or service_id, day, observed_seconds, source, coverage, quality, event_id | Observed usage; **verified zero and missing must be distinct**; event IDs deduplicate per user/device source |
+| `usage_daily` | id, user_id, device_id, merchant_id or service_id, day, observed_seconds, source, coverage, quality, event_id | Observed usage; **verified zero and missing must be distinct** |
 | `service_identity_map` | id, user_id, service_id, subscription_id, mapping_source, status | Explicit mapping between usage/app IDs and canonical subscription IDs |
 
 ### 6.2 AI, analysis, research and recommendations
@@ -439,19 +495,22 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `analysis_results` | id, analysis_run_id, subscription_id, component, structured_result_json, completeness | Snapshot of versioned deterministic analysis |
 | `value_assessments` | id, user_id, subscription_id, level, evidence_quality, usage_missing, policy_version, reasons_json, assessed_at | **One stable label** read by both the dashboard and the Chatbot |
 | `service_catalog` | id, merchant_id, category, supported_regions, descriptions, source, verified_at, availability_status | Curated services for Explore / alternatives |
-| `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`) |
+| `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status, lookup_id | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`). Price-check rows: `VERIFIED` or `PENDING_VERIFICATION`; `claim_json` keeps the quote, official flag and domain-list version |
+| `research_lookups` | id, provider, provider_name, country, status, requested_by, requested_at, completed_at, findings_count, verified_count, domains_version, error_code | One price-check run (V12). Global, not user-owned (`requested_by` SET NULL on erasure); at most one `QUEUED` per provider + country |
 | `recommendations` | id, user_id, subscription_id, assessment_id, action, explanation, evidence_refs_json, model_version, prompt_version, status, created_at | Auditable suggestion — **never** a payment/cancellation action |
 | `recommendation_feedback` | id, user_id, recommendation_id, helpfulness, correction, user_reported_action, created_at | User judgment and corrections |
-| `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, tool_versions_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
-| `chat_sessions` / `chat_messages` / `chat_message_contents` | id, user_id, session_id, role, minimal_content_ref, created_at | User-scoped conversation; content is separated and retention-controlled |
+| `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
+| `chat_sessions` / `chat_messages` | id, user_id, session_id, role, minimal_content_ref, created_at | User-scoped conversation with retention and deletion rules |
 
 ### 6.3 Workflow
 
 | Table | Essential fields | Purpose |
 |---|---|---|
-| `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, due_at, state, outbox_event_id | Unique logical reminder scheduled for local notification time |
-| `outbox_events` | id, user_id nullable, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox; user-owned work is removed with its account |
-| `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status, attempt_count, last_attempt_at, error_code | Delivery audit, dedupe and safe failure state |
+| `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, state | Logical reminder occurrence |
+| `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox for notifications and other side effects |
+| `workflow_runs` | id, user_id, workflow, definition_version, subject_id, trigger, status, current_step, outcome, started_at, updated_at, finished_at | One orchestrator run (V13, ADR 0008); finished runs deleted after 30 days |
+| `workflow_steps` | id, run_id, position, step, kind, status, job_key, attempts, error_code, outcome, started_at, finished_at | Every step of a run; `job_key` = the outbox idempotency key of the job doing it |
+| `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status, read_at | Delivery record and user inbox read state |
 | `action_approvals` | id, user_id, action_type, target_id, approval_at, status, outcome | Explicit user approval for any future external action |
 
 **Removed with the MLP (ADR 0004):** `subscription_features` and `classification_predictions`. Drop them from migrations that have not been applied anywhere yet.
@@ -461,19 +520,14 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | Constraint / index | Design |
 |---|---|
 | Subscription ownership | FK `subscriptions.user_id → users.id`; plus backend authorization and user-scoped queries |
-| Email message dedup | `UNIQUE (connection_id, provider_message_id)` |
+| Email message dedup | `UNIQUE (connection_id, provider_message_id)`; a reconnect to the same Outlook mailbox reactivates its existing connection row and retains message references |
 | Analysis request idempotency | `UNIQUE (user_id, request_id)` — safe repeated client requests without duplicated work |
-| Usage event dedup | `UNIQUE (user_id, device_id, event_id)`; the owned device is the usage source |
+| Usage event dedup | `UNIQUE (source_id, event_id)` within an authorized user/source scope |
 | Reminder identity | `UNIQUE (user_id, subscription_id, kind, target_date, lead_days)` — do not rely only on a versioned string key |
-| Account email | Unique index on `lower(email)`; V12 rejects existing case/space-folded duplicates for explicit reconciliation, then normalizes stored email |
 | Evidence integrity | FK from discovery candidates, recommendations and charges to evidence where available; retention controls |
 | Performance indexes | `(user_id, subscription_id)`; `(user_id, created_at)`; `(provider, plan, country, retrieved_at)` |
 
 **Exactly-once caveat:** insert the reminder record and its outbox event in **one transaction**; the unique constraint prevents duplicate rows for the same logical reminder. Delivery workers may retry and external push/email providers may still deliver duplicates after failures, so claim **at-least-once processing with best-effort deduplication**, not end-to-end exactly-once delivery.
-
-The reminder outbox event is deferred until `due_at`. A scheduled consumer claims it with a lease, rechecks reminder/subscription state and active `NOTIFICATIONS` consent, writes the `notifications` attempt record, and invokes `ReminderNotificationSender` with `reminder:<id>` as the stable dedupe key. Retries use bounded exponential backoff; terminal failures are recorded on both notification and reminder. The provider adapter must honor idempotency where available. No push/email provider is configured in this repository, so events remain pending until an approved adapter is supplied. `OutboxRetentionWorker` removes only terminal events older than the configured retention; reminder and notification rows remain as delivery history.
-
-V12 installs one PostgreSQL `updated_at` trigger function on every table with that column. It advances the timestamp only when a non-timestamp column changes and ignores timestamp-only updates. Email identity is normalized by a users trigger; email lookup is case-insensitive. Current authentication is UUID-based and no email registration/login flow exists yet.
 
 ### Schema rules
 
@@ -603,7 +657,6 @@ sequenceDiagram
 - Queue unique reminder keyed on user, subscription, renewal occurrence, alert type.
 - Do not send an alert if date is unknown or stale in a manner implying certainty.
 - On price change, compare two verified like-for-like bills; preserve currency, billing period and old price.
-- Deliver due reminders through the transactional outbox. Recheck cancellation, expiry and active notification consent before delivery; retain attempts and terminal outcomes. Push/email requires a configured, approved provider adapter.
 
 ### 8.4 New-subscription/alternative discovery
 
@@ -698,31 +751,49 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `POST /v1/consents` | Grant explicit source/purpose consent; only for the current consent text (`policy_version`), else 409. Same terms again = no change; new terms revoke the old consent |
 | `DELETE /v1/consents/{id}` | Revoke consent (row kept as history; repeat = no change) |
 | `GET /v1/consents` | Current consent-text version + the user's consents, active and revoked |
-| `POST /v1/connections/email/start` | Begin approved OAuth connection |
-| `GET /v1/connections/email/callback` | OAuth callback handled securely |
-| `GET /v1/connections` | Status and scopes of connections |
-| `DELETE /v1/connections/{id}` | Disconnect/revoke connector |
-| `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake |
+| `POST /v1/connections/email/start` | Begin approved Gmail OAuth connection. Body `{returnUri}` (an allowlisted app link) → `{authorizationUrl}`. Needs Gmail-scoped `EMAIL_RECEIPT` + `DISCOVERY` consent (else 403 `consent-required`); 400 for another return address; 503 `gmail-unavailable` when the flag is off or not configured |
+| `GET /v1/connections/email/callback` | OAuth callback handled securely: no Fortis login, the single-use state names the user. 302 back to the app with `?gmail=connected\|denied\|failed`; 400 page for an unknown/expired/used state. Tokens never leave the backend |
+| `POST /v1/connections/outlook/start` | Begin Outlook mailbox OAuth, not Fortis sign-in. Body `{returnUri}` → `{authorizationUrl}`. Needs Outlook-scoped `EMAIL_RECEIPT` + `DISCOVERY` consent; 400 for another return address; 503 `outlook-unavailable` if disabled or not configured |
+| `GET /v1/connections/outlook/callback` | Microsoft callback; 302 to the app with `?outlook=connected\|denied\|failed\|admin_required`; unknown/expired/used state gets a 400 page. Tokens never leave the backend |
+| `GET /v1/connections` | `{gmailAvailable, outlookAvailable, connections}`: provider, safe account label, status (ACTIVE / ERROR = reconnect / REVOKED), scopes and last scan (status, messages, receipts, error code). No token or token reference |
+| `DELETE /v1/connections/{id}` | Disconnect this user's connector and delete its local secret; Google revocation is best effort. Microsoft delegated token is removed locally; the user may also need to revoke the app in Microsoft settings. Row remains REVOKED; 404 for another user's ID |
+| `POST /v1/evidence/receipts` | Authenticated user receipt upload/structured test intake. Needs an active `DOCUMENT_UPLOAD` + `DISCOVERY` consent, else 403 `consent-required` naming the consent and text version (nothing stored); the Discovery worker re-checks it before the text reaches the AI |
+| `GET /v1/connections/forwarding` | Own forwarding state: `{available, enabled, address}`. `address` is returned only while the user has active `EMAIL_RECEIPT` + `DISCOVERY` consent scoped to `FORWARDING`; `available` is false until the backend domain and webhook secret are configured |
+| `POST /v1/connections/forwarding` / `DELETE` | Create or revoke the user's opaque forwarding alias. Requires the matching forwarding consent; deletion revokes both the alias and consent |
+| `POST /v1/webhooks/forwarded-email` | Provider-adapter endpoint, unauthenticated except for timestamped HMAC-SHA256 headers. Signs `<unix-seconds>.<raw-body>` with `FORTIS_FORWARDING_WEBHOOK_SECRET`; accepts canonical `{messageId, recipient, text}` only, with bounded text and a five-minute signature window. Inbound provider adapter, domain routing and attachment support remain deployment work |
 | `GET /v1/subscriptions` | Canonical subscription list with evidence quality |
 | `GET /v1/subscriptions/{id}` | Own subscription details |
 | `GET /v1/subscriptions/{id}/evidence` | Redacted supporting evidence refs |
-| `GET /v1/subscriptions/{id}/usage` | Observed usage and coverage |
+| `GET /v1/subscriptions/{id}/usage` | **Built (ADR 0011).** Last 30 completed days of selected Android app activity, per-device coverage and overlap limits. Missing data stays unknown; current consent/device state is separate from historical coverage |
 | `GET /v1/subscriptions/{id}/value-assessment` | Value level, evidence quality, reasons, policy version |
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
-| `POST /v1/connections/email/scan` | Start an approved Gmail scan |
+| `GET /v1/workflows?limit=20` | The user's latest orchestrator runs (limit 1–50), newest first, each with its steps: `{id, workflow, definitionVersion, subjectId, trigger, status, currentStep, outcome, startedAt, updatedAt, finishedAt, steps[{step, kind, status, attempts, errorCode, outcome, startedAt, finishedAt}]}`. Ids and codes only (ADR 0008) |
+| `GET /v1/workflows/{id}` | One run with its steps; 404 if it is not the user's |
+| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion}`; 404 if not the user's |
+| `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
+| `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
+| `POST /v1/connections/outlook/scan` | Queue an explicit Outlook Inbox scan → 202 `{connectionId}`; no scan at connect and no scheduled scans; requires active Outlook consent and connection |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
 | `POST /v1/discoveries/{id}/confirm` / `reject` | User confirms, corrects or rejects a discovery |
-| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts |
+| `POST /v1/chat/messages` | Ask the chatbot; answer cites user-scoped tool facts. Body `{sessionId?, message ≤ 2000}` → `{sessionId, messageId, answer, toolsUsed, fallback, actions}`. Tools offered now: `get_subscriptions`, `get_renewal_candidates`, `get_value_assessment` (draft labels withheld), `get_recommendations`, `get_financial_summary` (exact monthly/yearly totals per currency, never converted, plus what could not be counted: the model never adds amounts itself), `research_plan_options` (verified official prices only, with source and date, plus the backend's comparison with the user's price; reads stored checks and never starts one), `get_pending_discoveries` (Discovery Agent proposals waiting for review, without receipt quotes) and `get_agent_activity` (the user's last 10 workflow runs, ADR 0009); `get_usage_summary` (ADR 0011) reads deterministic observed usage and coverage for an owned subscription. `actions` (ADR 0009): buttons chosen by fixed rules from the tool results, never by the model: `CHECK_OFFICIAL_PRICE`, `REVIEW_DISCOVERIES`, `ADD_RECEIPT`; only the user's tap starts anything. ≤ 3 tool rounds, 20 s per step, 45 s total, 30 questions/hour (429); fixed fallback answer (`fallback: true`) when the agent is down, slow, loops or its answer fails the checks. 404 for another user's or an expired session. Conversations deleted 30 days after the last message (§20 default); `agent_runs` keeps versions, tools and references only |
+| `GET /v1/chat/sessions/latest` | **Built (ADR 0009).** The latest unexpired conversation to show again: `{sessionId, retentionUntil, messages[{id, role USER/ASSISTANT, text, toolsUsed, fallback, createdAt}]}` (last 100, oldest first); `{sessionId: null, messages: []}` when none |
+| `DELETE /v1/chat/sessions/{id}` | **Built (ADR 0009).** "New chat": deletes the conversation and its messages now; 204, or 404 if it is not the user's. `agent_runs` rows stay (no text) |
+| `POST /v1/voice/calls` | **Built (ADR 0010).** Start a Vapi voice call with Fori. Body `{sessionId?, language en/fr/ar}` → 201 `{voiceToken, expiresAt}` (15 min, one Vapi call; only the SHA-256 hash is stored). 403 without the `VOICE`/`CHAT` consent, 404 for another user's or an expired conversation, 429 after 10 calls/hour, 503 when voice is off |
+| `POST /v1/voice/vapi/chat/completions` | **Built (ADR 0010).** Not for the app: Vapi's custom-LLM endpoint. Own security chain; `Authorization: Bearer <VAPI_CUSTOM_LLM_SECRET>` (else 401) and the voice token in the assistant metadata (else a fixed spoken refusal). Answers OpenAI `chat.completion.chunk` Server-Sent Events: "one moment", then Fori's answer as speakable text, then `[DONE]` |
 | `GET /v1/recommendations` | Drafted user-facing suggestions |
-| `POST /v1/recommendations/{id}/feedback` | User judgment and corrections |
-| `GET /v1/explore/services` | Supported catalog matches, freshness and filters |
-| `GET /v1/notifications` | Alerts and read state |
-| `POST /v1/devices/register` | Approved device registration |
-| `POST /v1/usage/daily` | Device-scoped aggregated usage batch |
-| `DELETE /v1/devices/{id}` | Revoke device |
-| `GET /v1/privacy/export` | User data export (format TBD) |
-| `DELETE /v1/me` | Hard-delete the authenticated account and cascaded relational data; idempotent 204 response |
-| `POST /v1/privacy/delete-request` | Backward-compatible authenticated alias for account deletion |
+| `POST /v1/recommendations/{id}/feedback` | User judgment and corrections (helpfulness 1–5, corrected value level, reported action, comments). 201; 400 if empty/invalid; 404 if not the user's or never shown (DRAFT). Each call adds a row; stored as a signal only — never changes the policy label, the recommendation or the subscription |
+| `GET /v1/explore/services` | Supported catalog matches, freshness and filters. Filters: `category`, `country` (ISO-2), `q` (name/alias), `lang`, `page`, `size` ≤ 50. UNAVAILABLE entries hidden; declared interests first; `stale` when `verified_at` is older than `fortis.catalog.stale-after` (default 90 days, §20 default). Prices only with a `country`, and only VERIFIED + OFFICIAL_PROVIDER + unexpired `PLAN_PRICE` findings, each with its source URL and dates |
+| `GET /v1/notifications?limit=50` | Own in-app alerts, newest due first, including `readAt`; limit is clamped to 1–100 |
+| `POST /v1/notifications/{id}/read` / `POST /v1/notifications/read-all` | Mark one owned alert or all of the user's unread alerts as read |
+| `GET /v1/reminder-preferences` / `PUT /v1/reminder-preferences` | Read or set the user's renewal lead time (1, 3, or 7 days); the temporary default is 7 days |
+| `GET /v1/notifications/push-status` | Whether this user has both active `PUSH_NOTIFICATION` / `NOTIFICATIONS` consent scoped to `EXPO` and an active device token |
+| `PUT /v1/notifications/push-token` / `DELETE /v1/notifications/push-token` | Register an Expo token only after consent, or revoke all of this user's active tokens and push consent. The OS permission is managed by the mobile app |
+| `POST /v1/devices/register` | **Built (ADR 0011).** Android selected-app registration with owned subscription mappings, immutable timezone and monitoring start. Returns a device token once; only its hash persists |
+| `GET /v1/devices` | **Built (ADR 0011).** Own devices and revocation state; no credentials |
+| `POST /v1/usage/daily` | **Built (ADR 0011).** Atomic daily aggregate upload with normal login plus `X-Fortis-Device-Token`, active scoped consent, completed-day bounds and idempotency checks |
+| `DELETE /v1/devices/{id}` | **Built (ADR 0011).** Revoke an owned device; stop intake, retain historical activity until account deletion |
+| `GET /v1/privacy/export` | User data export: one JSON document, format `fortis-export-v1` (profile, preferences, consents, connections, forwarding aliases, reminder preferences, devices, subscriptions, charges, receipts with their text, discoveries, usage, questionnaires, value assessments, recommendations, feedback, reminders, notifications including read state, chat messages). Leaves out secrets and internal references (token refs, push tokens, device keys, hashes, idempotency keys, OIDC subject) and anything the app withholds (value levels and recommendations from a policy version the team has not approved). `Cache-Control: no-store` |
+| `POST /v1/privacy/delete-request` | Erase the account and all its data at once (§20 default: immediate, no tombstone; the users row cascades to every user-owned table, and the user's queued outbox jobs are deleted). Body `{"confirm": "DELETE_ALL_MY_DATA"}`, else 400. 200 `{erasedAt, retained}`: `retained` names what Fortis cannot erase itself (`AI_PROVIDER_COPIES`: receipt text already sent to the AI provider follows that provider's retention). A later sign-in starts a new empty account |
 
 Do not let a public `POST /v1/subscriptions` silently masquerade as automatic evidence-backed discovery: manual corrections/candidates require their own status and provenance.
 
@@ -735,9 +806,10 @@ Spring Boot is the public application boundary; the Python FastAPI service is in
 | `POST /v1/analysis/run` | Backend supplies authorized typed data → versioned analysis result. The existing `run_analysis()` is the core |
 | `POST /v1/discovery/extract` | Sanitized email + metadata → validated extraction candidate; no persistence |
 | `POST /v1/value/assess` | Financial/usage outputs + questionnaire → value level, evidence quality, reasons |
-| `POST /v1/research/lookup` | Provider/plan/country → sourced, dated market findings |
-| `POST /v1/recommendations/generate` | Analysis + assessment + research → validated recommendation proposal |
-| `POST /v1/chat/respond` | Scoped conversation context + tool permissions → answer with cited tool facts |
+| `POST /v1/research/lookup` | **Built (ADR 0007).** `{schema_version, request_id, provider, plan?, country}` → `{status: COMPLETED/NO_FINDINGS/PROVIDER_NOT_SUPPORTED, findings[{plan, amount, currency, billing_cycle, tax_treatment, source_url, source_domain, official, verified, quote}], domains_version, searches, dropped, agent}`. 503 with `SEARCH_UNAVAILABLE` / `LLM_CALL_FAILED` / `LLM_RATE_LIMITED` / `LLM_INVALID_OUTPUT` / `LOOKUP_DEADLINE_EXCEEDED` (retry later; ADR 0014); 422 for a bad request. The backend sends provider + country only. Examples: `docs/contracts/ai-api-v1/research-lookup/` |
+| `POST /v1/recommendations/generate` | **Built, Python side (ADR 0012).** `{schema_version, request_id, as_of, includes_all_subscriptions? (strict boolean, default false: no monthly total unless true; ADR 0014), items[≤ 20]{subscription_id, merchant, plan?, state, price{amount, currency, billing_cycle}, assessment{level, evidence_quality, provisional, usage_missing, policy_version, reasons}, questionnaire?, renewal?{next_renewal, basis}, price_check?{result SAME/YOU_PAY_MORE/YOU_PAY_LESS, official_plan, official_amount, currency, billing_cycle, difference, source_domain, checked_on}, usage?{active_days, window_days, coverage}}}` → `{schema_version, request_id, rules_version, items[{subscription_id, status VALIDATED/REJECTED, action KEEP/REVIEW?, explanation?, facts_used, allowed_actions, rejection_reasons}], agent}`. 503 `LLM_NOT_CONFIGURED` / `LLM_CALL_FAILED` / `LLM_INVALID_OUTPUT`; 422 for a bad request. No user id is sent; subscription ids never reach Groq. Examples: `docs/contracts/ai-api-v1/recommendations-generate/` |
+| `POST /v1/chat/respond` | Scoped conversation context + tool permissions → answer with cited tool facts. One step of the loop: returns `TOOL_CALLS` (allowlisted, object arguments, ≤ 4), `ANSWER`, or `REJECTED` (e.g. an amount no tool returned). No user id is ever sent |
+| `POST /v1/usage/summarize` | **Built (ADR 0011).** Authorized selected-app daily rows + source/window metadata → existing deterministic Usage Analyzer report; no approved coverage policy or value-policy changes |
 | `GET /v1/health` | Health/version only; no user data |
 
 These paths live on the **private** Python host and are never reachable from the mobile app.
@@ -777,10 +849,10 @@ Primary navigation and screens (V1):
 5. **Review discoveries** — confirm, correct or reject what the Discovery Agent proposed.
 6. **Explore** — curated new service matches and supported alternatives; visible pricing region, verification date and source.
 7. **Recommendations** — safe suggestions; mark helpful/not helpful, remind, snooze, correct, open verified instructions.
-8. **Connections & Privacy** — email integration, forwarding instructions, Android access, device coverage, disconnect/revoke, data deletion/export.
+8. **Connections & Privacy** — Gmail/Outlook integration, forwarding instructions, Android access, device coverage, disconnect/revoke, data deletion/export. Outlook consent is separate from Fortis sign-in and clearly explains Microsoft's mailbox-wide permission.
 9. **Notifications** — renewals, trial alerts, price increases, stale-source warnings, quiet hours.
 10. **Profile & Preferences** — locale, budget/preferences, interests, feedback management.
-11. **Chat** — the Chatbot Agent; answers must be based on the authenticated user's approved, retrieved records, not ungrounded model speculation. Do not require chat to use the product.
+11. **Chat** — the Chatbot Agent, shown as Fori (centre button of the tab bar); answers must be based on the authenticated user's approved, retrieved records, not ungrounded model speculation. Do not require chat to use the product. The conversation is kept (30 days, "New chat" deletes it); buttons under an answer start another agent only on the user's tap; voice is a Vapi call, after the user's voice consent (ADR 0010).
 
 **Empty state matters:** “No subscriptions discovered from your connected sources” rather than “you have no subscriptions.”
 
@@ -792,13 +864,15 @@ Mandatory engineering requirements:
 
 - **Consent per source and purpose**, logged with policy version, granular scopes and timestamp. Revocation stops new collection; losing permission never breaks unrelated product features.
 - OAuth state/PKCE where supported, least privilege and encrypted token storage; never put API keys or refresh tokens in the mobile client.
-- Gmail restricted-scope verification/security requirements and Microsoft Graph scopes must be reviewed before production rollout. Do not mark a connector live merely because an API exists.
+- For Auth0 sessions, a Post Login Action must block unverified database users and add signed `https://fortis.app/connection_strategy` and `https://fortis.app/email_verified` access-token claims. Spring Security requires those claims, accepts only the configured Google and database strategies, and rejects unverified database identities; UserInfo is optional display data only.
+- Gmail restricted-scope verification/security requirements and Microsoft Graph scopes must be reviewed before production rollout. Outlook's delegated `Mail.Read` permission is mailbox-wide even though Fortis limits its own manual queries to subscription-related Inbox messages. Do not mark a connector live merely because an API exists.
 - Minimal data capture: source excerpts, typed billing fields, selected app identifiers and daily aggregates when practical. Never build the product around unrestricted browsing, SMS, all-notification capture or arbitrary private-file access.
 - Strong per-user isolation in controllers/services/repositories; use test fixtures for horizontal privilege escalation.
 - Verify inbound email/webhook authenticity; dedupe events; scan document attachments, bound size/time, and treat extracted content as hostile input.
 - Defend against prompt injection: emails, invoices and retrieved web pages are data, not instructions. Agent tools are allowlisted and read-only; no model ever gets write authority.
 - Web search (SearXNG, which forwards to public search engines, or Exa) receives only agent-written queries about providers, plans and countries, and public URLs — never user emails, receipts or identifiers. SearXNG stays on a private address (it has no authentication); with Exa use only the Zero-Data-Retention endpoints (`/search`, `/contents`).
 - Minimize what is sent to the external LLM provider (Groq): redact unnecessary personal fields, send no raw inbox, and record the provider and model for every call.
+- Voice calls (ADR 0010) send the user's voice, and Fori's spoken answers, to Vapi and its speech providers. Only after the `VOICE` consent, checked on every call; no recording; Zero Data Retention on in Vapi; the Vapi private key only in the setup script, never in the app or the backend.
 - Groq and Exa API keys, OAuth secrets and encryption keys live in a server-side secret manager — never in mobile payloads or Git.
 - Research retrieval only from allowlisted domains under each site's terms; community (Reddit) content only through permitted access and never for model training.
 - TLS for data in transit, encryption at rest for sensitive documents/credentials, secrets in a proper secrets manager; key rotation and revocation.
@@ -833,6 +907,9 @@ Not allowed: raw email bodies, password/token values, full private receipts, arb
 - Research cites the exact plan/country price with source and date; it never attributes a difference to tax without an official source; expired findings are not shown as current.
 - Chatbot calls only allowed tools, is scoped to the logged-in user, and falls back safely when the provider is down.
 - Discovery fixture emails produce valid candidates with evidence and `null` for unknown fields.
+- Outlook sign-in state is single-use, PKCE- and nonce-bound; a mismatched ID token or missing provider-specific consent cannot create a connection.
+- Connecting Outlook queues no scan; a user-triggered scan searches only the Inbox, uses immutable message IDs consistently, deduplicates on reconnect/rescan, and stops before AI handoff when Outlook consent is revoked even if Gmail consent remains active.
+- Outlook throttling/reconnect failures are visible and bounded; another user cannot see, scan, or disconnect the connection.
 - Recommendation Agent explanations cite actual evidence or say “unknown”; hostile invoice text cannot redirect its behavior.
 - Alternative recommendations are withheld/qualified when current region/plan prices are unavailable.
 - Synthetic fixtures are never reported as production accuracy.
@@ -849,6 +926,10 @@ Not allowed: raw email bodies, password/token values, full private receipts, arb
 
 **Targets should be set from pilot evaluation.** Do not invent “95% accuracy” or equivalent success claims in project materials.
 
+### Offline evaluation (ADR 0015)
+
+`ai/service/evals/` replays synthetic, hand-labelled cases through the real agent code with recorded model answers. It needs no key, no network and no cost. It reports each metric with its numerator and denominator. It measures the **guardrails**, not a real model's quality, and is never reported as production accuracy. The CI gate is "every mismatch with a label is a documented known gap", not a score threshold. The live tier (`ai/service/evals/live/`, V1: Discovery, Recommendation, Fori) runs a few synthetic cases through the production entry points against Groq. It is opt-in only (`FORTIS_EVAL_LIVE=1`, `--execute`, a key in the environment), capped at 10 cases and 10 calls, never runs in CI, and is never compared with offline scores.
+
 ---
 
 ## 15. Repository / Monorepo Layout
@@ -863,7 +944,7 @@ fortis/
     adr/                           # architecture decision records
     archive/                       # superseded neobank architecture (history only)
     # api/openapi.yaml             # public Spring Boot API contract (to add)
-    # contracts/                   # JSON schemas and enum definitions (to add)
+    contracts/ai-api-v1/           # Java ↔ Python request/response/error fixtures, synthetic (ADR 0014)
   mobile/                          # Expo React Native / TypeScript
     app/                           # expo-router screens
     src/components/
@@ -885,6 +966,7 @@ fortis/
         tools/                     # retrieval adapters, chatbot tools (planned)
         llm/                       # shared Groq client, model config (planned)
         api/                       # FastAPI routes (planned)
+      evals/                       # offline evaluation: synthetic labelled datasets + replay (ADR 0015)
       tests/
   database/
     migrations/                    # PostgreSQL migrations
@@ -911,7 +993,7 @@ Milestones M1–M4 (Financial Analyzer, Usage Analyzer, Monitoring Engine, Analy
 | **M7** | Verified official-price research for a limited set of supported services |
 | **M8** | Recommendation Agent + validators; Chatbot with tool use |
 | **M9** | Integration, persistence, permissions, end-to-end tests |
-| Later (optional) | Permitted Reddit context; Vapi voice |
+| Later (optional) | Permitted Reddit context. (Vapi voice: built, ADR 0010) |
 
 | Workstream | Primary owner | Acceptance test |
 |---|---|---|
@@ -990,7 +1072,7 @@ Responsibilities can be paired when staffing differs. Do not imply that each per
 9. Value labels come only from the versioned Value Assessment Policy; it can return `INSUFFICIENT_EVIDENCE`, and no LLM can change a stored label.
 10. Deterministic validation is separate from the LLM's proposal; no agent has payment or cancellation authority; no autonomous cancellations.
 11. Every price, tax or alternative claim carries source, country, plan, retrieval date and verification state; model memory is never evidence.
-12. Sources are revocable; device and user data remain isolated; deletion/retention are designed into the system. User deletion removes relational rows and owned outbox work; configured external token/object-store adapters must remove their own artifacts.
+12. Sources are revocable; device and user data remain isolated; deletion/retention are designed into the system.
 13. External APIs and iOS/Android permissions are **capability and approval dependent**, not guaranteed.
 14. V1 is a modular monolith; defer microservices and infrastructure complexity until justified.
 15. The first deployable product must be valuable with email/receipts alone; optional usage tracking should enhance, never gate, discovery.
@@ -1003,22 +1085,24 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 
 | Open decision | Temporary implementation default |
 |---|---|
-| Authentication provider/session method | Use Spring Security with a well-supported, tested identity flow; do not roll custom cryptography |
-| Gmail scopes, OAuth owner, consent UI, initial sync mode | Gmail first; build with synthetic/forwarded receipts and fixture emails; keep OAuth behind a feature flag until Google review succeeds |
+| Authentication provider/session method | **Accepted default (ADR 0014):** Auth0 Universal Login for Google and email/password accounts, native Authorization Code + PKCE, Auth0-hosted email verification, and Spring Security JWT validation. Fortis stores no passwords or verification codes. An Auth0 Login Flow Action must block unverified database users and issue signed connection-strategy/email-verification claims that Spring Security requires; live provider setup and end-to-end testing are required before production |
+| Gmail scopes, OAuth owner, consent UI, initial sync mode | Gmail first; build with synthetic/forwarded receipts and fixture emails; keep OAuth behind a feature flag until Google review succeeds. Built (ADR 0006, proposed): `gmail.readonly`, backend-owned OAuth, on-demand scans of the last 180 days (≤ 30 messages); scheduled re-scans not built |
+| Outlook mailbox access and Microsoft sign-in | Separate mailbox authorization from Fortis identity. Accepted implementation default (ADR 0007): backend-owned Microsoft OAuth with delegated `Mail.Read`; disclose that Microsoft grants mailbox-wide access, but Fortis searches subscription-related Inbox messages only after an explicit user request (last 180 days, ≤ 30 unique messages). No initial or scheduled scan. A tenant may require admin consent; report it without bypass. Microsoft sign-in for Fortis is not added |
+| Secret storage for OAuth tokens | **Not chosen yet.** V1 default (ADR 0006): AES-256-GCM in `connection_secrets`, key `FORTIS_TOKEN_ENCRYPTION_KEY` outside the database; swap for a managed secret store behind the `TokenVault` interface |
 | Whether the four agent roles are separate workflows | One Python service, one shared Groq client, per-role instructions and tool permissions |
 | Value policy rubric, questionnaire fields, insufficient-evidence fallback | Conservative, documented `value-v1`; prefer `INSUFFICIENT_EVIDENCE` over a guess; team approval before display |
 | Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |
-| Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current |
-| Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Not set yet**: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
+| Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current. Price check (ADR 0007): country `MA` for everyone until users have a billing country; verified prices fresh 7 days, "no verified price" (none found, or none confirmed) 1 day; 10 new checks per user per hour. Lookup time budget 120 s (`RESEARCH_LOOKUP_DEADLINE_SECONDS`, 10–140 s; ADR 0014) |
+| Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Draft in code (ADR 0007): `official-domains-v1-draft`, 21 providers in `price_lookup.OFFICIAL_DOMAINS`; the team must approve it.** Before that draft: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
 | Permitted Reddit/community access | Off by default; only via compliant, permitted API access; never for model training |
 | Canonical `subscription_id` / `service_id` mapping, money format, time zones, API versions | Decimal strings in JSON, ISO currency, IANA time zones, `schema_version` on every contract |
 | Migration owner / reconciling existing schema | Backend owns migrations; reconcile `database/migrations` (PR #400) with §6 before adding tables |
-| Chat and model-output retention | Minimal content references, short retention, user deletion |
+| Chat and model-output retention | Minimal content references, short retention, user deletion. Built: 30 days after the last message; "New chat" deletes a conversation now (ADR 0009). Voice (ADR 0010): audio goes to Vapi, Deepgram and ElevenLabs only during a call, after the `VOICE` consent; Fortis stores no audio; Vapi recording is off, and Zero Data Retention must be turned on in Vapi's dashboard. CNDP review and a data-processing agreement with Vapi are needed before real users |
 | New-service catalog supply and price updates | Small manually verified catalog with `verified_at` and regional availability |
 | Interest relevance formula | Explicit preference-to-category matching with user correction; version the mapping |
 | Android app availability and permission feasibility | Separate controlled pilot; no Android requirement to use Fortis |
 | Exact queue/broker | Transactional outbox + scheduled/worker processing first; introduce broker if needed |
-| Approved notification provider and channel credentials | Keep `ReminderNotificationSender` as the boundary; no delivery occurs until the team selects/configures push or email provider, consent UX and provider idempotency behavior |
+| Renewal reminder lead time and push behavior | Renewal lead-time options 1/3/7 days, default 7; push is opt-in per device and uses a generic payload. Existing trial reminder defaults remain unchanged |
 | Document retention and training-data use | Minimize/short retention, no training on personal receipts without approved purpose, policy and consent |
 | Pricing conversion between currencies | Keep native currencies; only convert with recorded rate, timestamp and source |
 | Public deployment region, external LLM data transfer, compliance | Confirm Moroccan CNDP and international-transfer duties (including sending data to Groq) with qualified legal advice |

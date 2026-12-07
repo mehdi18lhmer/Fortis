@@ -14,7 +14,7 @@ fi
 while IFS= read -r migration; do
     version="${migration#V}"
     version="${version%%_*}"
-    if (( version <= 10 )); then
+    if (( version <= 18 )); then
         echo "Applying $migration"
         psql "${psql_args[@]}" -q -1 -f "$root/database/migrations/$migration"
     fi
@@ -30,15 +30,22 @@ INSERT INTO chat_sessions (id,user_id,created_at,retention_until) VALUES
 INSERT INTO chat_messages (id,user_id,session_id,role,content,created_at) VALUES
  ('f1000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000091','f0000000-0000-4000-8000-000000000091','USER','legacy content past session deadline','2020-01-03T00:00:00Z'),
  ('f1000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000092','f0000000-0000-4000-8000-000000000092','USER','legacy content inside session deadline','2020-01-03T00:00:00Z');
+INSERT INTO outbox_events(idempotency_key,event_type,aggregate_id,payload)
+VALUES ('legacy-snake-owner','ANALYSIS_REQUESTED','00000000-0000-4000-8000-000000000091',
+        '{"user_id":"00000000-0000-4000-8000-000000000091"}');
 SQL
 
-for migration in V11__privacy_and_provenance.sql V12__delivery_charges_identity_and_retention.sql V13__preserve_chat_retention_deadlines.sql; do
+for migration in V19__privacy_and_provenance.sql V20__delivery_charges_identity_and_retention.sql V21__preserve_chat_retention_deadlines.sql; do
     echo "Applying $migration"
     psql "${psql_args[@]}" -q -1 -f "$root/database/migrations/$migration"
 done
 
 psql "${psql_args[@]}" -v ON_ERROR_STOP=1 <<'SQL'
 DO $$ BEGIN
+    IF NOT EXISTS(SELECT 1 FROM outbox_events WHERE idempotency_key='legacy-snake-owner'
+        AND user_id='00000000-0000-4000-8000-000000000091') THEN
+        RAISE EXCEPTION 'FAIL: legacy snake-case outbox ownership was not backfilled';
+    END IF;
     IF EXISTS (SELECT 1 FROM chat_message_contents WHERE message_id='f1000000-0000-4000-8000-000000000091')
        OR NOT EXISTS (SELECT 1 FROM chat_messages WHERE id='f1000000-0000-4000-8000-000000000091'
                       AND content_ref IS NULL AND content_purged_at IS NOT NULL) THEN

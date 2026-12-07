@@ -325,4 +325,14 @@ BEGIN
     RAISE NOTICE 'PASS: account deletion removes owned rows and preserves other users and shared research';
 END $$;
 
+-- A Microsoft grant must never authorize a Gmail connection.
+DO $$ DECLARE owner UUID; grant_id UUID;
+BEGIN
+    INSERT INTO users(identity_ref) VALUES ('mailbox-scope-regression') RETURNING id INTO owner;
+    INSERT INTO consents(user_id,source_type,purpose,scope_json,policy_version)
+      VALUES(owner,'EMAIL_RECEIPT','DISCOVERY','{"provider":"OUTLOOK"}','consent-v1-draft') RETURNING id INTO grant_id;
+    PERFORM pg_temp.expect_rejected('Outlook consent cannot authorize Gmail',
+      format('INSERT INTO connections(user_id,provider,status,consent_id) VALUES (%L,''GMAIL'',''ACTIVE'',%L)',owner,grant_id));
+END $$;
+
 ROLLBACK;

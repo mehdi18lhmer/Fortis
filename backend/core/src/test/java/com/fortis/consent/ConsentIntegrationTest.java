@@ -135,6 +135,24 @@ class ConsentIntegrationTest {
     }
 
     @Test
+    void emailProviderConsentsAreIndependent() throws Exception {
+        grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{\"provider\":\"GMAIL\"}", POLICY))
+                .andExpect(status().isCreated());
+        grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{\"provider\":\"OUTLOOK\"}", POLICY))
+                .andExpect(status().isCreated());
+
+        assertThat(activeRows(user)).isEqualTo(2);
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "GMAIL")).isTrue();
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "OUTLOOK")).isTrue();
+
+        grant(user, body("EMAIL_RECEIPT", "DISCOVERY",
+                "{\"provider\":\"GMAIL\",\"folders\":[\"INBOX\"]}", POLICY)).andExpect(status().isCreated());
+        assertThat(activeRows(user)).isEqualTo(2);
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "GMAIL")).isTrue();
+        assertThat(service.isActiveForProvider(user, "EMAIL_RECEIPT", "DISCOVERY", "OUTLOOK")).isTrue();
+    }
+
+    @Test
     void anOutdatedConsentTextIs409AndNothingIsStored() throws Exception {
         grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{}", "consent-v0"))
                 .andExpect(status().isConflict())
@@ -183,6 +201,21 @@ class ConsentIntegrationTest {
         // After a revoke, the user can allow it again: a NEW consent.
         grant(user, body("EMAIL_RECEIPT", "DISCOVERY", "{}", POLICY)).andExpect(status().isCreated());
         assertThat(activeRows(user)).isEqualTo(1);
+    }
+
+    @Test
+    void aRevokeNeverFailsBecauseTheClocksDisagree() throws Exception {
+        // granted_at written by PostgreSQL's clock, 5 s "ahead" of this server's clock.
+        UUID id = jdbc.sql("""
+                        INSERT INTO consents (user_id, source_type, purpose, policy_version, granted_at)
+                        VALUES (:u, 'EMAIL_RECEIPT', 'DISCOVERY', 'consent-v1-draft', now() + interval '5 seconds')
+                        RETURNING id""")
+                .param("u", user).query(UUID.class).single();
+
+        mvc.perform(delete(URL + "/" + id).with(TestUsers.as(user))).andExpect(status().isNoContent());
+
+        assertThat(jdbc.sql("SELECT revoked_at >= granted_at FROM consents WHERE id = :id").param("id", id)
+                .query(Boolean.class).single()).isTrue();
     }
 
     @Test

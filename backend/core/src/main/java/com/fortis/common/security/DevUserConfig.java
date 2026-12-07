@@ -4,6 +4,8 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -14,10 +16,12 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
+import com.fortis.privacy.AccountErased;
+
 /**
  * STEP 2 — The ONE fixture user for local development (ARCHITECTURE.md §18 step 2).
  *
- * @Profile("dev") = these beans exist ONLY when the app runs with the "dev" profile:
+ * @Profile("dev & !oidc") = these beans exist ONLY when the app runs with the "dev" profile:
  *   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
  * In any other profile there is no fixture user, so nobody can log in with it in production.
  *
@@ -30,7 +34,7 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
  * user_id used in every SQL query.
  */
 @Configuration
-@Profile("dev")
+@Profile("dev & !oidc")
 public class DevUserConfig {
 
     /** Fixed id, so the same dev user (and their data) comes back after every restart. */
@@ -55,7 +59,24 @@ public class DevUserConfig {
     /** Runs once after startup: makes sure the dev user's row exists (does nothing if it does). */
     @Bean
     ApplicationRunner createDevUserRow(JdbcClient jdbc) {
-        return args -> jdbc.sql("""
+        return args -> ensureDevUserRow(jdbc);
+    }
+
+    /**
+     * "Delete my data" erases the dev user's row too; give the developer login a fresh, empty
+     * account right away instead of failing until the next restart.
+     */
+    @Bean
+    ApplicationListener<PayloadApplicationEvent<AccountErased>> recreateErasedDevUser(JdbcClient jdbc) {
+        return event -> {
+            if (DEV_USER_ID.equals(event.getPayload().userId())) {
+                ensureDevUserRow(jdbc);
+            }
+        };
+    }
+
+    private static void ensureDevUserRow(JdbcClient jdbc) {
+        jdbc.sql("""
                         INSERT INTO users (id, identity_ref, locale, timezone, default_currency)
                         VALUES (:id, 'dev-fixture', 'en', 'Africa/Casablanca', 'MAD')
                         ON CONFLICT (id) DO NOTHING

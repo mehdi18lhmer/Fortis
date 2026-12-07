@@ -104,10 +104,11 @@ export function BrandTile({ icon = "shield", size = 52, radius = 14, iconSize = 
 }
 
 /** White (or soft-blue) tile with a blue icon. */
-export function IconTile({ icon, size = 60, radius = 18, iconSize = 24, soft }: { icon: IconName; size?: number; radius?: number; iconSize?: number; soft?: boolean }) {
+/** `logo` (e.g. a brand mark) replaces the line icon when given. */
+export function IconTile({ icon, logo, size = 60, radius = 18, iconSize = 24, soft }: { icon: IconName; logo?: ReactNode; size?: number; radius?: number; iconSize?: number; soft?: boolean }) {
   return (
     <View style={[styles.tile, { width: size, height: size, borderRadius: radius }, soft ? styles.tileSoft : styles.tileWhite]}>
-      <Icon name={icon} size={iconSize} color={colors.primary} />
+      {logo ?? <Icon name={icon} size={iconSize} color={colors.primary} />}
     </View>
   );
 }

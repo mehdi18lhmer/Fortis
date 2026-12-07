@@ -1,8 +1,8 @@
 // Insights (design screen 9): where the money goes, what to review, how much each
 // app is used, and the monthly trend.
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo } from "react";
 import { LayoutAnimation, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
@@ -11,6 +11,13 @@ import { useTabBarSpace } from "../../src/components/TabBar";
 import { Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
 import { Card, EmptyState, IconButton, LetterTile, LinkButton, SkyBackground, SmallButton, TopScrim } from "../../src/components/ui";
+import { useApiSession } from "../../src/api/session";
+import { useRemote } from "../../src/api/useRemote";
+import { ErrorBox, PendingReviewRow } from "../../src/features/account-subscriptions/AccountSection";
+import { localToday } from "../../src/features/account-subscriptions/accountHome";
+import { accountInsights } from "../../src/features/account-subscriptions/accountInsights";
+import { fetchDiscoveries, fetchRecommendations, fetchSubscriptions } from "../../src/features/account-subscriptions/api";
+import { formatDecimal } from "../../src/features/account-subscriptions/labels";
 import { coverageNote, tileFor } from "../../src/features/subscriptions/present";
 import {
   activeDays,
@@ -24,7 +31,7 @@ import {
   LOW_USAGE_RATIO,
 } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { getLocale, t } from "../../src/i18n";
 import { formatAmount, formatDay, formatMoney, formatMonth, formatMonthYear } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, radius } from "../../src/theme";
 
@@ -36,7 +43,7 @@ const z = (n: number) => Math.round(n * SCALE * 10) / 10;
 const DONUT = { size: z(104), r: z(40), stroke: z(13), gap: z(3) };
 const BAR_MAX = z(66);
 
-function Donut({ slices, total }: { slices: { share: number; color: string }[]; total: string }) {
+function Donut({ slices, total, unit = t("insights.perMo") }: { slices: { share: number; color: string }[]; total: string; unit?: string }) {
   const c = 2 * Math.PI * DONUT.r;
   // Each arc starts where the previous ones end.
   const arcs = slices.map((slice, i) => {
@@ -63,8 +70,9 @@ function Donut({ slices, total }: { slices: { share: number; color: string }[]; 
         ))}
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.donutCenter]}>
-        <T size={z(20)} weight="bold" tracking={-0.02}>{total}</T>
-        <T size={z(10)} color={colors.muted}>{t("insights.perMo")}</T>
+        {/* Fits inside the ring: "1,299.00" must not touch it. */}
+        <T size={z(18)} weight="bold" tracking={-0.02} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: (DONUT.r - DONUT.stroke / 2) * 2 - z(6), textAlign: "center" }}>{total}</T>
+        <T size={z(10)} color={colors.muted}>{unit}</T>
       </View>
     </View>
   );
@@ -84,12 +92,180 @@ function Stat({ icon, value, label }: { icon: IconName; value: string; label: st
   );
 }
 
+/** Title row: "Insights", this month, alerts. */
+function InsightsHeader({ now }: { now: Date }) {
+  const router = useRouter();
+  const { state } = useSubscriptions();
+  return (
+    <View style={styles.titleRow}>
+      <T size={z(26)} weight="bold" tracking={-0.02} style={{ flex: 1 }} accessibilityRole="header">{t("insights.title")}</T>
+      <View style={styles.monthChip}>
+        <Icon name="calendar" size={z(15)} color={colors.ink} />
+        <T size={z(13)} weight="semibold">{formatMonthYear(now)}</T>
+      </View>
+      <IconButton icon="bell" label={t("alerts.title")} badge={state.alerts.some((a) => !a.read) ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
+    </View>
+  );
+}
+
+function NoInsights() {
+  const router = useRouter();
+  return (
+    <Card>
+      <EmptyState
+        icon="bulb"
+        title={t("insights.emptyTitle")}
+        body={t("insights.emptyBody")}
+        action={<LinkButton label={t("home.addReceipt")} onPress={() => router.push("/add-receipt")} />}
+      />
+    </Card>
+  );
+}
+
+/**
+ * Insights for the subscriptions in the user's Fortis ACCOUNT. Only what the backend knows is shown:
+ * no usage (no device connected yet) and no monthly trend (no charge history yet), rather than
+ * made-up numbers.
+ */
+function AccountInsights() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
+  const { session } = useApiSession();
+  const now = useMemo(() => new Date(), []);
+  const subs = useRemote((signal) => fetchSubscriptions(session, signal), [session], true);
+  const pending = useRemote((signal) => fetchDiscoveries(session, signal), [session], true);
+  const suggestions = useRemote((signal) => fetchRecommendations(session, signal), [session], true);
+  const { reload: reloadSubs } = subs;
+  const { reload: reloadPending } = pending;
+  const { reload: reloadSuggestions } = suggestions;
+  useFocusEffect(
+    useCallback(() => {
+      reloadSubs();
+      reloadPending();
+      reloadSuggestions();
+    }, [reloadSubs, reloadPending, reloadSuggestions]),
+  );
+
+  const locale = getLocale();
+  const data = subs.data ? accountInsights(subs.data, localToday(now)) : undefined;
+  const pendingCount = pending.data?.length ?? 0;
+  const money = (amount: string) => formatDecimal(amount, data?.monthly?.currency ?? "", locale).trim();
+  const number = (amount: string) => formatDecimal(amount, "", locale).trim();
+  const notes = [
+    ...(data && data.otherCurrencyCount > 0 ? [t("home.otherCurrencies", { count: data.otherCurrencyCount })] : []),
+    ...(data && data.notCountedCount > 0 ? [t("home.notCounted", { count: data.notCountedCount })] : []),
+  ];
+
+  return (
+    <View style={styles.screen}>
+      <SkyBackground />
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: tabSpace }]} showsVerticalScrollIndicator={false}>
+        <InsightsHeader now={now} />
+        <PendingReviewRow count={pendingCount} />
+
+        {subs.data === undefined && subs.error ? <ErrorBox error={subs.error} onRetry={reloadSubs} /> : null}
+
+        {data && data.activeCount === 0 ? <NoInsights /> : null}
+
+        {data && data.activeCount > 0 ? (
+          <>
+            {data.monthly ? (
+              <Card padding={z(14)} style={{ borderRadius: z(radius.xl), gap: z(10) }}>
+                <View style={styles.cardHead}>
+                  <T size={z(14)} weight="semibold">{t("insights.whereMoney")}</T>
+                  <T size={z(11)} color={colors.muted}>{t("insights.perYear", { amount: money(data.yearly!) })}</T>
+                </View>
+                <View
+                  style={styles.splitRow}
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={t("insights.splitA11y", { parts: data.slices.map((s) => `${s.label} ${s.share}%`).join(", ") })}
+                >
+                  <Donut
+                    total={number(data.monthly.amount)}
+                    unit={t("insights.perMoCurrency", { currency: data.monthly.currency })}
+                    slices={data.slices.map((s, i) => ({ share: s.share, color: DONUT_COLORS[i % DONUT_COLORS.length]! }))}
+                  />
+                  <View style={{ flex: 1, gap: z(7) }}>
+                    {data.slices.map((s, i) => (
+                      <Tap key={s.id} onPress={() => router.push(`/account-subscription/${s.id}`)} haptics="selection" style={styles.legendRow} accessibilityRole="link">
+                        <View style={[styles.legendDot, { backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }]} />
+                        <T size={z(12)} color={colors.ink2} style={{ flex: 1 }} numberOfLines={1}>{s.label}</T>
+                        <T size={z(12)} weight="semibold">{number(s.amount)}</T>
+                        <T size={z(11)} color={colors.muted} style={styles.legendShare}>{s.share}%</T>
+                      </Tap>
+                    ))}
+                  </View>
+                </View>
+                {notes.map((note) => (
+                  <T key={note} size={z(11)} color={colors.muted}>{note}</T>
+                ))}
+              </Card>
+            ) : null}
+
+            <View style={styles.stats}>
+              <Stat icon="search" value={String(pendingCount)} label={t("insights.statReview")} />
+              <Stat
+                icon="calendar"
+                value={data.nextRenewalDays === null ? "—" : data.nextRenewalDays === 0 ? t("time.todayCap") : t("insights.days", { count: data.nextRenewalDays })}
+                label={t("insights.statNext")}
+              />
+              <Stat icon="subs" value={String(data.activeCount)} label={t("insights.statActive")} />
+            </View>
+
+            {suggestions.data && suggestions.data.length > 0 ? (
+              <Card padding={0} style={styles.usageCard}>
+                <View style={[styles.cardHead, { paddingBottom: z(2) }]}>
+                  <T size={z(14)} weight="semibold">{t("insights.suggestions")}</T>
+                </View>
+                {suggestions.data.map((rec, i) => (
+                  <Tap
+                    key={rec.id}
+                    onPress={() => router.push(`/account-subscription/${rec.subscriptionId}`)}
+                    pressScale={0.98}
+                    haptics="selection"
+                    style={[styles.usageRow, i < suggestions.data!.length - 1 && styles.usageDivider]}
+                    accessibilityRole="link"
+                  >
+                    <LetterTile {...tileFor({ merchant: rec.merchant })} size={z(38)} radius={z(12)} fontSize={z(15)} style={styles.appTile} />
+                    <View style={{ flex: 1, minWidth: 0, gap: z(3) }}>
+                      <View style={styles.usageHead}>
+                        <T size={z(13)} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{rec.merchant}</T>
+                        <T size={z(11)} weight="semibold" color={colors.primary}>{t(`insights.action.${rec.action}`)}</T>
+                      </View>
+                      <T size={z(11)} lh={1.4} color={colors.ink3}>{rec.explanation}</T>
+                    </View>
+                  </Tap>
+                ))}
+              </Card>
+            ) : null}
+
+            <Card padding={z(14)} style={[styles.noteCard, { borderRadius: z(radius.xl) }]}>
+              <Icon name="info" size={z(16)} color={colors.muted} />
+              <T size={z(12)} lh={1.4} color={colors.ink3} style={{ flex: 1 }}>{t("insights.usageNotMeasured")}</T>
+            </Card>
+          </>
+        ) : null}
+      </ScrollView>
+      <TopScrim />
+    </View>
+  );
+}
+
 export default function Insights() {
+  const { status } = useApiSession();
+  if (status === "loading") return <View style={styles.screen}><SkyBackground /></View>;
+  return status === "signedIn" ? <AccountInsights /> : <PhoneInsights />;
+}
+
+/** Insights without an account: the phone-only list (features/subscriptions/store). */
+function PhoneInsights() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
   const { state, dismissInsight } = useSubscriptions();
-  const { subscriptions, alerts, spendHistory, dismissedInsights } = state;
+  const { subscriptions, spendHistory, dismissedInsights } = state;
   const now = useMemo(() => new Date(), []);
 
   const monthly = totalMonthly(subscriptions);
@@ -116,24 +292,10 @@ export default function Insights() {
     <View style={styles.screen}>
       <SkyBackground />
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: tabSpace }]} showsVerticalScrollIndicator={false}>
-        <View style={styles.titleRow}>
-          <T size={z(26)} weight="bold" tracking={-0.02} style={{ flex: 1 }} accessibilityRole="header">{t("insights.title")}</T>
-          <View style={styles.monthChip}>
-            <Icon name="calendar" size={z(15)} color={colors.ink} />
-            <T size={z(13)} weight="semibold">{formatMonthYear(now)}</T>
-          </View>
-          <IconButton icon="bell" label={t("alerts.title")} badge={alerts.some((a) => !a.read) ? colors.primary : undefined} onPress={() => router.push("/alerts")} />
-        </View>
+        <InsightsHeader now={now} />
 
         {!hasData ? (
-          <Card>
-            <EmptyState
-              icon="bulb"
-              title={t("insights.emptyTitle")}
-              body={t("insights.emptyBody")}
-              action={<LinkButton label={t("home.addReceipt")} onPress={() => router.push("/add-receipt")} />}
-            />
-          </Card>
+          <NoInsights />
         ) : (
           <>
             <Card padding={z(14)} style={{ borderRadius: z(radius.xl), gap: z(10) }}>
@@ -354,5 +516,6 @@ const styles = StyleSheet.create({
   bars: { flexDirection: "row", alignItems: "flex-end", gap: z(8), height: z(100) },
   barCol: { flex: 1, alignItems: "center", gap: z(4) },
   bar: { width: "100%", maxWidth: z(22), borderRadius: z(6) },
+  noteCard: { flexDirection: "row", alignItems: "center", gap: z(10) },
   planCard: { borderRadius: z(radius.xl), paddingVertical: z(12), paddingHorizontal: z(14), flexDirection: "row", alignItems: "center", gap: z(10) },
 });

@@ -30,11 +30,15 @@ public record OutboxEvent(
         public static final String EVIDENCE_RECEIVED = "EVIDENCE_RECEIVED";
         /** Run the deterministic analysis for one user (after a confirm, or the daily check). */
         public static final String ANALYSIS_REQUESTED = "ANALYSIS_REQUESTED";
-        /**
-         * A reminder is due and should be delivered through an approved ReminderNotificationSender.
-         * The worker checks consent, current subscription state and reminder state before delivery.
-         */
+        /** A due reminder is delivered by notifications/ReminderDeliveryWorker after checking reminder state. */
         public static final String REMINDER_DUE = "REMINDER_DUE";
+        /** Scan a Gmail connection for billing emails (connections/GmailScanWorker). */
+        public static final String GMAIL_SCAN_REQUESTED = "GMAIL_SCAN_REQUESTED";
+        /** Look up official plan prices for one provider and country (research/ResearchWorker). */
+        public static final String RESEARCH_LOOKUP_REQUESTED = "RESEARCH_LOOKUP_REQUESTED";
+
+        /** Scan an Outlook connection for billing emails after an explicit user request. */
+        public static final String OUTLOOK_SCAN_REQUESTED = "OUTLOOK_SCAN_REQUESTED";
 
         private EventTypes() {
         }
@@ -42,5 +46,12 @@ public record OutboxEvent(
 
     /** What a producer passes to Outbox.add(): the row before the database gives it an id. */
     public record New(String idempotencyKey, String eventType, UUID aggregateId, Map<String, Object> payload, UUID userId) {
+        public New(String key, String type, UUID aggregate, Map<String,Object> payload) {
+            this(key,type,aggregate,payload,owner(payload));
+        }
+        private static UUID owner(Map<String,Object> payload) {
+            Object raw=payload.getOrDefault("userId",payload.get("user_id"));
+            return raw==null?null:UUID.fromString(raw.toString());
+        }
     }
 }

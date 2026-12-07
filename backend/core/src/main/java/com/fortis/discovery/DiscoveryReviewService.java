@@ -9,7 +9,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fortis.common.outbox.Outbox;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.ingestion.EvidenceRepository;
 import com.fortis.merchants.MerchantRepository;
@@ -33,18 +34,17 @@ public class DiscoveryReviewService {
     private final SubscriptionRepository subscriptions;
     private final SubscriptionChargeRepository charges;
     private final EvidenceRepository evidence;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final Clock clock;
 
     public DiscoveryReviewService(DiscoveryCandidateRepository candidates, MerchantRepository merchants,
-            SubscriptionRepository subscriptions, SubscriptionChargeRepository charges, EvidenceRepository evidence,
-            Outbox outbox, Clock clock) {
+            SubscriptionRepository subscriptions, SubscriptionChargeRepository charges, EvidenceRepository evidence, Workflows workflows, Clock clock) {
         this.candidates = candidates;
         this.merchants = merchants;
         this.subscriptions = subscriptions;
         this.charges = charges;
         this.evidence = evidence;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.clock = clock;
     }
 
@@ -79,7 +79,7 @@ public class DiscoveryReviewService {
                 merged.get("currency"), merged.get("billing_cycle"), merged.get("charge_date"));
         String status = merged.equals(candidate.fields()) ? DiscoveryCandidate.CONFIRMED : DiscoveryCandidate.CORRECTED;
         candidates.markReviewed(userId, candidate.id(), status, subscriptionId, now);
-        requestAnalysis(userId, candidate.id());
+        requestAnalysis(userId, candidate.evidenceId(), candidate.id(), status);
         return new ConfirmResult(subscriptionId, status);
     }
 
@@ -87,9 +87,11 @@ public class DiscoveryReviewService {
      * STEP A (already done) — asks for an analysis of the user's subscriptions, in the SAME
      * transaction as the confirm: if the confirm rolls back, so does this request. The key uses the
      * candidate id, so each confirm asks exactly once. AnalysisWorker does the work later.
+     * The orchestrator closes the receipt workflow's USER_REVIEW gate and queues this job as its
+     * ANALYSIS step (ARCHITECTURE.md §3.6).
      */
-    void requestAnalysis(UUID userId, UUID candidateId) {
-        outbox.add(new OutboxEvent.New(
+    void requestAnalysis(UUID userId, UUID evidenceId, UUID candidateId, String decision) {
+        workflows.continueAfterUser(Workflow.RECEIPT, userId, evidenceId, decision, new OutboxEvent.New(
                 "analysis:candidate-confirmed:" + candidateId,
                 OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                 userId,
@@ -105,5 +107,6 @@ public class DiscoveryReviewService {
             throw new DiscoveryAlreadyReviewedException();
         }
         candidates.markReviewed(userId, c.id(), DiscoveryCandidate.REJECTED, null, clock.instant());
+        workflows.continueAfterUser(Workflow.RECEIPT, userId, c.evidenceId(), DiscoveryCandidate.REJECTED, null);
     }
 }

@@ -103,12 +103,18 @@ class SearxngSearchTools:
         for result in (results or [])[: self.max_results]:
             if not isinstance(result, dict) or not result.get("url"):
                 continue
+            if not urllib.parse.urlsplit(str(result["url"])).hostname:
+                continue  # engine redirect junk such as "http:///go/v1/…": no site to cite
             snippet = " ".join(str(result.get("content") or "").split())[:SNIPPET_CHARS]
             lines = [f"Title: {result.get('title') or 'N/A'}", f"URL: {result['url']}"]
             if result.get("publishedDate"):
                 lines.append(f"Published: {result['publishedDate']}")
             lines.append(f"Snippet: {snippet or 'N/A'}")
             blocks.append("\n".join(lines))
+        if not blocks and isinstance(payload, dict) and payload.get("unresponsive_engines"):
+            # Nothing found BECAUSE every engine refused (CAPTCHA, rate limit, timeout): that is an outage,
+            # not "no such page". Saying so makes the price lookup retry later instead of reporting no price.
+            return "Error: web search is unavailable (every search engine refused or timed out)."
         return "\n\n---\n\n".join(blocks) or "No search results found."
 
     def handle_tool_calls(self, message: Any) -> list[dict[str, Any]]:

@@ -72,6 +72,7 @@ class DiscoveryReviewIntegrationTest {
     void setUp() {
         DiscoveryFixtures.drainOutbox(jdbc);
         user = TestUsers.create(jdbc);
+        TestUsers.grantReceiptConsent(jdbc, user);
     }
 
     /** Receipt -> worker -> candidate for this user; returns the candidate id. */

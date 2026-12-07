@@ -13,6 +13,8 @@ import { StyleSheet, View } from "react-native";
 import { ApiSessionProvider } from "../src/api/session";
 import { LaunchIntro } from "../src/components/LaunchIntro";
 import { AccountProvider } from "../src/features/account/store";
+import { OutlookLoginPrompt } from "../src/features/connections/OutlookLoginPrompt";
+import { PushNotificationRouter } from "../src/features/notifications/PushNotificationRouter";
 import { SubscriptionsProvider } from "../src/features/subscriptions/store";
 import { isRtlLanguage, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
@@ -44,6 +46,8 @@ export default function RootLayout() {
       <ApiSessionProvider>
         <AccountProvider>
           <SubscriptionsProvider>
+            <PushNotificationRouter />
+            <OutlookLoginPrompt />
             <StatusBar style="dark" />
             <Stack
               screenOptions={{
@@ -64,16 +68,16 @@ export default function RootLayout() {
                 name="sign-up"
                 options={{ animation: "slide_from_right" }}
               />
-              <Stack.Screen name="verify" />
               <Stack.Screen name="(setup)/interests" />
               <Stack.Screen name="connect" />
               <Stack.Screen name="(setup)/all-set" options={{ animation: "fade", gestureEnabled: false }} />
               <Stack.Screen name="connect-gmail" />
+              <Stack.Screen name="connect-outlook" />
               <Stack.Screen name="app-usage" />
               <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
               <Stack.Screen name="subscription/[id]" />
               <Stack.Screen name="account-subscription/[id]" />
-              <Stack.Screen name="alerts" />
+              <Stack.Screen name="chat" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
               <Stack.Screen
                 name="add-receipt"
                 options={{

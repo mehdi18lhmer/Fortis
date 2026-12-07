@@ -1,4 +1,4 @@
-// What the person says they pay for (Setup 4). A user-declared preference, not evidence of any
+// What the person says they pay for (Setup 3). A user-declared preference, not evidence of any
 // subscription (ARCHITECTURE.md §12 "optional … interests", §19.7). It only tells discovery what to look
 // for first.
 //

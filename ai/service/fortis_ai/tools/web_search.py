@@ -23,6 +23,10 @@ from fortis_ai.config import Settings, get_settings
 # training data instead of searching.
 SEARCH_GUIDANCE = "Call web_search before answering unless you're certain the answer can't have changed since your training cutoff."
 
+# Seconds one Exa HTTP request may wait (the exa-py default is 600 s, far past the price lookup's budget). Same as
+# SearXNG's default. Like any ``requests`` timeout it applies to connecting and to each read, not to a whole request.
+EXA_TIMEOUT_SECONDS = 10.0
+
 
 class SearchTools(Protocol):
     definitions: list[Any]
@@ -41,17 +45,23 @@ class ExaSearchTools:
     def __init__(self, exa: Any):
         self._exa = exa
         self.definitions = [exa.openai.web_search(), exa.openai.get_contents()]
+        # What one tool call may wait: the client's own request timeout. The research time budget counts it
+        # before starting a round of searches (agents/research.py).
+        timeout = getattr(exa, "timeout", None)
+        valid = isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout > 0
+        self.timeout_seconds = float(timeout) if valid else EXA_TIMEOUT_SECONDS
 
     def handle_tool_calls(self, message: Any) -> list[dict[str, Any]]:
         return self._exa.openai.handle_tool_calls(message, self.definitions)
 
 
 def exa_client(settings: Settings | None = None) -> Any:
-    """An ``exa_py.Exa`` client. Raises ``MissingCredentialError`` without ``EXA_API_KEY``."""
+    """An ``exa_py.Exa`` client with a ``EXA_TIMEOUT_SECONDS`` request timeout. Raises ``MissingCredentialError``
+    without ``EXA_API_KEY``."""
     from exa_py import Exa
 
     settings = settings or get_settings()
-    return Exa(api_key=settings.require_exa_key())
+    return Exa(api_key=settings.require_exa_key(), timeout=EXA_TIMEOUT_SECONDS)
 
 
 def search_tools(settings: Settings | None = None) -> SearchTools:

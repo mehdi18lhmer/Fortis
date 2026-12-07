@@ -30,9 +30,10 @@ The schema targets PostgreSQL 17, matching `infra/docker/docker-compose.yml`. It
 | V8 | Approval targets/timestamps, owner-safe input/output links, abstention, deduplication, deletion fixes, finite money, outbox payload versions |
 | V9 | `subscriptions.next_renewal_basis`: where the renewal date came from (evidence, user, estimate). NULL = not recorded, so no reminder |
 | V10 | Consents: at most one active consent per (user, source, purpose) (unique partial index), history index, `scope_json` must be an object |
-| V11 | Gmail connection/scan consent enforcement, per-device usage event dedupe, relational citations, retained chat content, user-owned outbox deletion |
-| V12 | Receipt payment-date extraction support, case-insensitive email uniqueness, notification attempt metadata, terminal outbox retention indexes, shared `updated_at` triggers |
-| V13 | Correct chat-content retention deadlines and enforce reminder-to-owned-outbox event links |
+| V11–V18 | Canonical main history: Gmail, research, workflows, voice, usage, Outlook, reminders and forwarding |
+| V19 | Gmail consent binding, relational citations, additive retained chat content, owned outbox rows |
+| V20 | Receipt payment-date extraction support, case-insensitive email uniqueness, notification attempt metadata, terminal outbox retention indexes, shared `updated_at` triggers |
+| V21 | Correct chat-content retention deadlines and enforce reminder-to-owned-outbox event links |
 
 For a disposable fresh database, apply every file in version order. The test runner below does this and refuses a nonempty public schema. **The Spring Boot backend applies these migrations with Flyway when it starts** (`backend/core/pom.xml` copies this directory into the jar as `classpath:db/migration`), so the local Docker database starts empty and gets its schema on the first backend run. The backend's Testcontainers tests apply the same files to a throw-away PostgreSQL 17 on every test run.
 
@@ -45,7 +46,7 @@ createdb fortis_test
 PGDATABASE=fortis_test bash database/tests/run_tests.sh
 ```
 
-Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in version order in a transaction, loads the synthetic seed twice, checks all 33 tables and unchanged fixture values, and runs rollback-only ownership/traceability/V13 assertions. `database/tests/v13_upgrade_test.sh` uses a separate fresh disposable database to insert legacy chat messages before V11 and verify the V13 retention repair. Use a new empty database for another full run.
+Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in version order in a transaction, loads the synthetic seed twice, checks every current table and unchanged fixture values, and runs rollback-only ownership/traceability/V13 assertions. `database/tests/v13_upgrade_test.sh` uses a separate fresh disposable database to insert legacy chat messages before V19 and verify the V21 retention repair. Use a new empty database for another full run.
 
 The suite covers cross-user approval/recommendation/run references, mismatched subscriptions and analysis snapshots, approval timestamps, abstention, duplicate evidence/messages/candidates/reminders/outbox keys, payload versions, NaN prices, unknown versus measured-zero usage, seed reruns, proposal states, Gmail consent/revocation, normalized citation deduplication, case-insensitive email uniqueness, `updated_at`, and source/subscription/account deletion. Backend integration tests cover delivery retries, charge persistence, cleanup, email identity, timestamps and account deletion. Tests check the expected constraint where needed so an unrelated fixture error cannot count as a pass.
 
@@ -118,10 +119,16 @@ The producer reuses its original event key on retries; changing payload versions
 
 Terminal outbox rows (successful or permanently failed, indicated by `processed_at`) are retained for `${FORTIS_OUTBOX_RETENTION}` (default 30 days), then deleted in bounded batches using `FOR UPDATE SKIP LOCKED`. Pending and actively leased work has `processed_at IS NULL` and is never eligible. Reminder and notification history remains after outbox cleanup. Account deletion cascades user-owned events independently.
 
-V12 makes PostgreSQL the sole `updated_at` authority for subscriptions, user preferences, recommendations, service identity mappings and reminders. A shared trigger sets the timestamp for changed business columns and preserves it on no-op updates. Emails are stored lowercased and trimmed, with a unique index on `lower(email)`. Migration preflight stops if old values collide; operators must reconcile accounts manually and retry, with no automatic merge or deletion. Current authentication is UUID-based; no email registration/login flow exists.
+V20 makes PostgreSQL the sole `updated_at` authority for subscriptions, user preferences, recommendations, service identity mappings and reminders. A shared trigger sets the timestamp for changed business columns and preserves it on no-op updates. Emails are stored lowercased and trimmed, with a unique index on `lower(email)`. Migration preflight stops if old values collide; operators must reconcile accounts manually and retry, with no automatic merge or deletion. Authentication uses the configured OIDC provider; email normalization here does not introduce a password store.
 
 ## Synthetic fixtures
 
 After all migrations, load `database/seeds/test_data.sql` with `psql -X -v ON_ERROR_STOP=1 -f ...`. Reserved `.test` users, synthetic merchants, fixture references and illustrative assessments are not real users, prices or model-quality evidence.
 
 The seed uses `ON CONFLICT DO NOTHING`. Rerunning avoids duplicates and leaves existing rows unchanged, including stale or manually changed fixture values. It is not a fixture refresh or a production upsert. To test changed fixture definitions, create a new disposable database. The rerun test compares all table contents and deliberately verifies preservation of an existing changed value.
+
+## Existing deployments and merge lineage
+
+Versions V1–V18 retain the exact canonical `main` files. This PR's old, competing V11–V13 additions are now V19–V21. These new migrations are intended for fresh databases or upgrades from the canonical lineage; a database that applied the feature branch's earlier V11–V13 must not run an automatic checksum repair or baseline. Back up and reconcile its history/schema under a separate reviewed conversion.
+
+Preflight stops for duplicate normalized emails, active Gmail connections without a matching Gmail discovery consent, conflicting outbox owner aliases, and invalid reminder-to-event links. Resolve those records explicitly before deployment; no user data or history is silently discarded. Usage event uniqueness remains user-wide as required by the existing ingestion contract. Existing chat reads/writes remain compatible with the inline column; database triggers mirror its retained content, and cleanup clears both copies. Chat session defaults remain 30 days and existing shorter deadlines are preserved. The current notification delivery worker remains the sole reminder consumer. POST privacy deletion retains explicit confirmation; DELETE /v1/me is an authenticated idempotent alias.

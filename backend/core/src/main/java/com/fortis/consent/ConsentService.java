@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * policy version, granular scopes and timestamp. Revocation stops new collection").
  *
  * Rules:
- *   - one ACTIVE consent per (user, source, purpose);
+ *   - one ACTIVE consent per (user, source, purpose, optional provider scope);
  *   - granting the same terms again changes nothing (a retry or a double tap is harmless);
  *   - granting NEW terms (another scope or policy version) revokes the old consent and stores a new
  *     one, so the history shows exactly what was allowed, and from when to when;
@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * requests at the same moment cannot both create a consent. The unique index from V10 backs this up.
  */
 @Service
-public class ConsentService {
+public class ConsentService implements ConsentGate {
 
     /** Bound on the stored scope, so a client cannot store large blobs as "consent details". */
     static final int MAX_SCOPE_CHARS = 2000;
@@ -54,6 +54,7 @@ public class ConsentService {
     }
 
     /** The version of the consent text the app must show before asking the user to agree. */
+    @Override
     public String currentPolicyVersion() {
         return currentPolicyVersion;
     }
@@ -74,7 +75,8 @@ public class ConsentService {
         }
 
         consents.lockUser(userId);
-        Optional<ConsentView> active = consents.findActive(userId, request.sourceType(), request.purpose());
+        String provider = providerScope(scope);
+        Optional<ConsentView> active = consents.findActive(userId, request.sourceType(), request.purpose(), provider);
         if (active.isPresent()
                 && consents.hasSameTerms(userId, active.get().id(), scopeJson, request.policyVersion())) {
             return new Grant(active.get(), false); // already allowed on exactly these terms
@@ -106,9 +108,30 @@ public class ConsentService {
         // It exists and was already revoked: nothing to do.
     }
 
+    /**
+     * ConsentGate: any ACTIVE consent counts, whatever text version it was given under. A new text
+     * version does not silently cancel what the user already allowed; if a change needs everyone
+     * to agree again, that is a deliberate migration (revoke + ask), not a side effect.
+     */
+    @Override
+    public boolean isActive(UUID userId, String sourceType, String purpose) {
+        return consents.lockActive(userId, sourceType, purpose);
+    }
+
+    @Override
+    @Transactional
+    public boolean isActiveForProvider(UUID userId, String sourceType, String purpose, String provider) {
+        return consents.lockActiveForProvider(userId, sourceType, purpose, provider);
+    }
+
     /** The user's consents, active and revoked, newest first. */
     @Transactional(readOnly = true)
     public List<ConsentView> list(UUID userId) {
         return consents.list(userId);
+    }
+
+    private static String providerScope(Map<String, Object> scope) {
+        Object provider = scope.get("provider");
+        return provider instanceof String value ? value : null;
     }
 }

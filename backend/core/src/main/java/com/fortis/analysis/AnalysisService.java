@@ -17,9 +17,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fortis.common.ai.AiServiceException;
 import com.fortis.questionnaire.QuestionnaireRepository;
+import com.fortis.recommendations.RecommendationAgent;
+import com.fortis.recommendations.RecommendationGenerateRequest;
 import com.fortis.recommendations.RecommendationService;
 import com.fortis.reminders.ReminderRepository;
 import com.fortis.reminders.ReminderService;
+import com.fortis.reminders.ReminderPreferenceRepository;
 import com.fortis.subscriptions.SubscriptionRepository;
 import com.fortis.subscriptions.SubscriptionRepository.ForAnalysis;
 import com.fortis.users.UserRepository;
@@ -30,10 +33,13 @@ import com.fortis.users.UserRepository;
  *   read (user's subscriptions + reminder history)
  *     -> build request -> Python POST /v1/analysis/run          (NO transaction: it is a slow call)
  *     -> STEP B: prices + latest answers -> Python POST /v1/value/assess   (no transaction either)
+ *     -> Recommendation Agent: POST /v1/recommendations/generate (no transaction; off by default;
+ *        never fails the run: any problem = the template for that subscription, ADR 0012)
  *     -> ONE transaction: analysis_runs + analysis_results
  *                         + each due reminder AND its outbox event
  *                         + cancel the queued reminders that are no longer right
- *                         + STEP B: one value_assessments row + one template recommendation per subscription
+ *                         + STEP B: one value_assessments row + one recommendation per subscription
+ *                           (the agent's validated text, else the template) + its agent_runs row
  *
  * Same shape as DiscoveryService: the HTTP call is outside the transaction, the writes are inside.
  */
@@ -43,6 +49,7 @@ public class AnalysisService {
     private final SubscriptionRepository subscriptions;
     private final ReminderRepository reminders;
     private final ReminderService reminderService;
+    private final ReminderPreferenceRepository reminderPreferences;
     private final AnalysisRunRepository runs;
     private final AnalysisRequestBuilder builder;
     private final AnalysisClient client;
@@ -53,15 +60,18 @@ public class AnalysisService {
     private final QuestionnaireRepository questionnaires;
     private final ValueAssessmentRepository assessments;
     private final RecommendationService recommendations;
+    private final RecommendationAgent recommendationAgent;
 
     public AnalysisService(SubscriptionRepository subscriptions, ReminderRepository reminders,
-            ReminderService reminderService, AnalysisRunRepository runs, AnalysisRequestBuilder builder,
+            ReminderService reminderService, ReminderPreferenceRepository reminderPreferences,
+            AnalysisRunRepository runs, AnalysisRequestBuilder builder,
             AnalysisClient client, UserRepository users, TransactionTemplate transaction, Clock clock,
             ValueClient valueClient, QuestionnaireRepository questionnaires, ValueAssessmentRepository assessments,
-            RecommendationService recommendations) {
+            RecommendationService recommendations, RecommendationAgent recommendationAgent) {
         this.subscriptions = subscriptions;
         this.reminders = reminders;
         this.reminderService = reminderService;
+        this.reminderPreferences = reminderPreferences;
         this.runs = runs;
         this.builder = builder;
         this.client = client;
@@ -72,6 +82,7 @@ public class AnalysisService {
         this.questionnaires = questionnaires;
         this.assessments = assessments;
         this.recommendations = recommendations;
+        this.recommendationAgent = recommendationAgent;
     }
 
     /** What happened (for logs and tests). */
@@ -99,7 +110,8 @@ public class AnalysisService {
         if (subs.isEmpty()) {
             return Outcome.NOTHING_TO_ANALYZE;
         }
-        AnalysisRunRequest request = builder.build(userId, requestId, asOf, zone, subs, reminders.history(userId));
+        Integer leadDays = reminderPreferences.configured(userId).orElse(null);
+        AnalysisRunRequest request = builder.build(userId, requestId, asOf, zone, subs, reminders.history(userId), leadDays);
 
         AnalysisRunResponse response = client.run(request); // slow: outside any transaction
 
@@ -109,6 +121,11 @@ public class AnalysisService {
             questionnaires.latest(userId, s.id()).ifPresent(q -> answers.put(s.id(), q));
         }
         ValueAssessResponse value = valueClient.assess(valueRequest(requestId, subs, answers));
+
+        // The Recommendation Agent writes the sentences (or not: then templates). Slow, so also outside the
+        // transaction. It never throws, so the LLM can never fail or retry this analysis.
+        RecommendationAgent.Proposals proposals = !recommendationAgent.enabled() ? RecommendationAgent.Proposals.NONE
+                : recommendationAgent.propose(requestId, asOf, agentSubjects(userId, subs, answers, value));
 
         // Only act on subscriptions WE sent. Python cannot make us touch anything else.
         Set<String> sent = subs.stream().map(s -> s.id().toString()).collect(Collectors.toSet());
@@ -135,7 +152,7 @@ public class AnalysisService {
                     cancelled++;
                 }
             }
-            int assessed = storeValue(userId, runId, value, subs, answers, now);
+            int assessed = storeValue(userId, runId, value, subs, answers, proposals, now);
             return new Outcome(response.status(), queued, cancelled, assessed);
         });
     }
@@ -158,20 +175,58 @@ public class AnalysisService {
         return new ValueAssessRequest(AnalysisRunRequest.SCHEMA_VERSION, "value:" + requestId, items);
     }
 
-    /** STEP B: one assessment + one template recommendation per subscription we sent. */
+    /**
+     * What the Recommendation Agent may see: per assessed subscription, the same raw price and answers as
+     * /v1/value/assess, the assessment Python just returned (stored below, unchanged), the names, and a
+     * renewal date only when the Monitoring Engine would accept its basis. Never notes or evidence.
+     */
+    private List<RecommendationAgent.Subject> agentSubjects(UUID userId, List<ForAnalysis> subs,
+            Map<UUID, QuestionnaireRepository.Stored> answers, ValueAssessResponse value) {
+        Map<String, ValueAssessResponse.Assessment> byId = new LinkedHashMap<>();
+        value.assessments().forEach(a -> byId.putIfAbsent(a.subscriptionId(), a));
+        Map<UUID, SubscriptionRepository.Names> names = subscriptions.namesForUser(userId);
+        List<RecommendationAgent.Subject> subjects = new ArrayList<>();
+        for (ForAnalysis s : subs) {
+            ValueAssessResponse.Assessment a = byId.get(s.id().toString());
+            if (a == null) {
+                continue; // not assessed in this run: no recommendation is stored for it either
+            }
+            SubscriptionRepository.Names n = names.get(s.id());
+            AnalysisRunRequest.Price p = AnalysisRequestBuilder.price(s);
+            AnalysisRunRequest.Schedule schedule = AnalysisRequestBuilder.schedule(s);
+            QuestionnaireRepository.Stored q = answers.get(s.id());
+            subjects.add(new RecommendationAgent.Subject(
+                    s.id(),
+                    n == null ? null : n.merchant(),
+                    n == null ? null : n.plan(),
+                    s.state(),
+                    new RecommendationGenerateRequest.Price(p.amount(), p.currency(), p.billingCycle()),
+                    a,
+                    q == null ? null : new RecommendationGenerateRequest.Questionnaire(
+                            q.id().toString(), q.questionnaireVersion(), q.answers().importance(),
+                            q.answers().satisfaction(), q.answers().affordability(), q.answers().replaceability(),
+                            q.answers().purpose()),
+                    schedule.nextRenewalOn() == null ? null
+                            : new RecommendationGenerateRequest.Renewal(schedule.nextRenewalOn(), schedule.renewalDateBasis())));
+        }
+        return subjects;
+    }
+
+    /** STEP B: one assessment + one recommendation (agent text or template) per subscription we sent. */
     private int storeValue(UUID userId, UUID runId, ValueAssessResponse value, List<ForAnalysis> subs,
-            Map<UUID, QuestionnaireRepository.Stored> answers, Instant now) {
+            Map<UUID, QuestionnaireRepository.Stored> answers, RecommendationAgent.Proposals proposals, Instant now) {
         Map<String, ForAnalysis> byId = new LinkedHashMap<>();
         subs.forEach(s -> byId.put(s.id().toString(), s));
         int stored = 0;
+        Set<String> done = new java.util.HashSet<>();
         for (ValueAssessResponse.Assessment a : value.assessments()) {
             ForAnalysis s = byId.get(a.subscriptionId());
-            if (s == null) {
-                continue; // not a subscription we sent: ignore
+            if (s == null || !done.add(a.subscriptionId())) {
+                continue; // not a subscription we sent, or a second answer for it: ignore
             }
             QuestionnaireRepository.Stored q = answers.get(s.id());
             UUID assessmentId = assessments.insert(userId, s.id(), runId, q == null ? null : q.id(), a, now);
-            recommendations.recordForAssessment(userId, s.id(), assessmentId, a, s.evidenceIds(), now);
+            recommendations.recordForAssessment(userId, s.id(), assessmentId, runId, a, s.evidenceIds(), proposals, now);
             stored++;
         }
         return stored;

@@ -50,9 +50,9 @@ public class ReminderService {
     public boolean queueDue(UUID userId, AnalysisRunResponse.Candidate candidate, ZoneId zone) {
         String kind = ReminderRepository.dbKind(candidate.kind());
         UUID subscriptionId = UUID.fromString(candidate.subscriptionId());
-        Instant dueAt = dueAt(candidate.notifyOn(), zone);
+        Instant deliveryAt = dueAt(candidate.notifyOn(), zone);
         Optional<UUID> inserted = reminders.insertIfAbsent(userId, subscriptionId, kind,
-                candidate.targetDate(), candidate.leadDays(), dueAt);
+                candidate.targetDate(), candidate.leadDays(), deliveryAt);
         if (inserted.isEmpty()) {
             return false;
         }
@@ -61,8 +61,7 @@ public class ReminderService {
                 "reminder-due:" + reminderId,
                 OutboxEvent.EventTypes.REMINDER_DUE,
                 reminderId,
-                Map.of("reminderId", reminderId.toString(), "userId", userId.toString()), userId));
-        outbox.deferUntil(eventId, dueAt);
+                Map.of("reminderId", reminderId.toString(), "userId", userId.toString())), deliveryAt);
         reminders.linkOutboxEvent(userId, reminderId, eventId);
         return true;
     }

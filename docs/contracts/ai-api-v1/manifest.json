@@ -1,0 +1,21 @@
+{
+  "schema_version": "ai-api-v1",
+  "synthetic": true,
+  "note": "SYNTHETIC examples: no real user, no real offer, no secret. Responses are produced by the real Python route and validators with a fake model and fake search (ai/service/tests/test_contract_fixtures.py).",
+  "fixtures": [
+    {"file": "research-lookup/request.json", "endpoint": "POST /v1/research/lookup", "kind": "request", "status": 200,
+     "response": "research-lookup/response-completed.json"},
+    {"file": "research-lookup/request-unsupported-provider.json", "endpoint": "POST /v1/research/lookup", "kind": "request", "status": 200,
+     "response": "research-lookup/response-provider-not-supported.json"},
+    {"file": "research-lookup/response-completed.json", "endpoint": "POST /v1/research/lookup", "kind": "response", "status": 200},
+    {"file": "research-lookup/response-provider-not-supported.json", "endpoint": "POST /v1/research/lookup", "kind": "response", "status": 200},
+    {"file": "recommendations-generate/request-whole-set.json", "endpoint": "POST /v1/recommendations/generate", "kind": "request", "status": 200,
+     "response": "recommendations-generate/response-whole-set.json"},
+    {"file": "recommendations-generate/response-whole-set.json", "endpoint": "POST /v1/recommendations/generate", "kind": "response", "status": 200},
+    {"file": "recommendations-generate/request-follow-up-batch.json", "endpoint": "POST /v1/recommendations/generate", "kind": "request", "status": 200},
+    {"file": "recommendations-generate/request-analysis-v1.json", "endpoint": "POST /v1/recommendations/generate", "kind": "request", "status": 200,
+     "response": "recommendations-generate/response-analysis-v1.json"},
+    {"file": "recommendations-generate/response-analysis-v1.json", "endpoint": "POST /v1/recommendations/generate", "kind": "response", "status": 200},
+    {"file": "errors.json", "endpoint": "*", "kind": "errors"}
+  ]
+}

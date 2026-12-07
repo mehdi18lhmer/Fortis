@@ -9,7 +9,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fortis.common.outbox.Outbox;
+import com.fortis.orchestration.Workflow;
+import com.fortis.orchestration.Workflows;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.subscriptions.SubscriptionNotFoundException;
 import com.fortis.subscriptions.SubscriptionRepository;
@@ -26,14 +27,14 @@ public class QuestionnaireService {
 
     private final QuestionnaireRepository questionnaires;
     private final SubscriptionRepository subscriptions;
-    private final Outbox outbox;
+    private final Workflows workflows;
     private final Clock clock;
 
     public QuestionnaireService(QuestionnaireRepository questionnaires, SubscriptionRepository subscriptions,
-            Outbox outbox, Clock clock) {
+            Workflows workflows, Clock clock) {
         this.questionnaires = questionnaires;
         this.subscriptions = subscriptions;
-        this.outbox = outbox;
+        this.workflows = workflows;
         this.clock = clock;
     }
 
@@ -58,7 +59,7 @@ public class QuestionnaireService {
 
     /** Already done: one ANALYSIS_REQUESTED per saved response (its id is in the key). */
     void requestAnalysis(UUID userId, UUID responseId) {
-        outbox.add(new OutboxEvent.New(
+        workflows.start(Workflow.ANALYSIS, userId, userId, "QUESTIONNAIRE", new OutboxEvent.New(
                 "analysis:questionnaire:" + responseId,
                 OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                 userId,

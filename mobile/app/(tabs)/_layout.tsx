@@ -1,4 +1,4 @@
-// Tabs from the design: Home · Subs · (Add receipt) · Insights · Profile.
+// Slim glass navigation: Home · Subs · Insights · Alerts · Profile; Fori opens from Home.
 import { Tabs } from "expo-router";
 import { TabBar } from "../../src/components/TabBar";
 import { colors } from "../../src/theme";
@@ -9,6 +9,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="home" />
       <Tabs.Screen name="subscriptions" />
       <Tabs.Screen name="insights" />
+      <Tabs.Screen name="alerts" />
       <Tabs.Screen name="profile" />
     </Tabs>
   );

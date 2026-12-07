@@ -48,18 +48,56 @@ public class ConsentRepository {
                 .single();
     }
 
-    /** The active consent for this source and purpose, if any (at most one: consents_one_active_idx). */
-    public Optional<ConsentView> findActive(UUID userId, String sourceType, String purpose) {
+    /** The active consent for this source, purpose and provider scope, if any. */
+    public Optional<ConsentView> findActive(UUID userId, String sourceType, String purpose, String provider) {
         return jdbc.sql("SELECT " + COLUMNS + """
                          FROM consents
                         WHERE user_id = :userId AND source_type = :source AND purpose = :purpose
+                          AND COALESCE(scope_json->>'provider', '') = COALESCE(:provider, '')
                           AND revoked_at IS NULL
                         """)
                 .param("userId", userId)
                 .param("source", sourceType)
                 .param("purpose", purpose)
+                .param("provider", provider)
                 .query(this::mapRow)
                 .optional();
+    }
+
+    /**
+     * True if the user has an active consent for this source and purpose. FOR SHARE: inside a
+     * transaction the row stays locked until it ends, so a concurrent revoke (an UPDATE) waits.
+     */
+    public boolean lockActive(UUID userId, String sourceType, String purpose) {
+        return jdbc.sql("""
+                        SELECT id FROM consents
+                         WHERE user_id = :userId AND source_type = :source AND purpose = :purpose
+                           AND revoked_at IS NULL
+                           FOR SHARE
+                        """)
+                .param("userId", userId)
+                .param("source", sourceType)
+                .param("purpose", purpose)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** Provider-scoped consent check; the row remains locked through the enclosing transaction. */
+    public boolean lockActiveForProvider(UUID userId, String sourceType, String purpose, String provider) {
+        return jdbc.sql("""
+                        SELECT id FROM consents
+                         WHERE user_id = :userId AND source_type = :source AND purpose = :purpose
+                           AND scope_json->>'provider' = :provider AND revoked_at IS NULL
+                           FOR SHARE
+                        """)
+                .param("userId", userId)
+                .param("source", sourceType)
+                .param("purpose", purpose)
+                .param("provider", provider)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
     }
 
     /**
@@ -100,11 +138,15 @@ public class ConsentRepository {
     /**
      * Revokes the consent if it is this user's and still active. The row is KEPT (history).
      *
+     * GREATEST(...): revoked_at is never before granted_at (the CHECK consents_revoked_after_granted).
+     * Clocks can disagree by a few milliseconds (this server vs. PostgreSQL's now() in a seed, or two
+     * app servers), and a revoke must never fail because of that.
+     *
      * @return true if it was revoked now, false if it is not this user's or was already revoked
      */
     public boolean revoke(UUID userId, UUID consentId, Instant revokedAt) {
         return jdbc.sql("""
-                        UPDATE consents SET revoked_at = :revokedAt
+                        UPDATE consents SET revoked_at = GREATEST(CAST(:revokedAt AS timestamptz), granted_at)
                          WHERE user_id = :userId AND id = :id AND revoked_at IS NULL
                         """)
                 .param("revokedAt", revokedAt.atOffset(ZoneOffset.UTC))

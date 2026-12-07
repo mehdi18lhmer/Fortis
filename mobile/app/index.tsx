@@ -1,7 +1,23 @@
+import { ForiWaiting } from "../src/components/fori/experience";
 import { Redirect } from "expo-router";
-// a redirect is a function send the user to another screen okay nouh 
-// Every launch starts with onboarding until accounts exist (identity module, ARCHITECTURE.md §5).
-// so every app should have a onboarding okay
+import { useApiSession } from "../src/api/session";
+import { FormScreen } from "../src/components/forms";
+import { T } from "../src/components/Text";
+import { PrimaryButton, ScreenHeader } from "../src/components/ui";
+import { t } from "../src/i18n";
+import { launchRoute } from "../src/features/account/flow";
+
+/** After the splash: Home if already signed in (any sign-in method), otherwise the welcome screen. */
 export default function Index() {
-  return <Redirect href="/onboarding" />;
+  const { status, retryStorage } = useApiSession();
+  if (status === "storageError") {
+    return (
+      <FormScreen footer={<PrimaryButton label={t("account.retry")} onPress={retryStorage} />}>
+        <ScreenHeader title={t("auth.storageErrorTitle")} />
+        <T>{t("auth.storageReadError")}</T>
+      </FormScreen>
+    );
+  }
+  const route = launchRoute(status);
+  return route ? <Redirect href={route} /> : <ForiWaiting />;
 }
