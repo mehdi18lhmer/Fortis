@@ -46,6 +46,10 @@ import com.fortis.users.UserRepository;
  * reading, analysis, price checks, Gmail scans). Both only read.
  *
  * get_usage_summary returns deterministic observed activity and coverage for an owned subscription.
+ *
+ * get_subscription_news gives the recent articles Fortis found about one subscription's provider (ADR 0018): title,
+ * site, publication date, topic and a short quote. Context only, never a price or a fact about the user's bill. It
+ * only reads stored checks: a chat question never starts a search.
  */
 @Component
 public class ChatTools {
@@ -59,10 +63,12 @@ public class ChatTools {
     public static final String RESEARCH_PLAN_OPTIONS = "research_plan_options";
     public static final String GET_PENDING_DISCOVERIES = "get_pending_discoveries";
     public static final String GET_AGENT_ACTIVITY = "get_agent_activity";
+    public static final String GET_SUBSCRIPTION_NEWS = "get_subscription_news";
 
     /** The allowlist sent to the AI service as allowed_tools. */
     public static final List<String> NAMES = List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT,
-            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY, GET_USAGE_SUMMARY);
+            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY, GET_USAGE_SUMMARY,
+            GET_SUBSCRIPTION_NEWS);
 
     /** States that no longer cost anything: left out of the totals. */
     private static final Set<String> ENDED = Set.of("CANCELLED_CONFIRMED", "EXPIRED");
@@ -80,11 +86,14 @@ public class ChatTools {
     private final com.fortis.discovery.DiscoveryReviewService discoveries;
     private final AgentActivityRepository activity;
     private final com.fortis.usage.UsageService usage;
+    private final com.fortis.research.NewsService news;
 
     public ChatTools(SubscriptionQueryRepository subscriptions, ValueAssessmentRepository assessments,
             PolicyApprovals approvals, RecommendationQueryRepository recommendations, UserRepository users,
             Clock clock, com.fortis.research.ResearchService research,
-            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity, com.fortis.usage.UsageService usage) {
+            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity, com.fortis.usage.UsageService usage,
+            com.fortis.research.NewsService news) {
+        this.news = news;
         this.usage = usage;
         this.research = research;
         this.discoveries = discoveries;
@@ -112,6 +121,7 @@ public class ChatTools {
             case GET_PENDING_DISCOVERIES -> pendingDiscoveries(userId);
             case GET_AGENT_ACTIVITY -> agentActivity(userId);
             case GET_USAGE_SUMMARY -> usageSummary(userId,args);
+            case GET_SUBSCRIPTION_NEWS -> subscriptionNews(userId, args.get("subscription_id"));
             default -> error("UNKNOWN_TOOL");
         };
     }
@@ -300,6 +310,30 @@ public class ChatTools {
                         + "never work out how much VAT is inside a price and never say a difference is due to VAT.");
     }
 
+    private Map<String, Object> subscriptionNews(UUID userId, Object subscriptionId) {
+        Optional<UUID> id = uuid(subscriptionId);
+        if (id.isEmpty()) {
+            return error("subscription_id must be an id from get_subscriptions");
+        }
+        com.fortis.research.NewsView view;
+        try {
+            view = news.view(userId, id.get());
+        } catch (com.fortis.subscriptions.SubscriptionNotFoundException e) {
+            return error("NOT_FOUND");
+        }
+        return map("subscriptionId", id.get().toString(), "provider", view.provider(), "country", view.country(),
+                "checkStatus", view.status(), "checkedAt", str(view.checkedAt()),
+                "articles", view.items().stream().map(i -> map("title", i.title(), "source", i.sourceDomain(),
+                        "providersOwnSite", i.official(), "publishedOn", i.publishedOn(), "topic", i.topic(),
+                        "quote", i.quote())).toList(),
+                "note", "Articles Fortis found about the provider, published in the last 90 days, newest first. For each "
+                        + "one you mention give the source site and the publication date, and say what the article says, "
+                        + "not more. News is context only: it is not an official price, not the user's bill and not a "
+                        + "reason to cancel. Never take an amount from an article. An empty list means Fortis found no "
+                        + "recent news; if checkStatus is NOT_CHECKED or FAILED say the user can check news on the "
+                        + "subscription's screen.");
+    }
+
     private static String host(String url) {
         try {
             return url == null ? null : java.net.URI.create(url).getHost();
@@ -334,7 +368,7 @@ public class ChatTools {
         return map("runs", runs,
                 "note", "Newest first. RECEIPT: the Discovery Agent reads a receipt, then the user reviews it, then the "
                         + "analyzers run. ANALYSIS: costs, renewals and the value policy. PRICE_CHECK: the Research Agent "
-                        + "checks official prices. GMAIL_SCAN: Gmail is searched for receipts. WAITING_FOR_USER means the "
+                        + "checks official prices. NEWS_CHECK: the Research Agent looks for recent news about a provider. GMAIL_SCAN: Gmail is searched for receipts. WAITING_FOR_USER means the "
                         + "user has something to review.");
     }
 

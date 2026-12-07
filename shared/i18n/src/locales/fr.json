@@ -825,6 +825,31 @@
     "vatDigital": "TVA sur les services numériques ({{country}}) : {{rate}} %, source {{site}}, vérifiée le {{date}}. À titre indicatif : Fortis ne calcule pas la TVA comprise dans votre prix.",
     "startError": "La vérification n’a pas pu démarrer. Réessayez."
   },
+  "news": {
+    "title": "Actualités",
+    "notChecked": "Fortis peut chercher les actualités récentes de {{provider}} sur son propre site et sur des sites d’information reconnus.",
+    "checking": "Recherche des actualités récentes… cela peut prendre une minute.",
+    "notSupported": "Les actualités ne sont pas encore disponibles pour {{provider}}.",
+    "failed": "La dernière recherche n’a pas abouti. Vous pouvez réessayer.",
+    "found": "Actualités récentes de {{provider}} :",
+    "none": "Aucune actualité récente trouvée (recherche du {{date}}).",
+    "providersSite": "site du fournisseur",
+    "open": "Ouvrir « {{title}} » sur {{site}}",
+    "contextOnly": "Pour information seulement : une actualité n’est pas un prix officiel et ne change pas votre facture.",
+    "start": "Chercher les actualités",
+    "again": "Chercher à nouveau",
+    "tooMany": "Trop de recherches au cours de la dernière heure. Réessayez plus tard.",
+    "startError": "La recherche n’a pas pu démarrer. Réessayez.",
+    "topic": {
+      "PRICE": "Prix",
+      "PLANS": "Forfaits",
+      "FEATURES": "Fonctionnalités",
+      "ACCOUNT_SHARING": "Partage de compte",
+      "AVAILABILITY": "Disponibilité",
+      "OUTAGE_OR_SECURITY": "Panne ou sécurité",
+      "OTHER": "Actualité"
+    }
+  },
   "chat": {
     "title": "Demander à Fori",
     "hello": "Salut, je suis Fori !",
