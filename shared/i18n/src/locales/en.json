@@ -821,6 +821,8 @@
     "tooMany": "Too many checks in the last hour. Try again later.",
     "changedUp": "The official price of {{plan}} went up: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
     "changedDown": "The official price of {{plan}} went down: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
+    "vatStandard": "VAT ({{country}}): {{rate}}% (standard rate), from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
+    "vatDigital": "VAT on digital services ({{country}}): {{rate}}%, from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
     "startError": "The check couldn’t start. Try again."
   },
   "chat": {

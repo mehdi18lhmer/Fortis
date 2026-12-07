@@ -120,6 +120,49 @@ public class ResearchRepository {
                 .update();
     }
 
+    /**
+     * One VAT rate of a country lookup (provider {@link VatChecks#KEY}): claim_type TAX_TERMS, no plan, no amount;
+     * the rate and its kind are in claim_json (ADR 0017).
+     */
+    public void insertTaxFinding(UUID lookupId, String country, TaxLookupResponse.Rate r, String domainsVersion,
+            Instant now, Instant expiresAt) {
+        jdbc.sql("""
+                        INSERT INTO research_findings (lookup_id, provider, plan, country, claim_type, claim_json, source_url,
+                                                       source_domain, source_kind, retrieved_at, verified_at, expires_at, status)
+                        VALUES (:l, :p, NULL, :c, 'TAX_TERMS', CAST(:claim AS jsonb), :url, :domain, :kind, :now, :verifiedAt,
+                                :expires, :status)""")
+                .param("l", lookupId).param("p", VatChecks.KEY).param("c", country)
+                .param("claim", json.writeValueAsString(Map.of("ratePercent", r.ratePercent(), "rateKind", r.rateKind(),
+                        "appliesTo", r.appliesTo() == null ? "" : r.appliesTo(), "quote", r.quote(), "official", r.official(),
+                        "domainsVersion", domainsVersion == null ? "" : domainsVersion)))
+                .param("url", r.sourceUrl()).param("domain", r.sourceDomain())
+                .param("kind", r.official() ? "OFFICIAL_TAX" : "OTHER")
+                .param("now", Timestamp.from(now)).param("verifiedAt", r.verified() ? Timestamp.from(now) : null)
+                .param("expires", Timestamp.from(expiresAt))
+                .param("status", r.verified() ? "VERIFIED" : "PENDING_VERIFICATION")
+                .update();
+    }
+
+    /** A VAT rate read by Fortis on the tax authority's own page. */
+    public record TaxRate(String ratePercent, String rateKind, String appliesTo, String sourceUrl, String sourceDomain,
+            Instant retrievedAt) {
+    }
+
+    /** The VERIFIED, unexpired VAT rates from the tax authority's own pages found by one lookup. */
+    public List<TaxRate> verifiedTaxRates(UUID lookupId, Instant now) {
+        return jdbc.sql("""
+                        SELECT claim_json ->> 'ratePercent' AS rate, claim_json ->> 'rateKind' AS kind,
+                               claim_json ->> 'appliesTo' AS applies, source_url, source_domain, retrieved_at
+                          FROM research_findings
+                         WHERE lookup_id = :l AND claim_type = 'TAX_TERMS' AND status = 'VERIFIED'
+                           AND source_kind = 'OFFICIAL_TAX' AND expires_at > :now
+                         ORDER BY retrieved_at, source_url""")
+                .param("l", lookupId).param("now", Timestamp.from(now))
+                .query((rs, n) -> new TaxRate(rs.getString("rate"), rs.getString("kind"), rs.getString("applies"),
+                        rs.getString("source_url"), rs.getString("source_domain"), rs.getTimestamp("retrieved_at").toInstant()))
+                .list();
+    }
+
     /** Verified, unexpired prices found by one lookup, cheapest first per plan. */
     public List<PriceCheckView.OfficialPrice> verifiedPrices(UUID lookupId, Instant now) {
         return jdbc.sql("""

@@ -22,7 +22,8 @@ import com.fortis.orchestration.JobReports;
  * then stores the findings, the lookup result and an agent_runs audit row together. The AI service
  * unreachable / busy -> retry with backoff; a refused request (422) or MAX_ATTEMPTS -> FAILED.
  * When the lookup found verified prices, PriceChangeNotifier compares them with earlier checks in the same
- * transaction and tells the users whose plan changed.
+ * transaction and tells the users whose plan changed. A lookup of the reserved key {@link VatChecks#KEY} is the
+ * country's VAT check: it calls the tax lookup instead and stores VAT rates (ADR 0017).
  */
 @Component
 public class ResearchWorker {
@@ -42,10 +43,12 @@ public class ResearchWorker {
     private final Clock clock;
     private final Duration freshness;
     private final PriceChangeNotifier priceChanges;
+    private final VatChecks vat;
 
     public ResearchWorker(JdbcOutbox outbox, ResearchClient client, ResearchRepository repository,
             TransactionTemplate transaction, Clock clock, @Value("${fortis.research.freshness:P7D}") Duration freshness, JobReports reports,
-            PriceChangeNotifier priceChanges) {
+            PriceChangeNotifier priceChanges, VatChecks vat) {
+        this.vat = vat;
         this.priceChanges = priceChanges;
         this.outbox = outbox;
         this.reports = reports;
@@ -85,10 +88,17 @@ public class ResearchWorker {
             reports.succeeded(event, "ALREADY_DONE");
             return;
         }
-        LookupResponse response;
+        boolean vatCheck = VatChecks.KEY.equals(lookup.get().provider());
+        LookupResponse response = null;
+        TaxLookupResponse taxes = null;
         try {
-            response = client.lookup(new LookupRequest(LookupRequest.SCHEMA_VERSION, lookupId.toString(),
-                    lookup.get().providerName(), null, lookup.get().country()));
+            if (vatCheck) {
+                taxes = client.taxLookup(new TaxLookupRequest(LookupRequest.SCHEMA_VERSION, lookupId.toString(),
+                        lookup.get().country()));
+            } else {
+                response = client.lookup(new LookupRequest(LookupRequest.SCHEMA_VERSION, lookupId.toString(),
+                        lookup.get().providerName(), null, lookup.get().country()));
+            }
         } catch (AiServiceException e) {
             boolean refused = "AI_HTTP_422".equals(e.code());
             boolean gaveUp = refused || outbox.failWithBackoff(event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF);
@@ -105,7 +115,36 @@ public class ResearchWorker {
                     gaveUp ? " (gave up)" : "");
             return;
         }
-        store(event, lookupId, lookup.get(), response);
+        if (vatCheck) {
+            storeTaxes(event, lookupId, lookup.get(), taxes);
+        } else {
+            store(event, lookupId, lookup.get(), response);
+        }
+    }
+
+    /** A VAT check (ADR 0017): rates only, no price comparison and no price-change notice. */
+    private void storeTaxes(OutboxEvent event, UUID lookupId, ResearchRepository.Lookup lookup, TaxLookupResponse response) {
+        Instant now = clock.instant();
+        String status = switch (response.status()) {
+            case TaxLookupResponse.COUNTRY_NOT_SUPPORTED -> "NOT_SUPPORTED";
+            case LookupResponse.COMPLETED -> response.findings().isEmpty() ? "NO_FINDINGS" : "COMPLETED";
+            default -> "NO_FINDINGS";
+        };
+        int verified = (int) response.findings().stream().filter(TaxLookupResponse.Rate::verified).count();
+        transaction.executeWithoutResult(tx -> {
+            for (TaxLookupResponse.Rate r : response.findings()) {
+                repository.insertTaxFinding(lookupId, lookup.country(), r, response.domainsVersion(), now,
+                        now.plus(vat.freshness()));
+            }
+            repository.finish(lookupId, status, response.findings().size(), verified, response.domainsVersion(), null, now);
+            if (response.agent() != null) {
+                repository.insertAgentRun(lookupId, response.agent(), response.searches(), "SUCCEEDED");
+            }
+            outbox.markProcessed(event.id());
+        });
+        reports.succeeded(event, status);
+        log.info("research lookup={} VAT country={} status={} rates={} verified={}", lookupId, lookup.country(), status,
+                response.findings().size(), verified);
     }
 
     private void store(OutboxEvent event, UUID lookupId, ResearchRepository.Lookup lookup, LookupResponse response) {

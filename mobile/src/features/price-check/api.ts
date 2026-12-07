@@ -39,6 +39,19 @@ export interface ApiPriceCheck {
   domainsVersion: string | null;
   /** The last official price change of the user's plan seen by the price watch (90 days), or null. */
   latestChange?: ApiOfficialChange | null;
+  /** The billing country's VAT rate, read on its tax authority's own site (ADR 0017), or null. Context only. */
+  countryVat?: ApiCountryVat | null;
+}
+
+export interface ApiCountryVat {
+  country: string;
+  ratePercent: string;
+  rateKind: "STANDARD" | "DIGITAL_SERVICES";
+  appliesTo: string | null;
+  sourceUrl: string;
+  sourceDomain: string;
+  checkedAt: string;
+  domainsVersion: string | null;
 }
 
 export interface ApiOfficialChange {
@@ -115,5 +128,30 @@ export function changeText(check: ApiPriceCheck, t: Translate, locale: string, d
     after: formatDecimal(c.newAmount, c.currency, locale),
     date: day(c.checkedAt),
     previous: day(c.previousCheckedAt),
+  });
+}
+
+/** "Morocco" for "MA" where the platform knows region names; the code itself otherwise. */
+export function countryName(code: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: "region", fallback: "code" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * "VAT (Morocco): 20% (standard rate), from www.tax.gov.ma, checked …". Only a rate Fortis read itself on the tax
+ * authority's site; it is context, never an explanation of the user's price (ARCHITECTURE.md §14, ADR 0017).
+ */
+export function vatText(check: ApiPriceCheck, t: Translate, locale: string, day: (iso: string) => string): string | null {
+  const v = check.countryVat;
+  if (!v) return null;
+  const rate = locale.startsWith("fr") ? v.ratePercent.replace(".", ",") : v.ratePercent;
+  return t(v.rateKind === "DIGITAL_SERVICES" ? "priceCheck.vatDigital" : "priceCheck.vatStandard", {
+    country: countryName(v.country, locale),
+    rate,
+    site: v.sourceDomain,
+    date: day(v.checkedAt),
   });
 }

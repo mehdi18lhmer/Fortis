@@ -47,13 +47,15 @@ public class PriceWatchScheduler {
     private final Duration interval;
     private final Duration retryAfterEmpty;
     private final int maxPerDay;
+    private final VatChecks vat;
 
-    public PriceWatchScheduler(ResearchRepository repository, Workflows workflows, Clock clock,
+    public PriceWatchScheduler(ResearchRepository repository, Workflows workflows, Clock clock, VatChecks vat,
             @Value("${fortis.research.country:MA}") String country,
             @Value("${fortis.research.watch-interval:P7D}") Duration interval,
             @Value("${fortis.research.no-findings-freshness:P1D}") Duration retryAfterEmpty,
             @Value("${fortis.research.watch-max-per-day:20}") int maxPerDay) {
         this.retryAfterEmpty = retryAfterEmpty;
+        this.vat = vat;
         this.repository = repository;
         this.workflows = workflows;
         this.clock = clock;
@@ -124,6 +126,9 @@ public class PriceWatchScheduler {
                     OutboxEvent.EventTypes.RESEARCH_LOOKUP_REQUESTED, id.get(),
                     Map.of("lookupId", id.get().toString(), "reason", "WATCH")));
             started++;
+        }
+        if (!providers.isEmpty() && vat.startIfDue(providers.get(0).userId(), "WATCH").isPresent()) {
+            started++; // the country's VAT rate, when due (monthly; ADR 0017). Not counted in the daily cap.
         }
         return started;
     }

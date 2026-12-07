@@ -243,6 +243,8 @@ The system prompt includes *“Call web_search before answering unless you're ce
 
 **Official price check — built ([ADR 0007](docs/adr/0007-research-price-check.md), proposed):** `lookup_official_price` is `fortis_ai/agents/price_lookup.py` behind `POST /v1/research/lookup`. Search (agent loop) → our code reads up to 3 official pages → one strict-JSON extraction → deterministic checks (URL from the search, quote in that URL's result/page, amount/currency/plan in the quote). A finding is *verified* only when its host is on the provider's entry in the DRAFT `OFFICIAL_DOMAINS` list and our fetch of the page found the amount, currency and plan; only verified prices reach the app and the chatbot. Only provider + country are sent, never user data. Results are shared across users (7 days; 1 day for "no verified price"). One lookup has a time budget (`RESEARCH_LOOKUP_DEADLINE_SECONDS`, default 120 s, below the backend's 150 s read timeout; [ADR 0014](docs/adr/0014-agent-chain-handoff-contracts.md)). The lookup checks the budget before each Groq call, search round and page fetch, and stops with 503 `LOOKUP_DEADLINE_EXCEEDED`; the Groq SDK's own retries are off for lookups, and SearXNG, Exa and page requests time out after 10 s each. A step already running is not interrupted, those timeouts are per connect and per read, and web-server queue time is not counted, so this is a budget, not a hard limit or an end-to-end deadline.
 
+**Country VAT — built ([ADR 0017](docs/adr/0017-country-vat.md), proposed):** `fortis_ai/agents/tax_lookup.py` behind `POST /v1/research/tax-lookup` uses the same search → read official pages → strict-JSON extraction → deterministic checks. A rate is *verified* only when its host is on the country's entry in the DRAFT `OFFICIAL_TAX_DOMAINS` (`official-tax-domains-v1-draft`) and our own fetch of that page shows the rate with VAT wording next to it. Only the country code is sent. It is stored as `TAX_TERMS` findings of the reserved research key `vat`, current for 30 days. The price check view and Fori show one verified rate: digital services, else standard, else nothing. It is context only and is never used to explain a price difference (§14).
+
 Higher-level operations the Research Agent performs with those tools (proposed):
 
 ```text
@@ -355,7 +357,7 @@ flowchart LR
 |---|---|---|
 | `RECEIPT` | `DISCOVERY` → `USER_REVIEW` (gate) → `ANALYSIS` | `UPLOAD`, `GMAIL` |
 | `ANALYSIS` | `ANALYSIS` | `DAILY`, `QUESTIONNAIRE` |
-| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER`, `WATCH` (daily official price watch, ADR 0016) |
+| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER`, `WATCH` (daily official price watch, ADR 0016). A lookup of the reserved key `vat` is the billing country's VAT check (ADR 0017) |
 | `GMAIL_SCAN` | `GMAIL_SCAN` | `INITIAL`, `MANUAL` |
 
 Rules:
@@ -663,6 +665,7 @@ sequenceDiagram
   - After every lookup with verified prices, `PriceChanges` compares like for like with earlier checks (deterministic; same plan, currency and cycle; one certain amount each).
   - A check with no verified price for a provider that had some before is retried the next day.
   - Users on the changed plan get one in-app `PRICE_CHANGE` notice. It shows both prices, the source and both check dates, and says the user's own bill may differ.
+  - The same daily run (and a user's price check) also starts the billing country's VAT check when due: monthly, or the next day after an empty answer if a rate was verified before (ADR 0017).
 
 ### 8.4 New-subscription/alternative discovery
 
@@ -776,8 +779,8 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
 | `GET /v1/workflows?limit=20` | The user's latest orchestrator runs (limit 1–50), newest first, each with its steps: `{id, workflow, definitionVersion, subjectId, trigger, status, currentStep, outcome, startedAt, updatedAt, finishedAt, steps[{step, kind, status, attempts, errorCode, outcome, startedAt, finishedAt}]}`. Ids and codes only (ADR 0008) |
 | `GET /v1/workflows/{id}` | One run with its steps; 404 if it is not the user's |
-| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion, latestChange}`. `latestChange` is the user's last official price change notice for this subscription (90 days; ADR 0016) or null. 404 if not the user's |
-| `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
+| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion, latestChange, countryVat}`. `latestChange` is the user's last official price change notice for this subscription (90 days; ADR 0016) or null. `countryVat` is `{country, ratePercent, rateKind (STANDARD/DIGITAL_SERVICES), appliesTo, sourceUrl, sourceDomain, checkedAt, domainsVersion}` (verified on the tax authority's own site; ADR 0017) or null. 404 if not the user's |
+| `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429). Also queues the country's VAT check when due (not counted in that limit) |
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
 | `POST /v1/connections/outlook/scan` | Queue an explicit Outlook Inbox scan → 202 `{connectionId}`; no scan at connect and no scheduled scans; requires active Outlook consent and connection |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
@@ -1101,6 +1104,7 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |
 | Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current. Price check (ADR 0007): country `MA` for everyone until users have a billing country; verified prices fresh 7 days, "no verified price" (none found, or none confirmed) 1 day; 10 new checks per user per hour. Lookup time budget 120 s (`RESEARCH_LOOKUP_DEADLINE_SECONDS`, 10–140 s; ADR 0014) |
 | Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Draft in code (ADR 0007): `official-domains-v1-draft`, 21 providers in `price_lookup.OFFICIAL_DOMAINS`; the team must approve it.** Before that draft: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
+| Official tax-authority domains per country | **Draft in code (ADR 0017): `official-tax-domains-v1-draft`, 14 countries in `tax_lookup.OFFICIAL_TAX_DOMAINS`, plus ec.europa.eu for EU members; the team must approve it.** US not listed (no national VAT). Morocco's rate is only in the tax code PDF today, so it stays unverified until PDF reading is approved |
 | Permitted Reddit/community access | Off by default; only via compliant, permitted API access; never for model training |
 | Canonical `subscription_id` / `service_id` mapping, money format, time zones, API versions | Decimal strings in JSON, ISO currency, IANA time zones, `schema_version` on every contract |
 | Migration owner / reconciling existing schema | Backend owns migrations; reconcile `database/migrations` (PR #400) with §6 before adding tables |
