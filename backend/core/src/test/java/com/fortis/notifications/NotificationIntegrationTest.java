@@ -216,7 +216,7 @@ class NotificationIntegrationTest {
         assertThat(jdbc.sql("SELECT delivery_status FROM notifications WHERE dedup_key = :key")
                 .param("key", "reminder:" + reminderId).query(String.class).single()).isEqualTo("PENDING");
 
-        jdbc.sql("UPDATE outbox_events SET available_at = now() WHERE id = (SELECT outbox_event_id FROM reminders WHERE id = :id)")
+        jdbc.sql("UPDATE outbox_events SET available_at = now() - interval '1 minute' WHERE id = (SELECT outbox_event_id FROM reminders WHERE id = :id)")
                 .param("id", reminderId).update();
         org.mockito.Mockito.reset(pushGateway);
 
@@ -229,6 +229,11 @@ class NotificationIntegrationTest {
                 eq("Open Fortis to see the details."), anyMap());
     }
 
+    /**
+     * Queues one reminder and makes it due. "Due" is set a minute in the past on purpose: the worker compares
+     * with the JVM clock, this UPDATE uses the database clock, and when PostgreSQL runs in a VM (Colima,
+     * Docker Desktop) its clock can be a fraction of a second ahead — a plain now() then looks "not yet due".
+     */
     private UUID queueReminder() {
         LocalDate target = LocalDate.now(ZoneOffset.UTC).plusDays(14);
         AnalysisRunResponse.Candidate candidate = new AnalysisRunResponse.Candidate(
@@ -240,8 +245,8 @@ class NotificationIntegrationTest {
                 .param("subscriptionId", subscriptionId)
                 .query(UUID.class)
                 .single();
-        jdbc.sql("UPDATE reminders SET due_at = now() WHERE id = :id").param("id", reminderId).update();
-        jdbc.sql("UPDATE outbox_events SET available_at = now() WHERE id = (SELECT outbox_event_id FROM reminders WHERE id = :id)")
+        jdbc.sql("UPDATE reminders SET due_at = now() - interval '1 minute' WHERE id = :id").param("id", reminderId).update();
+        jdbc.sql("UPDATE outbox_events SET available_at = now() - interval '1 minute' WHERE id = (SELECT outbox_event_id FROM reminders WHERE id = :id)")
                 .param("id", reminderId).update();
         return reminderId;
     }
