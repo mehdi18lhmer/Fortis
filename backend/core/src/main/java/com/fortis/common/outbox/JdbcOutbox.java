@@ -41,6 +41,10 @@ public class JdbcOutbox implements Outbox {
 
     @Override
     public void add(OutboxEvent.New event) {
+        add(event, clock.instant());
+    }
+
+    private void add(OutboxEvent.New event, Instant availableAt) {
         // ON CONFLICT ... DO NOTHING: a second event with the same idempotency key is ignored.
         // CAST(... AS jsonb): we send the JSON as text and PostgreSQL turns it into JSONB.
         jdbc.sql("""
@@ -52,7 +56,7 @@ public class JdbcOutbox implements Outbox {
                 .param("type", event.eventType())
                 .param("aggregateId", event.aggregateId())
                 .param("payload", json.writeValueAsString(event.payload()))
-                .param("now", utcNow())
+                .param("now", availableAt.atOffset(ZoneOffset.UTC))
                 .update();
     }
 
@@ -62,7 +66,12 @@ public class JdbcOutbox implements Outbox {
      * event (reminders.outbox_event_id).
      */
     public UUID addReturningId(OutboxEvent.New event) {
-        add(event);
+        return addReturningId(event, clock.instant());
+    }
+
+    /** Adds a delayed event, e.g. a reminder that must not be claimed before its due time. */
+    public UUID addReturningId(OutboxEvent.New event, Instant availableAt) {
+        add(event, availableAt);
         return jdbc.sql("SELECT id FROM outbox_events WHERE idempotency_key = :key")
                 .param("key", event.idempotencyKey())
                 .query(UUID.class)

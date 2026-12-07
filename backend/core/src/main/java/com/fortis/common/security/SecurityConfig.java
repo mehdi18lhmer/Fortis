@@ -151,6 +151,9 @@ public class SecurityConfig {
                         // Provider redirects carry no Fortis login: the single-use OAuth state identifies the user.
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/v1/connections/email/callback", "/v1/connections/outlook/callback").permitAll()
+                        // The inbound-email endpoint verifies a short-lived HMAC signature itself.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,
+                                "/v1/webhooks/forwarded-email").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable());

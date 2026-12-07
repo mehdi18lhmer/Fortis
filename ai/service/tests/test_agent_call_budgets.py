@@ -182,6 +182,7 @@ def _client_reads(java_file: str, name: str) -> bool:
 @pytest.mark.parametrize(("agent", "java_client", "backend_property"), [
     (discovery, "discovery/HttpDiscoveryClient.java", "fortis.ai.timeout"),
     (chatbot, "chat/HttpChatClient.java", "fortis.chat.step-timeout"),
+    (recommendation, "recommendations/HttpRecommendationAgentClient.java", "fortis.recommendation.agent.timeout"),
 ])
 def test_one_attempt_fits_inside_the_backend_read_timeout(agent, java_client, backend_property):
     assert _client_reads(java_client, backend_property), f"{java_client} no longer reads {backend_property}"

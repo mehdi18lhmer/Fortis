@@ -76,7 +76,7 @@ function EmptyHome({ top }: { top?: ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
-  const { state, setSource } = useSubscriptions();
+  const { state } = useSubscriptions();
   const user = useDisplayUser();
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -91,10 +91,10 @@ function EmptyHome({ top }: { top?: ReactNode }) {
     try {
       await Clipboard.setStringAsync(user.forwardingAddress);
     } catch {
-      // Clipboard unavailable — the address is also in Connect sources.
+      Alert.alert(t("common.unavailableTitle"), t("receipt.copyFailed"));
+      return;
     }
     haptic("success");
-    setSource("forwarding", true);
     setCopied(true);
     clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopied(false), 2000);

@@ -12,7 +12,7 @@ import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { BOTTOM_BAR_SPACE, BottomBar, Card, FilterChips, IconButton, PrimaryButton, ScreenHeader, SecondaryButton, SkyBackground, SmallButton, Tag, TopScrim } from "../src/components/ui";
-import { useDisplayUser } from "../src/features/account/store";
+import { useAccount, useDisplayUser } from "../src/features/account/store";
 import { errorMessage } from "../src/features/account-subscriptions/AccountSection";
 import { grantConsent, sendReceipt } from "../src/features/account-subscriptions/api";
 import { consentNeed } from "../src/features/account-subscriptions/consent";
@@ -104,9 +104,10 @@ function FieldInput({ value, onChangeText, placeholder, keyboardType }: { value:
 export default function AddReceipt() {
   const router = useRouter();
   const { forwardingAddress } = useDisplayUser();
+  const { forwardingAvailable, forwardingEnabled } = useAccount();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ tab?: Tab }>();
-  const { state, saveReceipt, setSource } = useSubscriptions();
+  const { state, saveReceipt } = useSubscriptions();
   const [tab, setTab] = useState<Tab>(params.tab === "upload" || params.tab === "forward" ? params.tab : "paste");
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
@@ -213,10 +214,10 @@ export default function AddReceipt() {
     try {
       await Clipboard.setStringAsync(forwardingAddress);
     } catch {
-      // Clipboard unavailable — the address is visible to copy by hand.
+      Alert.alert(t("common.unavailableTitle"), t("receipt.copyFailed"));
+      return;
     }
     haptic("success");
-    setSource("forwarding", true);
     setCopied(true);
   };
 
@@ -351,10 +352,19 @@ export default function AddReceipt() {
                 <T size={14} weight="semibold" style={{ flex: 1 }} selectable numberOfLines={1}>{forwardingAddress}</T>
                 <SmallButton label={copied ? t("common.copied") : t("common.copy")} icon={copied ? "check" : undefined} onPress={copyAddress} />
               </View>
+            ) : forwardingAvailable ? (
+              <>
+                <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardEnableFirst")}</T>
+                <SmallButton
+                  variant="outline"
+                  label={t("connect.forward.enable")}
+                  onPress={() => router.push("/connect?from=profile")}
+                />
+              </>
             ) : (
               <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardUnavailable")}</T>
             )}
-            <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardBody")}</T>
+            {forwardingEnabled ? <T size={13} lh={1.5} color={colors.ink3}>{t("receipt.forwardBody")}</T> : null}
           </Card>
         ) : null}
       </ScrollView>

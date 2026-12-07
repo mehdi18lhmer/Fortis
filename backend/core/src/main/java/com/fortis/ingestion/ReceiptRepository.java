@@ -32,6 +32,14 @@ public interface ReceiptRepository {
      */
     Receipt saveIfAbsent(Receipt receipt, String text);
 
+    /**
+     * Saves evidence arriving from a named channel. Implementations that do not persist provenance
+     * may keep the existing in-memory behavior; the production repository stores both values.
+     */
+    default Receipt saveIfAbsent(Receipt receipt, String text, String sourceType, String channel) {
+        return saveIfAbsent(receipt, text);
+    }
+
     /** Finds one of THIS user's receipts by id. Another user's receipt id gives Optional.empty(). */
     Optional<Receipt> findById(UUID userId, UUID id);
 }

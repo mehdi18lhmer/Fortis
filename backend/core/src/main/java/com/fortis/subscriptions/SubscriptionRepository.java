@@ -160,6 +160,30 @@ public class SubscriptionRepository {
                 .list();
     }
 
+    /** The merchant and plan names of one subscription (for the Recommendation Agent's sentence). */
+    public record Names(String merchant, String plan) {
+    }
+
+    /**
+     * Merchant and plan names of this user's subscriptions, by subscription id. Only THIS user's rows.
+     * Kept apart from findForAnalysis on purpose: names never go to /v1/analysis/run or /v1/value/assess,
+     * only to the Recommendation Agent, which needs them to write a sentence (ADR 0012).
+     */
+    public java.util.Map<UUID, Names> namesForUser(UUID userId) {
+        java.util.Map<UUID, Names> names = new java.util.LinkedHashMap<>();
+        jdbc.sql("""
+                        SELECT s.id, m.normalized_name AS merchant, s.plan
+                          FROM subscriptions s
+                          JOIN merchants m ON m.id = s.merchant_id
+                         WHERE s.user_id = :userId
+                        """)
+                .param("userId", userId)
+                .query(rs -> {
+                    names.put(rs.getObject("id", UUID.class), new Names(rs.getString("merchant"), rs.getString("plan")));
+                });
+        return names;
+    }
+
     /** True if this subscription exists AND belongs to this user. */
     public boolean existsForUser(UUID userId, UUID subscriptionId) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM subscriptions WHERE id = :id AND user_id = :userId)")
