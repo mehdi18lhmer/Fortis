@@ -160,12 +160,21 @@ public class JdbcOutbox implements Outbox {
      * @return true if this was the last attempt (the event is now given up)
      */
     public boolean failWithBackoff(OutboxEvent event, String code, int maxAttempts, Duration firstBackoff) {
+        return failWithBackoff(event, code, maxAttempts, firstBackoff, Duration.ZERO);
+    }
+
+    /**
+     * Like {@link #failWithBackoff(OutboxEvent, String, int, Duration)}, but the next attempt is never sooner than
+     * {@code atLeast} (e.g. the model provider's daily limit: retrying within minutes would fail again).
+     */
+    public boolean failWithBackoff(OutboxEvent event, String code, int maxAttempts, Duration firstBackoff, Duration atLeast) {
         int attempt = event.retryCount() + 1;
         if (attempt >= maxAttempts) {
             giveUp(event.id(), code);
             return true;
         }
-        markFailed(event.id(), code, clock.instant().plus(firstBackoff.multipliedBy(1L << (attempt - 1))));
+        Duration backoff = firstBackoff.multipliedBy(1L << (attempt - 1));
+        markFailed(event.id(), code, clock.instant().plus(backoff.compareTo(atLeast) >= 0 ? backoff : atLeast));
         return false;
     }
 

@@ -8,6 +8,7 @@
       {"status": 503, "detail": "LLM_NOT_CONFIGURED", "backend": "retry later with backoff"},
       {"status": 503, "detail": "LLM_CALL_FAILED", "backend": "retry later with backoff"},
       {"status": 503, "detail": "LLM_RATE_LIMITED", "backend": "retry later with backoff"},
+      {"status": 429, "detail": "LLM_DAILY_LIMIT", "headers": {"Retry-After": "whole seconds"}, "backend": "Groq's daily limit is used up: retry after Retry-After (clamped to 5 min - 6 h), not within minutes. Same on /v1/research/tax-lookup and /v1/research/news"},
       {"status": 503, "detail": "LLM_INVALID_OUTPUT", "backend": "retry later with backoff"},
       {"status": 503, "detail": "SEARCH_UNAVAILABLE", "backend": "retry later with backoff"},
       {"status": 503, "detail": "LOOKUP_DEADLINE_EXCEEDED", "backend": "retry later with backoff; the lookup ran out of its time budget (RESEARCH_LOOKUP_DEADLINE_SECONDS)"}

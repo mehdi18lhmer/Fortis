@@ -204,6 +204,27 @@ class NewsIntegrationTest {
     }
 
     @Test
+    void groqsDailyLimitMakesTheWorkerWaitWhatTheAiServiceSaysNotAMinute() throws Exception {
+        UUID sub = subscription(user, merchant);
+        mvc.perform(post("/v1/subscriptions/" + sub + "/news").with(TestUsers.as(user))).andExpect(status().isAccepted());
+        doThrow(new AiServiceException("AI_HTTP_429", null, java.time.Duration.ofSeconds(3600))).when(client).news(any());
+        worker.processDue();
+        java.time.Instant next = jdbc.sql("""
+                        SELECT available_at FROM outbox_events WHERE event_type = 'NEWS_CHECK_REQUESTED' AND processed_at IS NULL
+                         ORDER BY created_at DESC LIMIT 1""").query(java.sql.Timestamp.class).single().toInstant();
+        assertThat(next).isAfter(clock.instant().plus(java.time.Duration.ofMinutes(59)));
+        // Still queued (not FAILED): the check runs again when the day's budget is back.
+        assertThat(news.latest(key, "MA").orElseThrow().status()).isEqualTo("QUEUED");
+
+        assertThat(ResearchWorker.quotaWait(new AiServiceException("AI_HTTP_429", null, java.time.Duration.ofSeconds(10))))
+                .isEqualTo(java.time.Duration.ofMinutes(5));
+        assertThat(ResearchWorker.quotaWait(new AiServiceException("AI_HTTP_429", null, java.time.Duration.ofDays(2))))
+                .isEqualTo(java.time.Duration.ofHours(6));
+        assertThat(ResearchWorker.quotaWait(new AiServiceException("AI_HTTP_429"))).isEqualTo(java.time.Duration.ofMinutes(30));
+        assertThat(ResearchWorker.quotaWait(new AiServiceException("AI_HTTP_503"))).isZero();
+    }
+
+    @Test
     void newChecksAreRateLimitedPerUser() throws Exception {
         for (int i = 0; i < 5; i++) {
             UUID sub = subscription(user, merchant + "x" + "abcde".charAt(i));

@@ -41,6 +41,7 @@ importing this module (e.g. in tests) has no side effects such as reading ``.env
 
 from __future__ import annotations
 
+import math
 import hmac
 import logging
 import os
@@ -274,6 +275,15 @@ def require_service_token(token: Annotated[str | None, Header(alias=TOKEN_HEADER
         raise HTTPException(status_code=401, detail="Invalid service token.")
 
 
+def _research_unavailable(error: price_lookup.ResearchUnavailable) -> HTTPException:
+    """503 = try again soon. Groq's daily limit is 429 with a Retry-After header (whole seconds), so the backend waits
+    for the daily window to refill instead of retrying within minutes."""
+    if error.code == price_lookup.DAILY_LIMIT and error.retry_after_seconds is not None:
+        return HTTPException(status_code=429, detail=error.code,
+                             headers={"Retry-After": str(max(1, math.ceil(error.retry_after_seconds)))})
+    return HTTPException(status_code=503, detail=error.code)
+
+
 def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = None,
                prices: PriceLookup | None = None, recommender: Recommender | None = None,
                taxes: TaxLookup | None = None, news: NewsLookup | None = None) -> FastAPI:
@@ -393,7 +403,7 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
         except price_lookup.ResearchUnavailable as error:
             log.warning("research request_id=%s failed: %s", request.request_id, error.code)
-            raise HTTPException(status_code=503, detail=error.code) from None
+            raise _research_unavailable(error) from None
         log.info("research request_id=%s status=%s findings=%d verified=%d searches=%d dropped=%s latency_ms=%s",
                  request.request_id, result.status, len(result.findings), sum(f.verified for f in result.findings),
                  result.searches, ",".join(result.dropped) or "-", result.latency_ms)
@@ -416,7 +426,7 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
         except price_lookup.ResearchUnavailable as error:
             log.warning("tax research request_id=%s failed: %s", request.request_id, error.code)
-            raise HTTPException(status_code=503, detail=error.code) from None
+            raise _research_unavailable(error) from None
         log.info("tax research request_id=%s country=%s status=%s findings=%d verified=%d searches=%d dropped=%s",
                  request.request_id, request.country, result.status, len(result.findings),
                  sum(f.verified for f in result.findings), result.searches, ",".join(result.dropped) or "-")
@@ -441,7 +451,7 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
         except price_lookup.ResearchUnavailable as error:
             log.warning("news research request_id=%s failed: %s", request.request_id, error.code)
-            raise HTTPException(status_code=503, detail=error.code) from None
+            raise _research_unavailable(error) from None
         log.info("news research request_id=%s status=%s items=%d searches=%d dropped=%s", request.request_id,
                  result.status, len(result.items), result.searches, ",".join(result.dropped) or "-")
         return NewsResponse(

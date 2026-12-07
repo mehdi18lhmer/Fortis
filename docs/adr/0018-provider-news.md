@@ -45,6 +45,10 @@
    - The price-change guard accepts price-change wording when the tool returned a `PRICE` article.
    - An amount in an article's quote never grounds an amount in Fori's answer: quotes are not money fields.
 7. **No notification in V1.** News is shown where the user looks for it; a push for every article would be noise. Official price changes keep their own notice (ADR 0016).
+8. **Groq's daily limit makes every research worker wait, not retry (found in the live test).** When the free tier's 200k tokens a day were used up, the worker retried after 1 and 2 minutes. Each retry spent tokens on its first calls, so it pushed the day's refill further away. This holds for price, VAT and news.
+   - The AI service now answers HTTP **429 `LLM_DAILY_LIMIT`** with `Retry-After` (Groq's own wait) when Groq says "per day", or asks for a wait longer than a lookup can sit out.
+   - `AiServiceHttp` keeps that header, and `ResearchWorker` / `NewsWorker` schedule the next attempt no sooner than it, kept within 5 min–6 h (30 min without a header).
+   - The check stays queued, so it runs by itself when the budget is back.
 
 ## Consequences
 

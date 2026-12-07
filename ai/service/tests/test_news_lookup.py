@@ -195,3 +195,42 @@ def test_api_says_retry_later_when_research_is_down(monkeypatch):
 
     response = api(monkeypatch, down).post("/v1/research/news", json=BODY, headers={TOKEN_HEADER: TOKEN})
     assert response.status_code == 503 and response.json()["detail"] == "SEARCH_UNAVAILABLE"
+
+
+class Groq429(Exception):
+    """Shaped like groq.RateLimitError: status_code 429, a response with Groq's retry-after header, Groq's message."""
+
+    def __init__(self, message: str, retry_after: str):
+        super().__init__(message)
+        self.status_code = 429
+        self.response = type("R", (), {"headers": {"retry-after": retry_after}})()
+
+
+DAILY = "Rate limit reached for model `openai/gpt-oss-120b` on tokens per day (TPD): Limit 200000, Used 199997"
+
+
+def test_groqs_daily_limit_says_when_to_try_again():
+    groq = FakeGroq([Groq429(DAILY, "836")])
+    with pytest.raises(ResearchUnavailable) as error:
+        lookup_news("Netflix", "MA", client=groq, tools=FakeSearch(), model="m", today=TODAY)
+    assert error.value.code == "LLM_DAILY_LIMIT" and error.value.retry_after_seconds == 836
+
+
+def test_a_per_minute_limit_is_still_a_short_retry():
+    from fortis_ai.agents.price_lookup import daily_limit_wait
+    assert daily_limit_wait(Groq429("on tokens per minute (TPM): Limit 8000", "7")) is None
+    assert daily_limit_wait(Groq429("on tokens per minute (TPM)", "900")) == 900  # a wait no lookup can sit out
+    assert daily_limit_wait(Groq429(DAILY, "5")) == 60  # daily: never retried within a minute
+    assert daily_limit_wait(RuntimeError("boom")) is None
+    no_header = Groq429("on tokens per minute (TPM)", "x")
+    assert daily_limit_wait(no_header) is None  # a bare 429 stays a short retry
+    assert daily_limit_wait(Groq429(DAILY, "x")) == 1800  # daily without a header: half an hour
+
+
+def test_api_answers_429_with_retry_after_for_the_daily_limit(monkeypatch):
+    def tired(provider, country):
+        raise ResearchUnavailable("LLM_DAILY_LIMIT", 835.2)
+
+    response = api(monkeypatch, tired).post("/v1/research/news", json=BODY, headers={TOKEN_HEADER: TOKEN})
+    assert response.status_code == 429 and response.headers["retry-after"] == "836"
+    assert response.json()["detail"] == "LLM_DAILY_LIMIT"

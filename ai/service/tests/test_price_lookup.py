@@ -224,12 +224,13 @@ def test_still_limited_after_every_wait_or_a_long_wait_still_means_retry_later()
                       fetch=lambda u, a: OFFICIAL_PAGE, sleep=waited.append)
     assert raised.value.code == "LLM_RATE_LIMITED" and waited == [9.0] * MAX_RATE_LIMIT_WAITS
 
-    groq = _search_then(_rate_limited("3600"))  # the daily limit: never wait an hour
+    groq = _search_then(_rate_limited("3600"))  # the daily limit: never wait an hour inside a lookup
     waited = []
     with pytest.raises(ResearchUnavailable) as raised:
         lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m",
                       fetch=lambda u, a: OFFICIAL_PAGE, sleep=waited.append)
-    assert raised.value.code == "LLM_RATE_LIMITED" and waited == []
+    # ... the backend is told to come back when Groq says (HTTP 429 + Retry-After), not within minutes.
+    assert raised.value.code == "LLM_DAILY_LIMIT" and raised.value.retry_after_seconds == 3600 and waited == []
 
 
 def test_a_wait_that_does_not_fit_in_the_time_budget_is_not_started():

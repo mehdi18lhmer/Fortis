@@ -98,7 +98,8 @@ public class NewsWorker {
                     check.get().providerName(), check.get().country()));
         } catch (AiServiceException e) {
             boolean refused = "AI_HTTP_422".equals(e.code());
-            boolean gaveUp = refused || outbox.failWithBackoff(event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF);
+            boolean gaveUp = refused || outbox.failWithBackoff(event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF,
+                    ResearchWorker.quotaWait(e));
             if (gaveUp) {
                 transaction.executeWithoutResult(tx -> {
                     news.finish(checkId, "FAILED", 0, null, e.code(), clock.instant());
