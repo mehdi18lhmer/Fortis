@@ -130,7 +130,7 @@ No chain runs automatically yet, and there is no Python orchestrator. Spring Boo
   - It is checked before each Groq call, search round and page fetch; the lookup then answers 503 `LOOKUP_DEADLINE_EXCEEDED`, and the backend retries.
   - Groq SDK retries are off for lookups. Exa requests time out after 10 s (`EXA_TIMEOUT_SECONDS`; exa-py's default is 600 s), like SearXNG and page fetches.
   - A step already running is not interrupted, and these timeouts apply per connect and per read, not per request. Time spent queued in the web server before the handler starts is not counted. So this is a budget, not a hard limit or an end-to-end deadline.
-- **Call budgets (every agent endpoint):** one Groq attempt per request, SDK retries off, with a timeout at least 5 s below the backend's read timeout. The backend already retries (Discovery, Research) or falls back (chat, Recommendation).
+- **Call budgets (every agent endpoint):** one Groq attempt per request, SDK retries off, with a timeout at least 5 s below the backend's read timeout. The backend already retries (Discovery, Research) or falls back (chat, Recommendation). One exception: a chat step that hits Groq's per-minute limit (HTTP 429) waits for Groq's `retry-after` (at most 4 s) and tries once more; a longer wait or a second 429 returns `LLM_RATE_LIMITED` and the backend shows its fallback.
 
   | Endpoint | Groq timeout | Backend read timeout |
   |---|---|---|

@@ -27,12 +27,12 @@ import re
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Callable
 
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "chat"
-PROMPT_VERSION = "chat-prompt-v5"
+PROMPT_VERSION = "chat-prompt-v6"
 AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
@@ -41,6 +41,11 @@ MAX_CALLS_PER_STEP = 4
 # fallback answer when a step fails. An SDK retry would keep calling Groq after the backend stopped waiting. Per
 # request phase (connect, each read), not an end-to-end deadline: see ai/service/README.md "Call budgets".
 TIMEOUT_SECONDS = 15.0
+# Groq's per-minute token limit (HTTP 429) usually frees up within seconds. One short wait and ONE retry fit the
+# backend's 20 s step budget (a 429 comes back fast, so 4 s of waiting + one call stays under it). A longer wait,
+# or a second 429, gives LLM_RATE_LIMITED and the backend shows its fallback answer.
+RATE_LIMIT_MAX_WAIT_SECONDS = 4.0
+RATE_LIMIT_DEFAULT_WAIT_SECONDS = 1.0
 
 # The approved read-only tools (§3.5). Spring Boot implements each one and sends the names it offers
 # in ``allowed_tools``; the model never sees a tool that is not in BOTH lists.
@@ -134,6 +139,9 @@ SYSTEM_PROMPT = "\n".join(
         "- Use the tools to get facts. Use only facts from tool results; never use outside knowledge about prices or plans.",
         "- Copy amounts exactly as the tools give them, with their currency. Never add up, convert or estimate amounts.",
         "  For totals use get_financial_summary. If it lists subscriptions as not counted, say the total leaves them out.",
+        "- Never rank or compare amounts yourself. For the most or least expensive subscription, use byMonthlyCost from "
+        "get_financial_summary: it is ordered from the highest monthly cost to the lowest. A yearly price is one payment "
+        "a year, not a monthly cost; you may mention it next to the monthly amount.",
         "- Official prices and cheaper plans come only from research_plan_options. Name the source site and the check date. "
         "If it has no verified price, say so; never quote a price from memory and never call a price difference a tax.",
         "- If the data needed is missing, say so plainly. Never guess.",
@@ -352,8 +360,37 @@ def introduction(message: str) -> str | None:
     return next((answers[language] for language, words in phrases.items() if normalized in words), None)
 
 
+def rate_limit_wait(error: BaseException) -> float | None:
+    """Seconds Groq asks us to wait (its ``retry-after`` header) when ``error`` is a 429; ``None`` for other errors."""
+    if getattr(error, "status_code", None) != 429:
+        return None
+    headers = getattr(getattr(error, "response", None), "headers", None) or {}
+    try:
+        wait = float(headers.get("retry-after"))
+    except (TypeError, ValueError):
+        return RATE_LIMIT_DEFAULT_WAIT_SECONDS
+    return wait if wait >= 0 else RATE_LIMIT_DEFAULT_WAIT_SECONDS
+
+
+def _complete(client: Any, request: dict[str, Any], sleep: Callable[[float], None]) -> Any:
+    """One Groq call; after a short 429 it waits and retries ONCE. Errors become ``ChatUnavailable``."""
+    try:
+        return client.chat.completions.create(**request)
+    except Exception as error:  # network, auth, quota: Spring Boot shows its fallback
+        wait = rate_limit_wait(error)
+        if wait is None:
+            raise ChatUnavailable("LLM_CALL_FAILED") from error
+        if wait > RATE_LIMIT_MAX_WAIT_SECONDS:
+            raise ChatUnavailable("LLM_RATE_LIMITED") from error
+    sleep(wait)
+    try:
+        return client.chat.completions.create(**request)
+    except Exception as error:
+        raise ChatUnavailable("LLM_RATE_LIMITED" if rate_limit_wait(error) is not None else "LLM_CALL_FAILED") from error
+
+
 def respond(conversation: list[dict[str, str]], rounds: tuple[ToolRound, ...], allowed_tools: list[str], *,
-            client: Any, model: str) -> ChatStep:
+            client: Any, model: str, sleep: Callable[[float], None] | None = None) -> ChatStep:
     """One step. ``client`` is an OpenAI-compatible client (Groq in production, a fake in tests)."""
     if not conversation or conversation[-1]["role"] != "user":
         raise ValueError("the conversation must end with the user's question")
@@ -362,17 +399,14 @@ def respond(conversation: list[dict[str, str]], rounds: tuple[ToolRound, ...], a
     allowed = {name for name in allowed_tools if name in TOOLS}
     tools = [{"type": "function", "function": {"name": n, **TOOLS[n]}} for n in sorted(allowed)]
     started = time.monotonic()
-    try:
-        completion = client.chat.completions.create(
-            model=model,
-            messages=_messages(conversation, rounds),
-            **({"tools": tools, "tool_choice": "auto"} if tools else {}),
-            temperature=0.2,
-            reasoning_effort="low",
-            max_completion_tokens=1024,
-        )
-    except Exception as error:  # network, auth, quota: Spring Boot shows its fallback
-        raise ChatUnavailable("LLM_CALL_FAILED") from error
+    completion = _complete(client, {
+        "model": model,
+        "messages": _messages(conversation, rounds),
+        **({"tools": tools, "tool_choice": "auto"} if tools else {}),
+        "temperature": 0.2,
+        "reasoning_effort": "low",
+        "max_completion_tokens": 1024,
+    }, sleep or time.sleep)
     latency_ms = int((time.monotonic() - started) * 1000)
 
     try:

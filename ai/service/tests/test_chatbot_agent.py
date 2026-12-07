@@ -348,3 +348,77 @@ def test_decimal_price_cannot_ground_a_different_integer_price():
     grouped = _round("get_subscriptions", {"amount": "1299.00", "currency": "MAD"})
     assert ungrounded_amounts("It costs 1,299 MAD.", (grouped,)) == []
     assert ungrounded_amounts("It costs 1 299 MAD.", (grouped,)) == []
+
+
+# ---- Groq's per-minute limit (HTTP 429): one short wait and one retry, then the backend's fallback ----
+
+class RateLimited(Exception):
+    """Shaped like openai.RateLimitError: a status code and the response headers."""
+
+    def __init__(self, retry_after: str | None = "2"):
+        super().__init__("429 rate limit")
+        self.status_code = 429
+        self.response = SimpleNamespace(headers={} if retry_after is None else {"retry-after": retry_after})
+
+
+class SequenceGroq(FakeGroq):
+    """Raises or answers in turn: one item per call."""
+
+    def __init__(self, *outcomes):
+        super().__init__()
+        self.outcomes = list(outcomes)
+
+    def _create(self, **request):
+        self.requests.append(request)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def test_a_short_rate_limit_waits_then_retries_once():
+    waits = []
+    groq = SequenceGroq(RateLimited("2"), reply(tool_calls=[tool_call("get_subscriptions")]))
+    result = respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert result.status == "TOOL_CALLS"
+    assert waits == [2.0]
+    assert len(groq.requests) == 2 and groq.requests[0] == groq.requests[1]  # the same request, sent again
+
+
+def test_a_rate_limit_without_retry_after_waits_a_moment():
+    waits = []
+    groq = SequenceGroq(RateLimited(None), reply("Synthetic answer without amounts."))
+    assert respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append).status == "ANSWER"
+    assert waits == [1.0]
+
+
+def test_a_long_rate_limit_does_not_wait_past_the_backends_budget():
+    waits = []
+    groq = SequenceGroq(RateLimited("30"))
+    with pytest.raises(ChatUnavailable) as raised:
+        respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert raised.value.code == "LLM_RATE_LIMITED"
+    assert waits == [] and len(groq.requests) == 1
+
+
+def test_a_second_rate_limit_gives_up_after_one_retry():
+    waits = []
+    groq = SequenceGroq(RateLimited("1"), RateLimited("1"))
+    with pytest.raises(ChatUnavailable) as raised:
+        respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert raised.value.code == "LLM_RATE_LIMITED"
+    assert waits == [1.0] and len(groq.requests) == 2
+
+
+def test_other_errors_are_not_retried():
+    waits = []
+    groq = SequenceGroq(TimeoutError("slow"))
+    with pytest.raises(ChatUnavailable) as raised:
+        respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert raised.value.code == "LLM_CALL_FAILED"
+    assert waits == [] and len(groq.requests) == 1
+
+
+def test_the_prompt_says_to_rank_costs_with_by_monthly_cost():
+    assert "byMonthlyCost" in SYSTEM_PROMPT
+    assert "Never rank or compare amounts yourself" in SYSTEM_PROMPT
