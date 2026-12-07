@@ -97,7 +97,7 @@ public final class Overlaps {
     public static String body(Overlap o) {
         List<String> names = o.members().stream().map(Member::merchant).distinct().toList();
         String what = SAME_SERVICE.equals(o.kind())
-                ? "You may have " + o.members().size() + " " + names.get(0) + " subscriptions."
+                ? "You may have " + o.members().size() + " " + displayName(names) + " subscriptions."
                 : list(names) + (names.size() == 2 ? " both do " : " all do ") + o.job() + ".";
         String total = o.monthlyTotals().stream()
                 .map(t -> t.get("monthly") + " " + t.get("currency"))
@@ -105,6 +105,18 @@ public final class Overlaps {
         String together = total.isEmpty() ? ""
                 : " Together: " + (o.totalComplete() ? "" : "at least ") + total + " a month.";
         return what + together + " Open Fortis to review them.";
+    }
+
+    /**
+     * One name for several spellings of the same service ("Netflix" and "netflix"). Members are ordered partly by
+     * their random id, so taking the first one would change from run to run: prefer a capitalized spelling, then the
+     * alphabetical first.
+     */
+    static String displayName(List<String> names) {
+        return names.stream()
+                .min(Comparator.comparing((String n) -> n.equals(n.toLowerCase(java.util.Locale.ROOT)))
+                        .thenComparing(Comparator.naturalOrder()))
+                .orElse("");
     }
 
     private static String list(List<String> names) {
