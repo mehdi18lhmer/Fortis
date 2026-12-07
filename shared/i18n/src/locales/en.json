@@ -819,6 +819,8 @@
     "start": "Check official price",
     "again": "Check again",
     "tooMany": "Too many checks in the last hour. Try again later.",
+    "changedUp": "The official price of {{plan}} went up: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
+    "changedDown": "The official price of {{plan}} went down: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
     "startError": "The check couldn’t start. Try again."
   },
   "chat": {

@@ -21,6 +21,8 @@ import com.fortis.orchestration.JobReports;
  * Runs queued price lookups (RESEARCH_LOOKUP_REQUESTED): calls the AI service outside any transaction,
  * then stores the findings, the lookup result and an agent_runs audit row together. The AI service
  * unreachable / busy -> retry with backoff; a refused request (422) or MAX_ATTEMPTS -> FAILED.
+ * When the lookup found verified prices, PriceChangeNotifier compares them with earlier checks in the same
+ * transaction and tells the users whose plan changed.
  */
 @Component
 public class ResearchWorker {
@@ -39,9 +41,12 @@ public class ResearchWorker {
     private final TransactionTemplate transaction;
     private final Clock clock;
     private final Duration freshness;
+    private final PriceChangeNotifier priceChanges;
 
     public ResearchWorker(JdbcOutbox outbox, ResearchClient client, ResearchRepository repository,
-            TransactionTemplate transaction, Clock clock, @Value("${fortis.research.freshness:P7D}") Duration freshness, JobReports reports) {
+            TransactionTemplate transaction, Clock clock, @Value("${fortis.research.freshness:P7D}") Duration freshness, JobReports reports,
+            PriceChangeNotifier priceChanges) {
+        this.priceChanges = priceChanges;
         this.outbox = outbox;
         this.reports = reports;
         this.client = client;
@@ -117,6 +122,10 @@ public class ResearchWorker {
                         now.plus(freshness));
             }
             repository.finish(lookupId, status, response.findings().size(), verified, response.domainsVersion(), null, now);
+            if (verified > 0) {
+                // Same transaction: the new prices and any price-change notice are saved together or not at all.
+                priceChanges.afterLookup(lookup, now);
+            }
             if (response.agent() != null) {
                 repository.insertAgentRun(lookupId, response.agent(), response.searches(), "SUCCEEDED");
             }

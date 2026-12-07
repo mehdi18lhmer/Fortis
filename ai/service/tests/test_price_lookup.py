@@ -191,6 +191,55 @@ def test_groq_rate_limit_has_its_own_code():
     assert raised.value.code == "LLM_RATE_LIMITED"
 
 
+def _rate_limited(retry_after):
+    error = RuntimeError("429 Rate limit reached for model on tokens per minute (TPM)")
+    error.status_code = 429
+    error.response = SimpleNamespace(headers={"retry-after": retry_after})
+    return error
+
+
+def _search_then(*extraction):
+    return FakeGroq([reply(tool_calls=[call("c1", "netflix prices site:netflix.com")]), reply("done"), *extraction])
+
+
+def test_a_short_per_minute_limit_on_the_price_reading_call_is_waited_out_once():
+    # Free tier: the search step uses most of the 8,000 tokens a minute, then the price-reading call gets a 429.
+    groq = _search_then(_rate_limited("29"), reply(json.dumps({"findings": [finding()]})))
+    waited = []
+    result = lookup_prices("Netflix", "Standard", "MA", client=groq, tools=FakeSearch(), model="m",
+                           fetch=lambda u, a: OFFICIAL_PAGE, sleep=waited.append)
+    assert waited == [29.0]
+    assert result.status == "COMPLETED" and result.findings[0].verified
+
+
+def test_a_second_429_or_a_long_wait_still_means_retry_later():
+    groq = _search_then(_rate_limited("29"), _rate_limited("29"))
+    waited = []
+    with pytest.raises(ResearchUnavailable) as raised:
+        lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m",
+                      fetch=lambda u, a: OFFICIAL_PAGE, sleep=waited.append)
+    assert raised.value.code == "LLM_RATE_LIMITED" and waited == [29.0]
+
+    groq = _search_then(_rate_limited("3600"))  # the daily limit: never wait an hour
+    waited = []
+    with pytest.raises(ResearchUnavailable) as raised:
+        lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m",
+                      fetch=lambda u, a: OFFICIAL_PAGE, sleep=waited.append)
+    assert raised.value.code == "LLM_RATE_LIMITED" and waited == []
+
+
+def test_a_wait_that_does_not_fit_in_the_time_budget_is_not_started():
+    from fortis_ai.agents.deadline import Deadline
+    now = [0.0]
+    deadline = Deadline(30, clock=lambda: now[0])  # 29 s wait + 5 s for the call do not fit
+    groq = _search_then(_rate_limited("29"))
+    waited = []
+    with pytest.raises(ResearchUnavailable) as raised:
+        lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m",
+                      fetch=lambda u, a: OFFICIAL_PAGE, deadline=deadline, sleep=waited.append)
+    assert raised.value.code == "LLM_RATE_LIMITED" and waited == []
+
+
 def test_groq_down_means_retry_later():
     groq = FakeGroq([RuntimeError("503 from Groq")])
     with pytest.raises(ResearchUnavailable) as error:

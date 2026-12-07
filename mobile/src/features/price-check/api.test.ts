@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStart, comparisonText, officialPriceText, statusText, type ApiPriceCheck } from "./api";
+import { canStart, changeText, comparisonText, officialPriceText, statusText, type ApiPriceCheck } from "./api";
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key} ${JSON.stringify(params)}` : key);
 
@@ -37,5 +37,20 @@ describe("price check labels", () => {
     const none = check({ comparison: { result: "NO_MATCHING_PLAN", yourPlan: "Premium", yourAmount: "45", yourCurrency: "MAD",
       yourBillingCycle: "MONTHLY", officialPlan: null, officialAmount: null, difference: null } });
     expect(comparisonText(none, t, "en")).toBe("priceCheck.noMatchingPlan");
+  });
+
+  it("states an official price change with both prices and dates, or nothing", () => {
+    const iso = (value: string) => value.slice(0, 10);
+    expect(changeText(check({}), t, "en", iso)).toBeNull();
+    const change = { plan: "Premium Personnel", currency: "MAD", billingCycle: "MONTHLY", oldAmount: "45", newAmount: "49",
+      sourceUrl: "https://www.spotify.com/ma-fr/premium/", previousCheckedAt: "2026-11-30T05:00:00Z",
+      checkedAt: "2026-12-07T05:00:00Z" };
+    const up = changeText(check({ latestChange: change }), t, "en", iso)!;
+    expect(up).toContain("priceCheck.changedUp");
+    expect(up).toContain("45.00 MAD");
+    expect(up).toContain("49.00 MAD");
+    expect(up).toContain("2026-12-07");
+    expect(up).toContain("2026-11-30");
+    expect(changeText(check({ latestChange: { ...change, newAmount: "39" } }), t, "en", iso)).toContain("priceCheck.changedDown");
   });
 });

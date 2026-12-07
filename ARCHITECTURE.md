@@ -355,7 +355,7 @@ flowchart LR
 |---|---|---|
 | `RECEIPT` | `DISCOVERY` → `USER_REVIEW` (gate) → `ANALYSIS` | `UPLOAD`, `GMAIL` |
 | `ANALYSIS` | `ANALYSIS` | `DAILY`, `QUESTIONNAIRE` |
-| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER` |
+| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER`, `WATCH` (daily official price watch, ADR 0016) |
 | `GMAIL_SCAN` | `GMAIL_SCAN` | `INITIAL`, `MANUAL` |
 
 Rules:
@@ -657,6 +657,12 @@ sequenceDiagram
 - Queue unique reminder keyed on user, subscription, renewal occurrence, alert type.
 - Do not send an alert if date is unknown or stale in a manner implying certainty.
 - On price change, compare two verified like-for-like bills; preserve currency, billing period and old price.
+- **Official price watch — built ([ADR 0016](docs/adr/0016-official-price-watch.md), proposed).**
+  - This is separate from the user's own bill: it tracks the provider's listed price.
+  - A daily scheduler starts the `PRICE_CHECK` workflow (trigger `WATCH`) for each subscribed provider whose official prices are more than 7 days old. It starts at most 20 a day, longest-unchecked first, and never counts against a user's limit.
+  - After every lookup with verified prices, `PriceChanges` compares like for like with earlier checks (deterministic; same plan, currency and cycle; one certain amount each).
+  - A check with no verified price for a provider that had some before is retried the next day.
+  - Users on the changed plan get one in-app `PRICE_CHANGE` notice. It shows both prices, the source and both check dates, and says the user's own bill may differ.
 
 ### 8.4 New-subscription/alternative discovery
 
@@ -770,7 +776,7 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
 | `GET /v1/workflows?limit=20` | The user's latest orchestrator runs (limit 1–50), newest first, each with its steps: `{id, workflow, definitionVersion, subjectId, trigger, status, currentStep, outcome, startedAt, updatedAt, finishedAt, steps[{step, kind, status, attempts, errorCode, outcome, startedAt, finishedAt}]}`. Ids and codes only (ADR 0008) |
 | `GET /v1/workflows/{id}` | One run with its steps; 404 if it is not the user's |
-| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion}`; 404 if not the user's |
+| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion, latestChange}`. `latestChange` is the user's last official price change notice for this subscription (90 days; ADR 0016) or null. 404 if not the user's |
 | `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
 | `POST /v1/connections/outlook/scan` | Queue an explicit Outlook Inbox scan → 202 `{connectionId}`; no scan at connect and no scheduled scans; requires active Outlook consent and connection |

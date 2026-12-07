@@ -13,9 +13,17 @@ import java.util.List;
  * @param unverifiedFindings prices seen only in search snippets or on other sites: counted, never shown as fact
  * @param comparison         the user's price against the matching official plan, or null when nothing to compare
  * @param domainsVersion     the official-domain list used; "-draft" until the team approves it (§20)
+ * @param latestChange       the last official price change of the user's plan that Fortis told them about (price
+ *                           watch, ADR 0016), within the last 90 days; null when there was none
  */
 public record PriceCheckView(String status, String provider, String country, Instant checkedAt, Instant expiresAt,
-        List<OfficialPrice> officialPrices, int unverifiedFindings, Comparison comparison, String domainsVersion) {
+        List<OfficialPrice> officialPrices, int unverifiedFindings, Comparison comparison, String domainsVersion,
+        OfficialChange latestChange) {
+
+    /** An official price change between two checks: both amounts, the source page and both check dates. */
+    public record OfficialChange(String plan, String currency, String billingCycle, String oldAmount, String newAmount,
+            String sourceUrl, Instant previousCheckedAt, Instant checkedAt) {
+    }
 
     public record OfficialPrice(String plan, String amount, String currency, String billingCycle, String taxTreatment,
             String sourceUrl, String sourceDomain, Instant retrievedAt, boolean matchesYourPlan) {

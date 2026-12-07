@@ -38,6 +38,7 @@ from fortis_ai.agents import research
 from fortis_ai.agents.deadline import DEADLINE_EXCEEDED, Deadline, DeadlineExceeded
 from fortis_ai.agents.discovery import BILLING_CYCLES, CURRENCY_ALIASES
 from fortis_ai.config import MissingCredentialError, Settings, get_settings
+from fortis_ai.llm.groq import rate_limit_wait
 from fortis_ai.tools.page_fetch import TIMEOUT_SECONDS as PAGE_FETCH_SECONDS
 
 PROMPT_VERSION = "price-lookup-prompt-v1"
@@ -346,6 +347,30 @@ def check_findings(
     return tuple(kept), tuple(dropped)
 
 
+# Groq's free tier allows 8,000 tokens a minute on the 120B model. The search step of one lookup can use most of
+# that, and the price-reading call then asks for ~5,000 more: Groq answers 429 "try again in 29 s". Waiting once,
+# when the wait fits in the lookup's time budget, turns that into an answer instead of three failed attempts.
+RATE_LIMIT_MAX_WAIT_SECONDS = 45.0
+
+
+def _create_waiting_once(client: Any, request: dict[str, Any], deadline: Deadline | None,
+                         sleep: Callable[[float], None]) -> Any:
+    """One Groq call; after a 429 it waits the time Groq asks (at most 45 s, and only if the call still fits in the
+    deadline afterwards) and retries ONCE. Any other error, or a wait that does not fit, is raised as is."""
+    try:
+        return client.chat.completions.create(**request)
+    except Exception as error:
+        wait = rate_limit_wait(error, default_seconds=5.0)
+        if wait is None or wait > RATE_LIMIT_MAX_WAIT_SECONDS:
+            raise
+        if deadline is not None and deadline.remaining() <= wait + research.MIN_LLM_CALL_SECONDS:
+            raise
+    sleep(wait)
+    if deadline is not None:
+        request["timeout"] = deadline.timeout(research.LLM_CALL_SECONDS)
+    return client.chat.completions.create(**request)
+
+
 def _llm_failure_code(error: Exception, deadline: Deadline | None = None) -> str:
     """LLM_RATE_LIMITED for Groq's per-minute/per-day limits (HTTP 429); LOOKUP_DEADLINE_EXCEEDED when the
     lookup ran out of time (a call cut short by its deadline-capped timeout); else LLM_CALL_FAILED."""
@@ -380,6 +405,7 @@ def lookup_prices(
     fetch: Callable[[str, Callable[[str], bool]], str | None],
     max_tool_rounds: int = research.DEFAULT_MAX_TOOL_ROUNDS,
     deadline: Deadline | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> LookupResult:
     """With ``deadline`` the lookup stops with ``ResearchUnavailable(LOOKUP_DEADLINE_EXCEEDED)`` (HTTP 503: retry
     later) rather than start a step it has no time left for. It never returns a partial answer on a deadline: an
@@ -433,7 +459,7 @@ def lookup_prices(
         if deadline is not None:
             deadline.require("EXTRACTION_LLM_CALL", research.MIN_LLM_CALL_SECONDS)
             request["timeout"] = deadline.timeout(research.LLM_CALL_SECONDS)
-        completion = client.chat.completions.create(**request)
+        completion = _create_waiting_once(client, request, deadline, sleep)
     except Exception as error:
         raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
     try:

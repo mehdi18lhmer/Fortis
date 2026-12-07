@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -122,6 +123,74 @@ public class NotificationRepository {
                 .param("category", overlap.category())
                 .param("mappingVersion", com.fortis.subscriptions.ServiceCategories.VERSION)
                 .update() == 1;
+    }
+
+    /**
+     * An official price change of the user's plan, found by comparing two Research Agent checks (PriceChangeNotifier).
+     * Every fact needed to trace it is kept in the payload: both amounts, the source page and both check dates.
+     */
+    public record PriceChangeNotice(UUID userId, UUID subscriptionId, String dedupKey, String title, String body,
+            UUID lookupId, String country, String plan, String currency, String billingCycle, String oldAmount,
+            String newAmount, String sourceUrl, Instant previousCheckedAt, Instant checkedAt) {
+    }
+
+    /** In-app only in V1 (SUPPRESSED), like overlap notices. @return false when this notice already exists */
+    public boolean recordPriceChange(PriceChangeNotice n, Instant now) {
+        return jdbc.sql("""
+                        INSERT INTO notifications (user_id, type, due_at, dedup_key, delivery_status, payload)
+                        VALUES (:userId, 'PRICE_CHANGE', :now, :dedupKey, 'SUPPRESSED',
+                                jsonb_build_object('title', :title, 'body', :body, 'subscriptionId', :subscriptionId,
+                                                   'lookupId', :lookupId, 'country', :country, 'plan', :plan,
+                                                   'currency', :currency, 'billingCycle', :cycle,
+                                                   'oldAmount', :oldAmount, 'newAmount', :newAmount,
+                                                   'sourceUrl', :sourceUrl, 'previousCheckedAt', :previousCheckedAt,
+                                                   'checkedAt', :checkedAt))
+                        ON CONFLICT (user_id, dedup_key) DO NOTHING
+                        """)
+                .param("userId", n.userId())
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .param("dedupKey", n.dedupKey())
+                .param("title", n.title())
+                .param("body", n.body())
+                .param("subscriptionId", n.subscriptionId().toString())
+                .param("lookupId", n.lookupId().toString())
+                .param("country", n.country())
+                .param("plan", n.plan())
+                .param("currency", n.currency())
+                .param("cycle", n.billingCycle())
+                .param("oldAmount", n.oldAmount())
+                .param("newAmount", n.newAmount())
+                .param("sourceUrl", n.sourceUrl())
+                .param("previousCheckedAt", n.previousCheckedAt().toString())
+                .param("checkedAt", n.checkedAt().toString())
+                .update() == 1;
+    }
+
+    /** The newest PRICE_CHANGE notice of one subscription created after {@code since}, as its stored facts. */
+    public Optional<Map<String, String>> latestPriceChange(UUID userId, UUID subscriptionId, Instant since) {
+        return jdbc.sql("""
+                        SELECT payload->>'plan' AS plan, payload->>'currency' AS currency,
+                               payload->>'billingCycle' AS billing_cycle, payload->>'oldAmount' AS old_amount,
+                               payload->>'newAmount' AS new_amount, payload->>'sourceUrl' AS source_url,
+                               payload->>'previousCheckedAt' AS previous_checked_at, payload->>'checkedAt' AS checked_at
+                          FROM notifications
+                         WHERE user_id = :userId AND type = 'PRICE_CHANGE'
+                           AND payload->>'subscriptionId' = :subscriptionId AND created_at > :since
+                         ORDER BY created_at DESC, id
+                         LIMIT 1
+                        """)
+                .param("userId", userId)
+                .param("subscriptionId", subscriptionId.toString())
+                .param("since", since.atOffset(ZoneOffset.UTC))
+                .query((rs, n) -> {
+                    Map<String, String> facts = new java.util.LinkedHashMap<>();
+                    for (String column : List.of("plan", "currency", "billing_cycle", "old_amount", "new_amount",
+                            "source_url", "previous_checked_at", "checked_at")) {
+                        facts.put(column, rs.getString(column));
+                    }
+                    return facts;
+                })
+                .optional();
     }
 
     public List<String> activePushTokens(UUID userId) {

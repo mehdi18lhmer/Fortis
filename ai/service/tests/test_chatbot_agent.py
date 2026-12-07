@@ -451,3 +451,53 @@ def test_the_prompt_explains_overlaps_without_advice_to_cancel():
     assert "overlaps in get_financial_summary" in SYSTEM_PROMPT
     assert "Never tell the user to cancel one" in SYSTEM_PROMPT
     assert "only the user knows whether each one is used" in SYSTEM_PROMPT and "Fortis cannot see that" in SYSTEM_PROMPT
+
+
+_CHANGE = {"plan": "Standard", "currency": "MAD", "billingCycle": "MONTHLY", "before": "65", "after": "75",
+           "source": "www.netflix.com", "previousCheck": "2026-11-30T05:00:00Z", "changeSeenAt": "2026-12-07T05:00:00Z"}
+
+
+@pytest.mark.parametrize("answer", [
+    "Netflix's price went up from 65 to 75 MAD.",
+    "The official price has increased to 75 MAD.",
+    "Netflix raised its price last week.",
+    "There was a price increase on Standard.",
+    "Le prix de Netflix a augmenté.",
+    "Il y a eu une hausse de prix.",
+    "ارتفع السعر إلى 75 درهم",
+])
+def test_a_price_change_needs_the_change_from_the_research_result(answer):
+    # A change is only one the Research Agent saw between two checks of the official site, never from memory.
+    assert ungrounded_topics(answer.replace("official ", ""), (SUBS,)) == ["PRICE_CHANGE"]
+    old_result = _round("research_plan_options", {"verifiedOfficialPrices": []})  # no change field: cannot say
+    assert "PRICE_CHANGE" in ungrounded_topics(answer, (SUBS, old_result))
+    changed = _round("research_plan_options", {"verifiedOfficialPrices": [], "latestOfficialPriceChange": _CHANGE})
+    assert ungrounded_topics(answer, (SUBS, changed)) == []
+
+
+def test_ordinary_answers_are_not_taken_for_price_change_claims():
+    assert ungrounded_topics("You pay 65 MAD a month for Netflix.", (SUBS,)) == []
+    assert ungrounded_topics("Netflix renews on 2026-12-21 at the same price as your last bill.", (SUBS,)) == []
+    assert ungrounded_topics("Vous payez 65 MAD par mois.", (SUBS,)) == []
+
+
+def test_the_prompt_says_a_price_change_is_the_listed_price_not_the_bill():
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "latestOfficialPriceChange in research_plan_options" in SYSTEM_PROMPT
+    assert "next bill will show whether it applies to them" in SYSTEM_PROMPT
+    assert "never say the price did not change" in SYSTEM_PROMPT
+
+
+def test_saying_no_change_was_seen_is_grounded_by_a_null_change():
+    # Live 2026-12-07: "Did Spotify raise its price?" with latestOfficialPriceChange = null was refused.
+    no_change = _round("research_plan_options", {"verifiedOfficialPrices": [], "latestOfficialPriceChange": None})
+    answer = "Fortis has not seen Spotify's official price change: the price has not changed between its checks."
+    assert ungrounded_topics(answer, (SUBS, no_change)) == []
+
+
+def test_the_prompt_never_lets_the_users_own_price_pass_as_the_official_one():
+    # Live 2026-12-07: Fori called the user's 59.99 MAD "still listed" when only another plan had a verified price.
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "Only verifiedOfficialPrices are official or listed prices" in SYSTEM_PROMPT
+    assert "never an official, listed or current price" in SYSTEM_PROMPT
+    assert "If no verified price has isUsersPlan true" in SYSTEM_PROMPT

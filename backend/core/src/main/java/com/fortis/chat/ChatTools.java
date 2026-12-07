@@ -281,7 +281,24 @@ public class ChatTools {
                         "source", p.sourceDomain(), "isUsersPlan", p.matchesYourPlan())).toList(),
                 "comparison", c == null ? null : map("result", c.result(), "usersAmount", c.yourAmount(),
                         "officialAmount", c.officialAmount(), "difference", c.difference()),
-                "note", noteFor(check.status(), check.officialPrices().isEmpty()));
+                "latestOfficialPriceChange", check.latestChange() == null ? null : map("plan", check.latestChange().plan(),
+                        "currency", check.latestChange().currency(), "billingCycle", check.latestChange().billingCycle(),
+                        "before", check.latestChange().oldAmount(), "after", check.latestChange().newAmount(),
+                        "source", host(check.latestChange().sourceUrl()),
+                        "previousCheck", str(check.latestChange().previousCheckedAt()),
+                        "changeSeenAt", str(check.latestChange().checkedAt())),
+                "note", noteFor(check.status(), check.officialPrices().isEmpty())
+                        + " latestOfficialPriceChange: the official price of the user's plan changed between two Fortis "
+                        + "checks of the provider's site (null = no change seen in 90 days). It is the provider's listed "
+                        + "price, not the user's bill: say their next bill will show whether it applies to them.");
+    }
+
+    private static String host(String url) {
+        try {
+            return url == null ? null : java.net.URI.create(url).getHost();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** Fields the Discovery Agent read from a receipt; never the receipt's quotes (they are not needed to answer). */

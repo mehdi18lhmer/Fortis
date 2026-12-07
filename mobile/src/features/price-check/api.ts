@@ -37,6 +37,19 @@ export interface ApiPriceCheck {
     difference: string | null;
   } | null;
   domainsVersion: string | null;
+  /** The last official price change of the user's plan seen by the price watch (90 days), or null. */
+  latestChange?: ApiOfficialChange | null;
+}
+
+export interface ApiOfficialChange {
+  plan: string;
+  currency: string;
+  billingCycle: string;
+  oldAmount: string;
+  newAmount: string;
+  sourceUrl: string;
+  previousCheckedAt: string;
+  checkedAt: string;
 }
 
 export const fetchPriceCheck = (session: ApiSession | null, subscriptionId: string, signal?: AbortSignal) =>
@@ -86,4 +99,21 @@ export function comparisonText(check: ApiPriceCheck, t: Translate, locale: strin
     case "NO_MATCHING_PLAN": return t("priceCheck.noMatchingPlan");
     case "YOUR_PRICE_UNKNOWN": return t("priceCheck.yourPriceUnknown");
   }
+}
+
+/**
+ * "The official price of Premium went up: 45.00 MAD → 49.00 MAD …". It is the provider's listed price, read on its own
+ * site at two checks; whether the user's bill changes only their next bill shows (ARCHITECTURE.md §19.7).
+ */
+export function changeText(check: ApiPriceCheck, t: Translate, locale: string, day: (iso: string) => string): string | null {
+  const c = check.latestChange;
+  if (!c) return null;
+  const up = Number(c.newAmount) > Number(c.oldAmount);
+  return t(up ? "priceCheck.changedUp" : "priceCheck.changedDown", {
+    plan: c.plan,
+    before: formatDecimal(c.oldAmount, c.currency, locale),
+    after: formatDecimal(c.newAmount, c.currency, locale),
+    date: day(c.checkedAt),
+    previous: day(c.previousCheckedAt),
+  });
 }

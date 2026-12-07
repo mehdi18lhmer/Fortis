@@ -30,9 +30,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 from fortis_ai.config import Settings, get_settings
+from fortis_ai.llm.groq import rate_limit_wait as groq_rate_limit_wait
 
 ROLE = "chat"
-PROMPT_VERSION = "chat-prompt-v7"
+PROMPT_VERSION = "chat-prompt-v8"
 AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
@@ -83,8 +84,9 @@ TOOLS: dict[str, dict[str, Any]] = {
     },
     "research_plan_options": {
         "description": "The official plan prices of a subscription's provider that Fortis VERIFIED on the provider's "
-        "own website, when they were checked, and how the user's price compares with their plan. Use it for questions "
-        "about the official price, a cheaper plan, or whether the user pays more than the official price.",
+        "own website, when they were checked, how the user's price compares with their plan, and the last official price "
+        "change of their plan. Use it for questions about the official price, a cheaper plan, whether the user pays more "
+        "than the official price, or whether the price changed.",
         "parameters": {
             "type": "object",
             "properties": {"subscription_id": {"type": "string", "description": "id from get_subscriptions"}},
@@ -149,6 +151,13 @@ SYSTEM_PROMPT = "\n".join(
         "Never tell the user to cancel one; never call others duplicates.",
         "- Official prices and cheaper plans come only from research_plan_options. Name the source site and the check date. "
         "If it has no verified price, say so; never quote a price from memory and never call a price difference a tax.",
+        "- Only verifiedOfficialPrices are official or listed prices. The user's own amount (get_subscriptions, "
+        "usersAmount) is what they pay, never an official, listed or current price. If no verified price has "
+        "isUsersPlan true, say Fortis has no verified official price for their plan.",
+        "- An official price change comes only from latestOfficialPriceChange in research_plan_options. Give the price "
+        "before and after, the source site and both check dates. Say it is the price listed on the provider's site, and "
+        "that the user's next bill will show whether it applies to them. If it is null, say Fortis has not seen a change "
+        "between its checks; never say the price did not change.",
         "- If the data needed is missing, say so plainly. Never guess.",
         "- A value assessment comes only from get_value_assessment. Repeat it; never make your own judgment of value.",
         "  If it is withheld, say that Fortis has no assessment for it yet.",
@@ -194,6 +203,15 @@ _OVERLAP = re.compile(
     r"|\bdoublon\w*|\bchevauch\w*|\bm[êe]me\s+(?:r[ôo]le|usage|chose)\b|نفس\s+(?:الدور|الوظيفة|الغرض|الشيء)|مكرر|تداخل",
     re.IGNORECASE,
 )
+_PRICE_CHANGE = re.compile(
+    r"\bprices?\b[^.!?\n]{0,40}?\b(?:went\s+(?:up|down)|gone\s+(?:up|down)|go(?:es)?\s+(?:up|down)|increased|decreased"
+    r"|risen|rose|dropped|fallen|fell|changed)\b"
+    r"|\bprice\s+(?:increase|rise|hike|drop|cut|change)s?\b|\b(?:raised|increased|lowered|cut)\s+(?:the|its|their)\s+prices?\b"
+    r"|\bprix\b[^.!?\n]{0,40}?\b(?:augment|baiss|chang|diminu)\w*|\b(?:hausse|augmentation|baisse)\s+(?:du|de|des)\s+prix\b"
+    r"|(?:ارتفع|زاد|انخفض|تغير|تغيّر|رفع|خفض)\s*(?:ال)?سعر",
+    re.IGNORECASE,
+)
+
 _SUGGESTION = re.compile(
     r"\b(?:recommend\w*|suggest\w*)\b|\b(?:recommand\w*|sugg[eè]r\w*|conseill\w*)\b|(?:أنصح|ننصح|نوصي|توصي|توصية|اقتراح|نقترح)",
     re.IGNORECASE,
@@ -216,6 +234,12 @@ def ungrounded_topics(answer: str, rounds: tuple[ToolRound, ...]) -> list[str]:
         found.append("SUGGESTION")
     if _OVERLAP.search(answer) and not any("overlaps" in c for c in _results(rounds, "get_financial_summary")):
         found.append("OVERLAP")
+    # "Changed" and "has not changed" both need the field (null = no change seen); invented amounts are caught by the
+    # money check, which needs every amount in a tool result.
+    if _PRICE_CHANGE.search(answer) and not any(
+        "latestOfficialPriceChange" in c for c in _results(rounds, "research_plan_options")
+    ):
+        found.append("PRICE_CHANGE")
     return found
 
 
@@ -375,14 +399,7 @@ def introduction(message: str) -> str | None:
 
 def rate_limit_wait(error: BaseException) -> float | None:
     """Seconds Groq asks us to wait (its ``retry-after`` header) when ``error`` is a 429; ``None`` for other errors."""
-    if getattr(error, "status_code", None) != 429:
-        return None
-    headers = getattr(getattr(error, "response", None), "headers", None) or {}
-    try:
-        wait = float(headers.get("retry-after"))
-    except (TypeError, ValueError):
-        return RATE_LIMIT_DEFAULT_WAIT_SECONDS
-    return wait if wait >= 0 else RATE_LIMIT_DEFAULT_WAIT_SECONDS
+    return groq_rate_limit_wait(error, RATE_LIMIT_DEFAULT_WAIT_SECONDS)
 
 
 def _complete(client: Any, request: dict[str, Any], sleep: Callable[[float], None]) -> Any:
