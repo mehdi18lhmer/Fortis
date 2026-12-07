@@ -346,6 +346,10 @@ def check_findings(
     return tuple(kept), tuple(dropped)
 
 
+RATE_LIMIT_MAX_WAIT_SECONDS = research.RATE_LIMIT_MAX_WAIT_SECONDS
+_create_waiting_once = research.create_waiting_once  # one wait after a short Groq 429 (shared with the search loop)
+
+
 def _llm_failure_code(error: Exception, deadline: Deadline | None = None) -> str:
     """LLM_RATE_LIMITED for Groq's per-minute/per-day limits (HTTP 429); LOOKUP_DEADLINE_EXCEEDED when the
     lookup ran out of time (a call cut short by its deadline-capped timeout); else LLM_CALL_FAILED."""
@@ -380,6 +384,7 @@ def lookup_prices(
     fetch: Callable[[str, Callable[[str], bool]], str | None],
     max_tool_rounds: int = research.DEFAULT_MAX_TOOL_ROUNDS,
     deadline: Deadline | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> LookupResult:
     """With ``deadline`` the lookup stops with ``ResearchUnavailable(LOOKUP_DEADLINE_EXCEEDED)`` (HTTP 503: retry
     later) rather than start a step it has no time left for. It never returns a partial answer on a deadline: an
@@ -392,7 +397,7 @@ def lookup_prices(
     try:
         answer = research.run_research(question(provider.strip(), plan.strip() if plan else None, country, domains),
                                        client=client, tools=tools, model=model, max_tool_rounds=max_tool_rounds,
-                                       deadline=deadline)
+                                       deadline=deadline, sleep=sleep)
     except MissingCredentialError:
         raise
     except Exception as error:  # Groq down, quota, out of time…: retry later
@@ -433,7 +438,7 @@ def lookup_prices(
         if deadline is not None:
             deadline.require("EXTRACTION_LLM_CALL", research.MIN_LLM_CALL_SECONDS)
             request["timeout"] = deadline.timeout(research.LLM_CALL_SECONDS)
-        completion = client.chat.completions.create(**request)
+        completion = _create_waiting_once(client, request, deadline, sleep)
     except Exception as error:
         raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
     try:

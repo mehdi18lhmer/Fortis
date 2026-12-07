@@ -69,6 +69,14 @@ class OverlapsTest {
     }
 
     @Test
+    void severalSpellingsOfOneServiceAlwaysGiveTheSameName() {
+        // Members are ordered partly by their random id: the name must not depend on that order.
+        assertThat(Overlaps.displayName(List.of("netflix", "Netflix"))).isEqualTo("Netflix");
+        assertThat(Overlaps.displayName(List.of("Netflix", "netflix"))).isEqualTo("Netflix");
+        assertThat(Overlaps.displayName(List.of("NETFLIX", "Netflix"))).isEqualTo("NETFLIX");
+    }
+
+    @Test
     void endedSubscriptionsNeverCount() {
         assertThat(Overlaps.find(List.of(
                 sub("Spotify", null, "59.99", "MAD", "CANCELLED_CONFIRMED"),

@@ -9,7 +9,7 @@ import com.fortis.common.ai.AiServiceException;
 import com.fortis.common.ai.AiServiceHttp;
 
 /**
- * POST /v1/research/lookup with the service token. A lookup runs several searches and model calls
+ * POST /v1/research/lookup and /v1/research/tax-lookup with the service token. A lookup runs several searches and model calls
  * (about 10-70 s live), so its read timeout is long; it runs in ResearchWorker, never in a request.
  */
 @Component
@@ -27,6 +27,17 @@ public class HttpResearchClient implements ResearchClient {
     @Override
     public LookupResponse lookup(LookupRequest request) {
         LookupResponse response = http.post("/v1/research/lookup", request, LookupResponse.class);
+        if (response.status() == null || response.findings() == null
+                || !LookupRequest.SCHEMA_VERSION.equals(response.schemaVersion())
+                || !request.requestId().equals(response.requestId())) {
+            throw new AiServiceException("AI_BAD_RESPONSE");
+        }
+        return response;
+    }
+
+    @Override
+    public TaxLookupResponse taxLookup(TaxLookupRequest request) {
+        TaxLookupResponse response = http.post("/v1/research/tax-lookup", request, TaxLookupResponse.class);
         if (response.status() == null || response.findings() == null
                 || !LookupRequest.SCHEMA_VERSION.equals(response.schemaVersion())
                 || !request.requestId().equals(response.requestId())) {

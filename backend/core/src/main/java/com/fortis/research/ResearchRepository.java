@@ -120,6 +120,49 @@ public class ResearchRepository {
                 .update();
     }
 
+    /**
+     * One VAT rate of a country lookup (provider {@link VatChecks#KEY}): claim_type TAX_TERMS, no plan, no amount;
+     * the rate and its kind are in claim_json (ADR 0017).
+     */
+    public void insertTaxFinding(UUID lookupId, String country, TaxLookupResponse.Rate r, String domainsVersion,
+            Instant now, Instant expiresAt) {
+        jdbc.sql("""
+                        INSERT INTO research_findings (lookup_id, provider, plan, country, claim_type, claim_json, source_url,
+                                                       source_domain, source_kind, retrieved_at, verified_at, expires_at, status)
+                        VALUES (:l, :p, NULL, :c, 'TAX_TERMS', CAST(:claim AS jsonb), :url, :domain, :kind, :now, :verifiedAt,
+                                :expires, :status)""")
+                .param("l", lookupId).param("p", VatChecks.KEY).param("c", country)
+                .param("claim", json.writeValueAsString(Map.of("ratePercent", r.ratePercent(), "rateKind", r.rateKind(),
+                        "appliesTo", r.appliesTo() == null ? "" : r.appliesTo(), "quote", r.quote(), "official", r.official(),
+                        "domainsVersion", domainsVersion == null ? "" : domainsVersion)))
+                .param("url", r.sourceUrl()).param("domain", r.sourceDomain())
+                .param("kind", r.official() ? "OFFICIAL_TAX" : "OTHER")
+                .param("now", Timestamp.from(now)).param("verifiedAt", r.verified() ? Timestamp.from(now) : null)
+                .param("expires", Timestamp.from(expiresAt))
+                .param("status", r.verified() ? "VERIFIED" : "PENDING_VERIFICATION")
+                .update();
+    }
+
+    /** A VAT rate read by Fortis on the tax authority's own page. */
+    public record TaxRate(String ratePercent, String rateKind, String appliesTo, String sourceUrl, String sourceDomain,
+            Instant retrievedAt) {
+    }
+
+    /** The VERIFIED, unexpired VAT rates from the tax authority's own pages found by one lookup. */
+    public List<TaxRate> verifiedTaxRates(UUID lookupId, Instant now) {
+        return jdbc.sql("""
+                        SELECT claim_json ->> 'ratePercent' AS rate, claim_json ->> 'rateKind' AS kind,
+                               claim_json ->> 'appliesTo' AS applies, source_url, source_domain, retrieved_at
+                          FROM research_findings
+                         WHERE lookup_id = :l AND claim_type = 'TAX_TERMS' AND status = 'VERIFIED'
+                           AND source_kind = 'OFFICIAL_TAX' AND expires_at > :now
+                         ORDER BY retrieved_at, source_url""")
+                .param("l", lookupId).param("now", Timestamp.from(now))
+                .query((rs, n) -> new TaxRate(rs.getString("rate"), rs.getString("kind"), rs.getString("applies"),
+                        rs.getString("source_url"), rs.getString("source_domain"), rs.getTimestamp("retrieved_at").toInstant()))
+                .list();
+    }
+
     /** Verified, unexpired prices found by one lookup, cheapest first per plan. */
     public List<PriceCheckView.OfficialPrice> verifiedPrices(UUID lookupId, Instant now) {
         return jdbc.sql("""
@@ -132,6 +175,77 @@ public class ResearchRepository {
                         PriceComparison.plain(rs.getBigDecimal("claimed_amount")), rs.getString("currency"),
                         rs.getString("billing_cycle"), rs.getString("tax_treatment"), rs.getString("source_url"),
                         rs.getString("source_domain"), rs.getTimestamp("retrieved_at").toInstant(), false))
+                .list();
+    }
+
+    /**
+     * The VERIFIED prices read on the provider's OWN site by one lookup, expired or not: used to compare two checks
+     * (PriceChanges), never shown as current.
+     */
+    public List<PriceCheckView.OfficialPrice> officialVerifiedPrices(UUID lookupId) {
+        return jdbc.sql("""
+                        SELECT plan, claimed_amount, currency, billing_cycle, tax_treatment, source_url, source_domain, retrieved_at
+                          FROM research_findings
+                         WHERE lookup_id = :l AND status = 'VERIFIED' AND source_kind = 'OFFICIAL_PROVIDER'
+                         ORDER BY plan, claimed_amount""")
+                .param("l", lookupId)
+                .query((rs, n) -> new PriceCheckView.OfficialPrice(rs.getString("plan"),
+                        PriceComparison.plain(rs.getBigDecimal("claimed_amount")), rs.getString("currency"),
+                        rs.getString("billing_cycle"), rs.getString("tax_treatment"), rs.getString("source_url"),
+                        rs.getString("source_domain"), rs.getTimestamp("retrieved_at").toInstant(), false))
+                .list();
+    }
+
+    /** Earlier lookups of this provider and country that found verified prices, newest first (at most {@code limit}). */
+    public List<Lookup> previousVerified(String provider, String country, UUID before, int limit) {
+        return jdbc.sql("SELECT " + LOOKUP_COLUMNS + " FROM research_lookups WHERE provider = :p AND country = :c "
+                        + "AND status = 'COMPLETED' AND verified_count > 0 AND id <> :id "
+                        + "AND completed_at < (SELECT completed_at FROM research_lookups WHERE id = :id) "
+                        + "ORDER BY completed_at DESC, id LIMIT :limit")
+                .param("p", provider).param("c", country).param("id", before).param("limit", limit)
+                .query(ResearchRepository::lookup).list();
+    }
+
+    /** A user's active subscription to some provider, for price-change notices. */
+    public record Subscriber(UUID userId, UUID subscriptionId, String merchant, String plan, String currency, String billingCycle) {
+    }
+
+    /**
+     * Active subscriptions (not cancelled or expired, account not deleted) whose merchant reduces to this provider
+     * key. The SQL narrows by a simple lower-case key; the caller re-checks with the exact Java key.
+     */
+    public List<Subscriber> subscribersOf(String provider) {
+        return jdbc.sql("""
+                        SELECT s.user_id, s.id, m.normalized_name, s.plan, s.currency, s.billing_cycle
+                          FROM subscriptions s
+                          JOIN merchants m ON m.id = s.merchant_id
+                          JOIN users u ON u.id = s.user_id
+                         WHERE u.deleted_at IS NULL
+                           AND s.state NOT IN ('CANCELLED_CONFIRMED', 'EXPIRED')
+                           AND left(regexp_replace(lower(m.normalized_name), '[^a-z0-9]', '', 'g'), 60) = :p
+                         ORDER BY s.user_id, s.id""")
+                .param("p", provider)
+                .query((rs, n) -> new Subscriber(rs.getObject("user_id", UUID.class), rs.getObject("id", UUID.class),
+                        rs.getString("normalized_name"), rs.getString("plan"), rs.getString("currency"),
+                        rs.getString("billing_cycle")))
+                .list();
+    }
+
+    /** A provider someone subscribes to, with one subscriber to record the WATCH workflow run under. */
+    public record WatchedProvider(String merchant, UUID userId) {
+    }
+
+    /** Every merchant of an active subscription (account not deleted), with its earliest subscriber. */
+    public List<WatchedProvider> watchedProviders() {
+        return jdbc.sql("""
+                        SELECT m.normalized_name, (array_agg(s.user_id ORDER BY s.created_at, s.id))[1] AS user_id
+                          FROM subscriptions s
+                          JOIN merchants m ON m.id = s.merchant_id
+                          JOIN users u ON u.id = s.user_id
+                         WHERE u.deleted_at IS NULL AND s.state NOT IN ('CANCELLED_CONFIRMED', 'EXPIRED')
+                         GROUP BY m.normalized_name
+                         ORDER BY m.normalized_name""")
+                .query((rs, n) -> new WatchedProvider(rs.getString("normalized_name"), rs.getObject("user_id", UUID.class)))
                 .list();
     }
 
