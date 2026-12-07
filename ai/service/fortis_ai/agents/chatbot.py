@@ -32,7 +32,7 @@ from typing import Any, Callable
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "chat"
-PROMPT_VERSION = "chat-prompt-v6"
+PROMPT_VERSION = "chat-prompt-v7"
 AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
@@ -95,7 +95,8 @@ TOOLS: dict[str, dict[str, Any]] = {
     "get_financial_summary": {
         "description": "Totals of the user's active subscriptions: monthly and yearly, one total per currency "
         "(never converted), and the subscriptions not counted because their amount or cycle is unknown. "
-        "Use it for any question about how much the user spends in total.",
+        "Also overlaps: subscriptions that may do the same job (e.g. two music services) and what they cost together. "
+        "Use it for any question about how much the user spends in total, or about subscriptions that overlap.",
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     "get_recommendations": {
@@ -142,6 +143,10 @@ SYSTEM_PROMPT = "\n".join(
         "- Never rank or compare amounts yourself. For the most or least expensive subscription, use byMonthlyCost from "
         "get_financial_summary: it is ordered from the highest monthly cost to the lowest. A yearly price is one payment "
         "a year, not a monthly cost; you may mention it next to the monthly amount.",
+        "- Subscriptions that do the same job (two music or video services, two plans of one service) come only from "
+        "overlaps in get_financial_summary. Say they may do the same job and give their cost together as listed. Then say "
+        "that only the user knows whether each one is used, for example by family: Fortis cannot see that. "
+        "Never tell the user to cancel one; never call others duplicates.",
         "- Official prices and cheaper plans come only from research_plan_options. Name the source site and the check date. "
         "If it has no verified price, say so; never quote a price from memory and never call a price difference a tax.",
         "- If the data needed is missing, say so plainly. Never guess.",
@@ -183,6 +188,12 @@ _VALUE_LABEL = re.compile(
     re.IGNORECASE,
 )
 _OFFICIAL_PRICE = re.compile(r"\bofficial\b|\bofficiel(?:le)?s?\b|رسمي", re.IGNORECASE)
+# Overlap words: the facts come only from get_financial_summary's overlaps (a fixed category list, not the model).
+_OVERLAP = re.compile(
+    r"\boverlap\w*|\bduplicat\w*|\bsame\s+(?:job|thing|role|purpose)\b|\bdo(?:es)?\s+the\s+same\b"
+    r"|\bdoublon\w*|\bchevauch\w*|\bm[êe]me\s+(?:r[ôo]le|usage|chose)\b|نفس\s+(?:الدور|الوظيفة|الغرض|الشيء)|مكرر|تداخل",
+    re.IGNORECASE,
+)
 _SUGGESTION = re.compile(
     r"\b(?:recommend\w*|suggest\w*)\b|\b(?:recommand\w*|sugg[eè]r\w*|conseill\w*)\b|(?:أنصح|ننصح|نوصي|توصي|توصية|اقتراح|نقترح)",
     re.IGNORECASE,
@@ -203,6 +214,8 @@ def ungrounded_topics(answer: str, rounds: tuple[ToolRound, ...]) -> list[str]:
         found.append("OFFICIAL_PRICE")
     if _SUGGESTION.search(answer) and not _results(rounds, "get_recommendations"):
         found.append("SUGGESTION")
+    if _OVERLAP.search(answer) and not any("overlaps" in c for c in _results(rounds, "get_financial_summary")):
+        found.append("OVERLAP")
     return found
 
 

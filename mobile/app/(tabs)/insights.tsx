@@ -16,7 +16,8 @@ import { useRemote } from "../../src/api/useRemote";
 import { ErrorBox, PendingReviewRow } from "../../src/features/account-subscriptions/AccountSection";
 import { localToday } from "../../src/features/account-subscriptions/accountHome";
 import { accountInsights } from "../../src/features/account-subscriptions/accountInsights";
-import { fetchDiscoveries, fetchRecommendations, fetchSubscriptions } from "../../src/features/account-subscriptions/api";
+import { fetchDiscoveries, fetchOverlaps, fetchRecommendations, fetchSubscriptions } from "../../src/features/account-subscriptions/api";
+import { overlapRows } from "../../src/features/account-subscriptions/overlaps";
 import { formatDecimal } from "../../src/features/account-subscriptions/labels";
 import { coverageNote, tileFor } from "../../src/features/subscriptions/present";
 import {
@@ -136,19 +137,24 @@ function AccountInsights() {
   const subs = useRemote((signal) => fetchSubscriptions(session, signal), [session], true);
   const pending = useRemote((signal) => fetchDiscoveries(session, signal), [session], true);
   const suggestions = useRemote((signal) => fetchRecommendations(session, signal), [session], true);
+  const overlaps = useRemote((signal) => fetchOverlaps(session, signal), [session], true);
   const { reload: reloadSubs } = subs;
   const { reload: reloadPending } = pending;
   const { reload: reloadSuggestions } = suggestions;
+  const { reload: reloadOverlaps } = overlaps;
   useFocusEffect(
     useCallback(() => {
       reloadSubs();
       reloadPending();
       reloadSuggestions();
-    }, [reloadSubs, reloadPending, reloadSuggestions]),
+      reloadOverlaps();
+    }, [reloadSubs, reloadPending, reloadSuggestions, reloadOverlaps]),
   );
 
   const locale = getLocale();
   const data = subs.data ? accountInsights(subs.data, localToday(now)) : undefined;
+  // Optional extra: if the overlaps call fails, the card is simply not shown (the rest of Insights still works).
+  const sameJob = overlaps.data ? overlapRows(overlaps.data.overlaps, locale) : [];
   const pendingCount = pending.data?.length ?? 0;
   const money = (amount: string) => formatDecimal(amount, data?.monthly?.currency ?? "", locale).trim();
   const number = (amount: string) => formatDecimal(amount, "", locale).trim();
@@ -238,6 +244,39 @@ function AccountInsights() {
                     </View>
                   </Tap>
                 ))}
+              </Card>
+            ) : null}
+
+            {sameJob.length > 0 ? (
+              <Card padding={0} style={styles.usageCard}>
+                <View style={[styles.cardHead, { paddingBottom: z(2) }]}>
+                  <T size={z(14)} weight="semibold" accessibilityRole="header">{t("insights.overlapTitle")}</T>
+                </View>
+                {sameJob.map((row, i) => (
+                  <Tap
+                    key={row.key}
+                    onPress={() => router.push(`/account-subscription/${row.subscriptionId}`)}
+                    pressScale={0.98}
+                    haptics="selection"
+                    style={[styles.usageRow, i < sameJob.length - 1 && styles.usageDivider]}
+                    accessibilityRole="link"
+                  >
+                    <View style={styles.overlapTiles}>
+                      {row.names.slice(0, 3).map((name, n) => (
+                        <LetterTile key={name} {...tileFor({ merchant: name })} size={z(30)} radius={z(10)} fontSize={z(12)}
+                          style={[styles.overlapTile, n > 0 && { marginStart: -z(10) }]} />
+                      ))}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: z(3) }}>
+                      <View style={styles.usageHead}>
+                        <T size={z(13)} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{t(row.heading.key, row.heading.params)}</T>
+                      </View>
+                      <T size={z(12)} color={colors.ink2} numberOfLines={2}>{row.names.join(" · ")}</T>
+                      {row.together ? <T size={z(11)} weight="semibold" color={colors.primary}>{t(row.together.key, row.together.params)}</T> : null}
+                    </View>
+                  </Tap>
+                ))}
+                <T size={z(11)} lh={1.4} color={colors.muted} style={styles.overlapNote}>{t("insights.overlapNote")}</T>
               </Card>
             ) : null}
 
@@ -508,6 +547,9 @@ const styles = StyleSheet.create({
   usageCard: { borderRadius: z(radius.xl), paddingTop: z(12), paddingHorizontal: z(14), paddingBottom: z(4) },
   usageRow: { flexDirection: "row", alignItems: "center", gap: z(10), paddingVertical: z(9) },
   usageDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  overlapTiles: { flexDirection: "row", alignItems: "center", minWidth: z(46) },
+  overlapTile: { borderWidth: 2, borderColor: colors.white },
+  overlapNote: { paddingTop: z(4), paddingBottom: z(10) },
   usageHead: { flexDirection: "row", justifyContent: "space-between", gap: z(8) },
   track: { height: z(6), borderRadius: z(3), backgroundColor: colors.track, overflow: "hidden" },
   fill: { height: z(6), borderRadius: z(3) },

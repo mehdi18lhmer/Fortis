@@ -27,6 +27,7 @@ import {
   updateReminderPreferences,
   type ApiNotification,
 } from "../../src/features/notifications/api";
+import { notificationIcon, usesRenewalCopy } from "../../src/features/notifications/present";
 import { grantPushNotificationConsent, listConsents } from "../../src/features/consents/api";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
 import { getLocale, t, useLanguage } from "../../src/i18n";
@@ -51,6 +52,9 @@ function remoteTitle(notification: ApiNotification): string {
 }
 
 function remoteCopy(notification: ApiNotification, subscriptions: ApiSubscription[] | undefined) {
+  if (!usesRenewalCopy(notification.type)) {
+    return { title: notification.title || t("alerts.title"), body: notification.body || t("alerts.notificationBody") };
+  }
   const subscription = subscriptions?.find((item) => item.id === notification.subscriptionId);
   if (!subscription?.nextRenewal) {
     return { title: remoteTitle(notification), body: t("alerts.notificationBody") };
@@ -281,7 +285,7 @@ export default function Alerts() {
 
   const renderRemoteItem = (notification: ApiNotification, highlight: boolean) => {
     const { title, body } = remoteCopy(notification, subscriptions.data);
-    const icon: IconName = notification.type === "OTHER" ? "bell" : "calendar";
+    const icon: IconName = notificationIcon(notification.type);
     return (
       <Tap
         key={notification.id}

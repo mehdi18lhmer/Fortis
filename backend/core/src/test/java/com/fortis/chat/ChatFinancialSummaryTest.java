@@ -99,4 +99,22 @@ class ChatFinancialSummaryTest {
         assertThat(ChatTools.noteFor("DONE", false)).contains("source site and the check date").doesNotContain("button");
         assertThat(ChatTools.noteFor("CHECKING", true)).contains("checking").doesNotContain("button under");
     }
+    @Test
+    void listsSubscriptionsThatMayDoTheSameJobWithTheirCostTogether() {
+        Map<String, Object> summary = ChatTools.financialSummary(List.of(
+                sub("Spotify", "59.99", "MAD", "CONFIRMED_BILLING"),
+                sub("Apple Music", "49.00", "MAD", "CONFIRMED_BILLING"),
+                sub("Canva", "110.00", "MAD", "CONFIRMED_BILLING")));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> overlaps = (List<Map<String, Object>>) summary.get("overlaps");
+        assertThat(overlaps).singleElement().satisfies(o -> {
+            assertThat(o).containsEntry("kind", "SAME_JOB").containsEntry("job", "music streaming")
+                    .containsEntry("togetherIsComplete", true)
+                    .containsEntry("monthlyTogether", List.of(Map.of("currency", "MAD", "monthly", "108.99")));
+            assertThat(o.toString()).doesNotContain("Canva");
+        });
+        assertThat((String) summary.get("overlapNote")).contains("may do the same job").contains("only the user knows");
+    }
 }
+

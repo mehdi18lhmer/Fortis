@@ -95,6 +95,35 @@ public class NotificationRepository {
                 .optional();
     }
 
+    /**
+     * Saves an in-app "possible overlap" notice once per group (dedup key = the group's identity, so the
+     * daily analysis never repeats it; a new member makes a new group and a new notice). Stored as
+     * SUPPRESSED: shown in the app's inbox, never pushed (push is for reminders only, V1).
+     *
+     * @return true if it is new
+     */
+    public boolean recordOverlap(UUID userId, com.fortis.subscriptions.Overlaps.Overlap overlap, Instant now) {
+        return jdbc.sql("""
+                        INSERT INTO notifications (user_id, type, due_at, dedup_key, delivery_status, payload)
+                        VALUES (:userId, 'POTENTIAL_DUPLICATE', :now, :dedupKey, 'SUPPRESSED',
+                                jsonb_build_object('title', :title, 'body', :body,
+                                                   'subscriptionId', :subscriptionId,
+                                                   'kind', :kind, 'category', :category,
+                                                   'mappingVersion', :mappingVersion))
+                        ON CONFLICT (user_id, dedup_key) DO NOTHING
+                        """)
+                .param("userId", userId)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .param("dedupKey", "overlap:" + overlap.key())
+                .param("title", com.fortis.subscriptions.Overlaps.title(overlap))
+                .param("body", com.fortis.subscriptions.Overlaps.body(overlap))
+                .param("subscriptionId", overlap.members().get(0).subscriptionId().toString())
+                .param("kind", overlap.kind())
+                .param("category", overlap.category())
+                .param("mappingVersion", com.fortis.subscriptions.ServiceCategories.VERSION)
+                .update() == 1;
+    }
+
     public List<String> activePushTokens(UUID userId) {
         return jdbc.sql("""
                         SELECT expo_push_token FROM notification_push_tokens

@@ -1,7 +1,7 @@
 // The subscription endpoints of the Fortis API (backend/core: SubscriptionController, STEP_C.md).
 import type {
   ApiConsent, ApiConsentRequest, ApiDiscovery, ApiDiscoveryCorrections, ApiEvidence, ApiQuestionnaire, ApiQuestionnaireAnswers, ApiReceipt, ApiReceiptRequest,
-  ApiRecommendation, ApiReviewResult, ApiSubscription, ApiValueAssessment,
+  ApiOverlaps, ApiRecommendation, ApiReviewResult, ApiSubscription, ApiValueAssessment,
 } from "@fortis/contracts";
 import { apiGet, apiSend, type ApiSession } from "../../api/client";
 
@@ -20,6 +20,10 @@ export const fetchValueAssessment = (session: ApiSession | null, id: string, sig
 /** GET /v1/recommendations — only suggestions approved for users (drafts never come). */
 export const fetchRecommendations = (session: ApiSession | null, signal?: AbortSignal) =>
   apiGet<ApiRecommendation[]>(session, "/v1/recommendations", { signal });
+
+/** GET /v1/subscriptions/overlaps — subscriptions that may do the same job (e.g. two music services). */
+export const fetchOverlaps = (session: ApiSession | null, signal?: AbortSignal) =>
+  apiGet<ApiOverlaps>(session, "/v1/subscriptions/overlaps", { signal });
 
 // ---- Privacy (ARCHITECTURE.md §11.1) ---------------------------------------------------------------
 

@@ -208,9 +208,22 @@ public class ChatTools {
                         "subscriptions", counts.get(e.getKey()),
                         "byMonthlyCost", ranked.get(e.getKey())))
                 .toList();
+        List<Map<String, Object>> overlaps = com.fortis.subscriptions.Overlaps.find(subs).stream()
+                .map(o -> map("kind", o.kind(), "job", o.job(),
+                        "subscriptions", o.members().stream()
+                                .map(m -> map("merchant", m.merchant(), "plan", m.plan(), "monthly", m.monthly(),
+                                        "currency", m.currency()))
+                                .toList(),
+                        "monthlyTogether", o.monthlyTotals(),
+                        "togetherIsComplete", o.totalComplete()))
+                .toList();
         return map("activeSubscriptions", active,
                 "totalsByCurrency", totals,
                 "notCounted", notCounted,
+                "overlaps", overlaps,
+                "overlapNote", "overlaps lists subscriptions that may do the same job (Fortis's fixed list of "
+                        + com.fortis.subscriptions.ServiceCategories.VERSION + "), or several plans of one service. "
+                        + "It is only possible: Fortis cannot see who uses each one, only the user knows. Empty = none found among known services.",
                 "note", "Totals are per currency and never converted. notCounted have no known monthly amount. "
                         + "byMonthlyCost lists each currency's subscriptions from the highest monthly cost to the lowest: "
                         + "the first is the most expensive per month. A yearly price is one payment a year, not a monthly cost.");

@@ -270,6 +270,17 @@
     "emptyBody": "Insights appear once Fortis knows about at least one subscription.",
     "perMoCurrency": "{{currency}} / mo",
     "suggestions": "Suggestions",
+    "overlapTitle": "May be doing the same job",
+    "overlapJob": {
+      "MUSIC_STREAMING": "Music streaming",
+      "VIDEO_STREAMING": "Video streaming",
+      "CLOUD_STORAGE": "Cloud storage",
+      "AI_ASSISTANT": "AI assistant"
+    },
+    "overlapSameService": "Several {{name}} plans",
+    "overlapTogether": "Together {{amount}} / month",
+    "overlapAtLeast": "Together at least {{amount}} / month",
+    "overlapNote": "Only you know if each one is used, for example by family. Fortis never cancels anything.",
     "usageNotMeasured": "Usage isn’t measured yet: no device is connected.",
     "action": {
       "KEEP": "Keep",
