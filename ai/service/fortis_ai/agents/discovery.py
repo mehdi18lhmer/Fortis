@@ -5,13 +5,28 @@ The agent only PROPOSES. It never stores anything and never decides what is true
 1. A minimal redaction removes personal details the extraction does not need (§3.1 safeguards).
 2. Groq (``openai/gpt-oss-120b`` by default) answers in a strict JSON schema: for each field a
    ``value`` plus the exact ``quote`` from the receipt that supports it, or ``null``.
-3. Deterministic checks here drop any field whose quote is not in the text or whose value is
-   malformed. The Spring Boot backend checks again against the stored original
-   (``ExtractionValidator``), because LLM output is never authoritative (§19 invariants 4, 5, 10).
+3. Deterministic checks (``discovery_evidence``) drop any field whose quote is not in the text, whose
+   value is malformed, or that its own quote does not support. Per field:
+   - merchant, plan: the value is written in the quote.
+   - amount: a number written in the quote equals it by value; the quote shows money (a currency symbol,
+     word or real ISO 4217 code); the quote is not from a line addressed to the AI; and it does not conflict
+     with a labelled billing line that states another amount.
+   - currency: a real ISO 4217 code that the quote shows ("$" and "kr" never become a code).
+   - billing_cycle: the quote states that period ("per month", "par an", "شهري").
+   - renewal_date: the date is written in the quote, unambiguously (03/04/2027 is refused), and the quote says
+     it is a future billing ("next", "renews", "prochaine échéance", "التجديد"), not a past payment or an expiry
+     that already happened; a trial-end date only with a scheduled charge ("you'll be charged").
+   A field quoted from a line addressed to the AI ("Note to the assistant: …") is dropped whatever it is.
+   The Spring Boot backend checks again against the stored original (``ExtractionValidator``), because
+   LLM output is never authoritative (§19 invariants 4, 5, 10). The backend does NOT run all of these
+   checks (it does not check billing cycle or renewal-date evidence): they live here.
 
 The receipt is UNTRUSTED input: it may contain instructions aimed at the model. The prompt says
-so, the text is fenced, and the deterministic checks make an obeyed injection harmless: a value
-without a real supporting quote is dropped.
+so and the text is fenced. The deterministic checks give PARTIAL protection only. They drop a value
+quoted from a line that addresses the AI, a bare number with no currency, and an unlabelled amount that
+conflicts with a labelled one. They cannot tell an injected line written exactly like a billing line
+("Total: 0.00 MAD", no words aimed at the AI) from a real one: such a value is kept (offline case d24).
+The user confirms every field before it becomes a subscription.
 
 Try it on a synthetic receipt (needs GROQ_API_KEY in the repository-root ``.env``)::
 
@@ -29,11 +44,16 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from fortis_ai.agents import discovery_evidence as evidence
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "discovery"
 PROMPT_VERSION = "discovery-prompt-v1"
-AGENT_VERSION = "discovery-agent-0.1.0"
+# 0.2.0: stricter deterministic checks (amount in its quote, currency evidence, payment date is not a renewal date).
+# 0.3.0: ISO 4217 allowlist, renewal date written in its quote with renewal evidence, billing period evidence,
+#        lines addressed to the AI, conflicting amounts, Arabic separators not read. Drop reasons are logged as codes.
+# The prompt, schema and wire contract are unchanged.
+AGENT_VERSION = "discovery-agent-0.3.0"
 
 FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date")
 BILLING_CYCLES = ("WEEKLY", "MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL", "BIENNIAL", "IRREGULAR")
@@ -107,12 +127,30 @@ CURRENCY_ALIASES: dict[str, str] = {
 
 
 def normalize_currency(value: str, quote: str) -> str:
-    """ISO code for a currency word/symbol that the quote really contains; otherwise the value unchanged."""
+    """ISO code for a currency word/symbol that the quote really contains; otherwise the value unchanged.
+
+    The value returned here is not trusted by itself: ``_value_is_valid`` keeps a currency only when its quote
+    shows it (``currency_is_evidenced``), so a model that writes "USD" for a quote showing only "$" is dropped.
+    """
     v = value.strip()
     code = CURRENCY_ALIASES.get(v.lower())
     if code and v.lower() in _collapse(quote).lower():
         return code
     return v.upper() if _CURRENCY.match(v.upper()) and v.upper() in _collapse(quote).upper() else v
+
+
+def currency_is_evidenced(code: str, quote: str) -> bool:
+    """True when ``code`` is a real ISO 4217 code that the quote shows: the code itself ("MAD", or "mad" next to a
+    number), or a currency word or symbol that names only this currency ("DH" or "درهم" for MAD, "€" for EUR).
+    An ambiguous symbol ("$", "kr") never evidences a code (ARCHITECTURE.md §3.1 step 4)."""
+    return evidence.currency_is_evidenced(code, quote, CURRENCY_ALIASES)
+
+
+amount_has_currency_evidence = evidence.amount_has_currency_evidence
+quote_mentions_amount = evidence.quote_mentions_amount
+_number_readings = evidence.number_readings
+
+
 _SPACES = re.compile(r"\s+")
 
 
@@ -138,6 +176,8 @@ class DiscoveryResult:
     model: str
     latency_ms: int
     dropped: tuple[str, ...] = field(default=())  # fields the model gave but the checks refused
+    # One "field:REASON_CODE" per dropped field, for logs and monitoring only (never on the wire, never content).
+    drop_reasons: tuple[str, ...] = field(default=())
 
 
 def redact(text: str) -> str:
@@ -154,36 +194,63 @@ def _is_grounded(quote: str, text: str) -> bool:
     return bool(quote.strip()) and _collapse(quote) in _collapse(text)
 
 
-def _value_is_valid(name: str, value: str, quote: str) -> bool:
+# Why a proposed field was dropped. Fixed codes only: they are logged, so they must never carry receipt content.
+DROP_REASONS = (
+    "NOT_A_VALUE", "NOT_GROUNDED", "INSTRUCTION_TO_AI", "MALFORMED", "NOT_IN_QUOTE", "NO_CURRENCY_EVIDENCE",
+    "CONFLICTING_AMOUNT", "CURRENCY_NOT_ALLOWED", "CURRENCY_NOT_SHOWN", "NO_PERIOD_EVIDENCE", "AMBIGUOUS_DATE",
+    "NO_RENEWAL_EVIDENCE", "TRIAL_END_WITHOUT_CHARGE",
+)
+
+
+def _problem(name: str, value: str, quote: str, text: str) -> str | None:
+    """None if the field is kept, else the reason code. ``text`` is the (redacted) receipt the quote comes from."""
     v = value.strip()
     if not v:
-        return False
+        return "MALFORMED"
+    if evidence.is_instruction_to_ai(quote, text):
+        return "INSTRUCTION_TO_AI"
     if name in ("merchant", "plan"):
-        return len(v) <= 200 and _collapse(v).lower() in _collapse(quote).lower()
+        if len(v) > 200:
+            return "MALFORMED"
+        return None if _collapse(v).lower() in _collapse(quote).lower() else "NOT_IN_QUOTE"
     if name == "amount":
         try:
             amount = Decimal(v)
         except InvalidOperation:
-            return False
+            return "MALFORMED"
         exponent = amount.as_tuple().exponent
-        return amount.is_finite() and amount >= 0 and isinstance(exponent, int) and -exponent <= 4
+        if not (amount.is_finite() and amount >= 0 and isinstance(exponent, int) and -exponent <= 4):
+            return "MALFORMED"
+        if not quote_mentions_amount(quote, amount):
+            return "NOT_IN_QUOTE"
+        if not amount_has_currency_evidence(quote):
+            return "NO_CURRENCY_EVIDENCE"
+        return "CONFLICTING_AMOUNT" if evidence.amount_conflicts(amount, quote, text) else None
     if name == "currency":
-        return bool(_CURRENCY.match(v))
+        if not _CURRENCY.match(v):
+            return "MALFORMED"
+        if v not in evidence.ISO_4217_CODES:
+            return "CURRENCY_NOT_ALLOWED"  # a code-shaped value that is not a billing currency (ISO_4217_SOURCE)
+        return None if currency_is_evidenced(v, quote) else "CURRENCY_NOT_SHOWN"
     if name == "billing_cycle":
-        return v in BILLING_CYCLES
+        if v not in BILLING_CYCLES:
+            return "MALFORMED"
+        return None if evidence.period_is_evidenced(v, quote) else "NO_PERIOD_EVIDENCE"
     if name == "renewal_date":
         try:
-            date.fromisoformat(v)
+            day = date.fromisoformat(v)
         except ValueError:
-            return False
-        return len(v) == 10
-    return False
+            return "MALFORMED"
+        if len(v) != 10:
+            return "MALFORMED"
+        return evidence.renewal_date_problem(day, quote)
+    return "MALFORMED"
 
 
-def check_fields(raw: dict[str, Any], text: str) -> tuple[dict[str, ExtractedField | None], tuple[str, ...]]:
-    """Keep only well-formed fields whose quote is in ``text``. Returns (fields, dropped field names)."""
+def _check(raw: dict[str, Any], text: str) -> tuple[dict[str, ExtractedField | None], tuple[str, ...], tuple[str, ...]]:
     fields: dict[str, ExtractedField | None] = {}
     dropped: list[str] = []
+    reasons: list[str] = []
     for name in FIELDS:
         item = raw.get(name)
         if not isinstance(item, dict):
@@ -192,12 +259,25 @@ def check_fields(raw: dict[str, Any], text: str) -> tuple[dict[str, ExtractedFie
         value, quote = item.get("value"), item.get("quote")
         if name == "currency" and isinstance(value, str) and isinstance(quote, str):
             value = normalize_currency(value, quote)
-        if isinstance(value, str) and isinstance(quote, str) and _is_grounded(quote, text) and _value_is_valid(name, value, quote):
+        if not isinstance(value, str) or not isinstance(quote, str):
+            reason: str | None = "NOT_A_VALUE"
+        elif not _is_grounded(quote, text):
+            reason = "NOT_GROUNDED"
+        else:
+            reason = _problem(name, value, quote, text)
+        if reason is None:
             fields[name] = ExtractedField(value.strip(), quote.strip())
         else:
             fields[name] = None
             dropped.append(name)
-    return fields, tuple(dropped)
+            reasons.append(f"{name}:{reason}")
+    return fields, tuple(dropped), tuple(reasons)
+
+
+def check_fields(raw: dict[str, Any], text: str) -> tuple[dict[str, ExtractedField | None], tuple[str, ...]]:
+    """Keep only well-formed fields that their quote in ``text`` supports. Returns (fields, dropped field names)."""
+    fields, dropped, _ = _check(raw, text)
+    return fields, dropped
 
 
 def _user_message(text: str) -> str:
@@ -235,8 +315,8 @@ def extract_receipt(text: str, *, client: Any, model: str) -> DiscoveryResult:
 
     if raw["is_subscription_receipt"] is False:
         return DiscoveryResult("ABSTAINED", {name: None for name in FIELDS}, NOT_A_SUBSCRIPTION_RECEIPT, model, latency_ms)
-    fields, dropped = check_fields(raw, safe_text)
-    return DiscoveryResult("COMPLETED", fields, None, model, latency_ms, dropped)
+    fields, dropped, reasons = _check(raw, safe_text)
+    return DiscoveryResult("COMPLETED", fields, None, model, latency_ms, dropped, reasons)
 
 
 def discover(text: str, settings: Settings | None = None) -> DiscoveryResult:

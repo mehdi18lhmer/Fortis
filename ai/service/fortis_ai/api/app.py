@@ -243,8 +243,10 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             # Log the code and the request id only — never the receipt (ARCHITECTURE.md §13).
             log.warning("discovery request_id=%s failed: %s", request.request_id, error.code)
             raise HTTPException(status_code=503, detail=error.code) from None
-        log.info("discovery request_id=%s status=%s dropped=%s latency_ms=%s",
-                 request.request_id, result.status, ",".join(result.dropped) or "-", result.latency_ms)
+        # Field names and fixed reason codes only (discovery.DROP_REASONS): never a value or quote (§13).
+        log.info("discovery request_id=%s status=%s dropped=%s reasons=%s latency_ms=%s",
+                 request.request_id, result.status, ",".join(result.dropped) or "-",
+                 ",".join(result.drop_reasons) or "-", result.latency_ms)
         return ExtractResponse(
             request_id=request.request_id,
             status=result.status,
