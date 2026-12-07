@@ -6,7 +6,8 @@ model with anything:
 
 1. **Search** — the Research Agent loop plans web searches on the country's tax authority sites
    (``OFFICIAL_TAX_DOMAINS``). Only the country code goes in: never any user data. Then this code reads up to
-   ``MAX_PAGES`` of those official pages itself.
+   ``MAX_PAGES`` of those official pages itself, PDFs included (Morocco's rate is only in its tax code; the text is
+   extracted in a separate, time-limited process, see ``tools/page_fetch.py``).
 2. **Extract** — one strict-JSON call lists each VAT rate the results show, with its source URL and the exact
    text ("quote") that shows it.
 3. **Check (deterministic)** — a rate is kept only if its URL is one the search returned, its quote is in a result
@@ -62,6 +63,7 @@ MAX_EVIDENCE_CHARS = 16_000  # ~4,500 tokens: the extraction call must fit in th
 MAX_PAGES = 3
 PAGE_CHARS = 4_000
 PAGE_CONTEXT_LINES = 4  # lines kept above each percentage in the page excerpt sent to the model
+EXTRACTION_RESERVE_SECONDS = 30.0  # kept for the extraction model call when a PDF is read
 QUOTE_CONTEXT_CHARS = 200  # text just before a quote that may carry its VAT wording and rate kind
 MAX_RATE = Decimal("50")
 
@@ -201,15 +203,39 @@ def rate_with_vat_words(rate: Decimal, text: str, context_chars: int = QUOTE_CON
 
 
 def vat_excerpt(text: str, limit: int = PAGE_CHARS) -> str:
-    """Only the lines of a page that show a percentage, each with the few lines above it (keeps the call small)."""
+    """The passages of a page that show a percentage with VAT wording close above it (keeps the call small).
+
+    A long document (Morocco's 668-page tax code) has thousands of percentages, so the passages are ranked: first the
+    ones with the most VAT wording, then those that also say which rate it is (normal, reduced, digital services).
+    The chosen passages are given in page order. A page with no such passage gives its percentage lines, or its
+    first lines."""
     lines = [_collapse(line) for line in text.splitlines()]
     lines = [line for line in lines if line]
-    keep: set[int] = set()
+    percent = re.compile(r"\d" + _PERCENT + r"|٪\s?\d", re.I)
+    passages: list[tuple[int, int, int]] = []  # (score, first line, last line)
+    plain: set[int] = set()
     for i, line in enumerate(lines):
-        if re.search(r"\d" + _PERCENT + r"|٪\s?\d", line, re.I):
-            keep.update(range(max(0, i - PAGE_CONTEXT_LINES), i + 1))
-    chosen = [lines[i] for i in sorted(keep)] if keep else lines[:20]
-    return "\n".join(chosen)[:limit]
+        if not percent.search(line):
+            continue
+        first = max(0, i - PAGE_CONTEXT_LINES)
+        plain.update(range(first, i + 1))
+        window = " ".join(lines[first:i + 1])
+        vat_words = len(_VAT_WORDS.findall(window))
+        if vat_words:
+            kind = sum(1 for words in _KIND_WORDS.values() if words.search(window))
+            passages.append((vat_words + 2 * kind, first, i))
+    if not passages:
+        chosen = [lines[i] for i in sorted(plain)] if plain else lines[:20]
+        return "\n".join(chosen)[:limit]
+    keep: set[int] = set()
+    used = 0
+    for _, first, last in sorted(passages, key=lambda p: (-p[0], p[1])):
+        size = sum(len(lines[j]) + 1 for j in range(first, last + 1) if j not in keep)
+        if used + size > limit:
+            continue
+        keep.update(range(first, last + 1))
+        used += size
+    return "\n".join(lines[i] for i in sorted(keep))[:limit]
 
 
 def page_evidence(url: str, text: str) -> str:
@@ -221,8 +247,8 @@ def question(country: str, domains: tuple[str, ...]) -> str:
     sites = ", ".join(f"site:{d}" for d in domains)
     return (f"What VAT (value added tax) rates apply in {where} ({country})? In particular: the standard rate, and any rate "
             f"for electronic or digital services sold to consumers (streaming, software, apps). Search only the official "
-            f"tax authority sites ({sites}). Prefer web pages over PDF files: Fortis checks a rate again only on a web page. "
-            f"Answer only from pages you found.")
+            f"tax authority sites ({sites}); their tax code or other official PDFs count too. Answer only from pages you "
+            f"found.")
 
 
 def check_rates(
@@ -378,8 +404,8 @@ def lookup_rates(
 
 
 def lookup(country: str, settings: Settings | None = None) -> TaxLookupResult:
-    """Production entry point: Groq, the configured search provider and the real page fetcher, with the same time
-    budget as a price lookup."""
+    """Production entry point: Groq, the configured search provider and the real page fetcher (PDFs included), with
+    the VAT lookup's own time budget (``RESEARCH_TAX_DEADLINE_SECONDS``, default 200 s)."""
     from fortis_ai.llm.groq import groq_client
     from fortis_ai.tools.page_fetch import fetch_text
     from fortis_ai.tools.web_search import search_tools
@@ -388,10 +414,24 @@ def lookup(country: str, settings: Settings | None = None) -> TaxLookupResult:
     settings = settings or get_settings()
     if not tax_domains(country):
         return TaxLookupResult("COUNTRY_NOT_SUPPORTED", (), None, 0, 0, ())
-    deadline = Deadline(settings.research_lookup_deadline_seconds)
+    deadline = Deadline(settings.research_tax_deadline_seconds)
     client = groq_client(settings, timeout_seconds=research.LLM_CALL_SECONDS).with_options(max_retries=0)
+
+    def fetch(url: str, allowed: Callable[[str], bool]) -> str | None:
+        # Official PDFs are read too (Morocco's rate is only in its tax code), in the time the lookup can spare.
+        return fetch_text(url, allowed, accept_pdf=True, pdf_seconds=lambda: pdf_seconds(deadline))
+
     return lookup_rates(country, client=client, tools=search_tools(settings), model=settings.model_for(research.ROLE),
-                        fetch=lambda url, allowed: fetch_text(url, allowed), deadline=deadline)
+                        fetch=fetch, deadline=deadline)
+
+
+def pdf_seconds(deadline: Deadline) -> float:
+    """How long one PDF's text extraction may take: at most ``PDF_SECONDS``, and never the time the extraction model
+    call needs after the pages are read (``EXTRACTION_RESERVE_SECONDS``, which also covers the extraction process's
+    kill grace). Zero means a PDF is not read."""
+    from fortis_ai.tools.page_fetch import PDF_KILL_GRACE_SECONDS, PDF_SECONDS
+    spare = deadline.remaining() - EXTRACTION_RESERVE_SECONDS - PDF_KILL_GRACE_SECONDS
+    return max(0.0, min(PDF_SECONDS, spare))
 
 
 __all__ = ["OFFICIAL_TAX_DOMAINS", "RATE_KINDS", "RATE_LIMIT_MAX_WAIT_SECONDS", "TAX_DOMAINS_VERSION", "TaxFinding",

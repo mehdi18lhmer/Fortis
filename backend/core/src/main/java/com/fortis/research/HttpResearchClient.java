@@ -16,12 +16,17 @@ import com.fortis.common.ai.AiServiceHttp;
 public class HttpResearchClient implements ResearchClient {
 
     private final AiServiceHttp http;
+    private final AiServiceHttp taxHttp;
 
     public HttpResearchClient(
             @Value("${fortis.ai.base-url}") String baseUrl,
             @Value("${fortis.ai.service-token:}") String serviceToken,
-            @Value("${fortis.research.lookup-timeout:PT150S}") Duration timeout) {
+            @Value("${fortis.research.lookup-timeout:PT150S}") Duration timeout,
+            @Value("${fortis.research.tax-lookup-timeout:PT240S}") Duration taxTimeout) {
         this.http = new AiServiceHttp(baseUrl, serviceToken, timeout);
+        // Longer: the VAT lookup may read a tax code PDF (its own budget is 200 s on the AI service, ADR 0017). Still
+        // below the worker's 5-minute lease, so a slow lookup is never run twice at once.
+        this.taxHttp = new AiServiceHttp(baseUrl, serviceToken, taxTimeout);
     }
 
     @Override
@@ -37,7 +42,7 @@ public class HttpResearchClient implements ResearchClient {
 
     @Override
     public TaxLookupResponse taxLookup(TaxLookupRequest request) {
-        TaxLookupResponse response = http.post("/v1/research/tax-lookup", request, TaxLookupResponse.class);
+        TaxLookupResponse response = taxHttp.post("/v1/research/tax-lookup", request, TaxLookupResponse.class);
         if (response.status() == null || response.findings() == null
                 || !LookupRequest.SCHEMA_VERSION.equals(response.schemaVersion())
                 || !request.requestId().equals(response.requestId())) {
