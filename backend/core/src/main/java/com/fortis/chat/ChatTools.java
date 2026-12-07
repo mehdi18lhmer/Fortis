@@ -101,7 +101,8 @@ public class ChatTools {
     public Map<String, Object> run(UUID userId, String name, Map<String, Object> arguments) {
         Map<String, Object> args = arguments == null ? Map.of() : arguments;
         return switch (name) {
-            case GET_SUBSCRIPTIONS -> Map.of("subscriptions", all(userId).stream().map(ChatTools::card).toList());
+            case GET_SUBSCRIPTIONS -> Map.of("subscriptions", byMonthlyCost(all(userId)).stream().map(ChatTools::card).toList(),
+                    "order", "Most expensive per month first (monthly equivalent, per currency); unknown amounts last.");
             case GET_RENEWAL_CANDIDATES -> renewals(userId, args.get("within_days"));
             case GET_VALUE_ASSESSMENT -> valueAssessment(userId, args.get("subscription_id"));
             case GET_RECOMMENDATIONS -> Map.of("recommendations",
@@ -150,17 +151,40 @@ public class ChatTools {
     }
 
     /**
+     * Subscriptions ordered from the highest monthly equivalent to the lowest (amounts compared exactly with
+     * BigDecimal; currencies are never compared with each other, they are grouped by currency name). Unknown
+     * amounts come last. The model must never rank prices itself: seen live (2026-12-07), asked "which is the
+     * most expensive?", it picked a yearly plan (1299.00 MAD/year = 108.25/month) over a 110.00 MAD monthly one.
+     */
+    static List<SubscriptionView> byMonthlyCost(List<SubscriptionView> subs) {
+        Comparator<SubscriptionView> order = Comparator
+                .comparing((SubscriptionView s) -> monthlyOf(s) == null)
+                .thenComparing(s -> s.monthlyEquivalent() == null || s.monthlyEquivalent().currency() == null
+                        ? "" : s.monthlyEquivalent().currency())
+                .thenComparing(ChatTools::monthlyOf, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(s -> s.merchant() == null ? "" : s.merchant());
+        return subs.stream().sorted(order).toList();
+    }
+
+    private static BigDecimal monthlyOf(SubscriptionView s) {
+        return s.monthlyEquivalent() == null || s.monthlyEquivalent().currency() == null
+                ? null : decimal(s.monthlyEquivalent().amount());
+    }
+
+    /**
      * Monthly and yearly totals of the active subscriptions, ONE TOTAL PER CURRENCY (never converted or
      * mixed), added exactly with BigDecimal from the Financial Analyzer's monthly equivalents. A
      * subscription without a monthly equivalent (unknown amount or cycle) is listed as not counted, so
-     * the answer can say the total is incomplete.
+     * the answer can say the total is incomplete. Each currency also lists its subscriptions from the
+     * highest monthly cost to the lowest, so "most / least expensive" is read, never computed.
      */
     static Map<String, Object> financialSummary(List<SubscriptionView> subs) {
         Map<String, BigDecimal> monthly = new TreeMap<>();
         Map<String, Integer> counts = new TreeMap<>();
+        Map<String, List<Map<String, Object>>> ranked = new TreeMap<>();
         List<String> notCounted = new java.util.ArrayList<>();
         int active = 0;
-        for (SubscriptionView s : subs) {
+        for (SubscriptionView s : byMonthlyCost(subs)) {
             if (ENDED.contains(s.state())) {
                 continue;
             }
@@ -172,17 +196,37 @@ public class ChatTools {
             }
             monthly.merge(s.monthlyEquivalent().currency(), amount, BigDecimal::add);
             counts.merge(s.monthlyEquivalent().currency(), 1, Integer::sum);
+            ranked.computeIfAbsent(s.monthlyEquivalent().currency(), c -> new java.util.ArrayList<>())
+                    .add(map("merchant", s.merchant(), "plan", s.plan(), "monthly", money(amount),
+                            "price", s.price() == null ? null : map("amount", s.price().amount(),
+                                    "billingCycle", s.price().billingCycle())));
         }
         List<Map<String, Object>> totals = monthly.entrySet().stream()
                 .map(e -> map("currency", e.getKey(),
                         "monthly", money(e.getValue()),
                         "yearly", money(e.getValue().multiply(BigDecimal.valueOf(12))),
-                        "subscriptions", counts.get(e.getKey())))
+                        "subscriptions", counts.get(e.getKey()),
+                        "byMonthlyCost", ranked.get(e.getKey())))
+                .toList();
+        List<Map<String, Object>> overlaps = com.fortis.subscriptions.Overlaps.find(subs).stream()
+                .map(o -> map("kind", o.kind(), "job", o.job(),
+                        "subscriptions", o.members().stream()
+                                .map(m -> map("merchant", m.merchant(), "plan", m.plan(), "monthly", m.monthly(),
+                                        "currency", m.currency()))
+                                .toList(),
+                        "monthlyTogether", o.monthlyTotals(),
+                        "togetherIsComplete", o.totalComplete()))
                 .toList();
         return map("activeSubscriptions", active,
                 "totalsByCurrency", totals,
                 "notCounted", notCounted,
-                "note", "Totals are per currency and never converted. notCounted have no known monthly amount.");
+                "overlaps", overlaps,
+                "overlapNote", "overlaps lists subscriptions that may do the same job (Fortis's fixed list of "
+                        + com.fortis.subscriptions.ServiceCategories.VERSION + "), or several plans of one service. "
+                        + "It is only possible: Fortis cannot see who uses each one, only the user knows. Empty = none found among known services.",
+                "note", "Totals are per currency and never converted. notCounted have no known monthly amount. "
+                        + "byMonthlyCost lists each currency's subscriptions from the highest monthly cost to the lowest: "
+                        + "the first is the most expensive per month. A yearly price is one payment a year, not a monthly cost.");
     }
 
     private static BigDecimal decimal(String amount) {

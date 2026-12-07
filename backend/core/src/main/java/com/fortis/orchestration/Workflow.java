@@ -22,7 +22,7 @@ public enum Workflow {
             Step.gate("USER_REVIEW"),
             Step.job("ANALYSIS", OutboxEvent.EventTypes.ANALYSIS_REQUESTED)),
 
-    /** Deterministic analysis + value assessment + reminders for one user (daily, questionnaire). */
+    /** Deterministic analysis + value assessment + reminders + overlap notices for one user (daily, questionnaire). */
     ANALYSIS(Step.job("ANALYSIS", OutboxEvent.EventTypes.ANALYSIS_REQUESTED)),
 
     /** Official price lookup by the Research Agent (ADR 0007). */

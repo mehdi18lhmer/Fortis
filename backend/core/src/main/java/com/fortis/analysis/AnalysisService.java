@@ -23,6 +23,9 @@ import com.fortis.recommendations.RecommendationService;
 import com.fortis.reminders.ReminderRepository;
 import com.fortis.reminders.ReminderService;
 import com.fortis.reminders.ReminderPreferenceRepository;
+import com.fortis.notifications.NotificationRepository;
+import com.fortis.subscriptions.Overlaps;
+import com.fortis.subscriptions.SubscriptionQueryRepository;
 import com.fortis.subscriptions.SubscriptionRepository;
 import com.fortis.subscriptions.SubscriptionRepository.ForAnalysis;
 import com.fortis.users.UserRepository;
@@ -40,6 +43,8 @@ import com.fortis.users.UserRepository;
  *                         + cancel the queued reminders that are no longer right
  *                         + STEP B: one value_assessments row + one recommendation per subscription
  *                           (the agent's validated text, else the template) + its agent_runs row
+ *                         + STEP C: an in-app notice for each new group of subscriptions that may do the
+ *                           same job (Overlaps; a fixed category list, no model)
  *
  * Same shape as DiscoveryService: the HTTP call is outside the transaction, the writes are inside.
  */
@@ -61,13 +66,16 @@ public class AnalysisService {
     private final ValueAssessmentRepository assessments;
     private final RecommendationService recommendations;
     private final RecommendationAgent recommendationAgent;
+    private final SubscriptionQueryRepository subscriptionViews;
+    private final NotificationRepository notifications;
 
     public AnalysisService(SubscriptionRepository subscriptions, ReminderRepository reminders,
             ReminderService reminderService, ReminderPreferenceRepository reminderPreferences,
             AnalysisRunRepository runs, AnalysisRequestBuilder builder,
             AnalysisClient client, UserRepository users, TransactionTemplate transaction, Clock clock,
             ValueClient valueClient, QuestionnaireRepository questionnaires, ValueAssessmentRepository assessments,
-            RecommendationService recommendations, RecommendationAgent recommendationAgent) {
+            RecommendationService recommendations, RecommendationAgent recommendationAgent,
+            SubscriptionQueryRepository subscriptionViews, NotificationRepository notifications) {
         this.subscriptions = subscriptions;
         this.reminders = reminders;
         this.reminderService = reminderService;
@@ -83,6 +91,8 @@ public class AnalysisService {
         this.assessments = assessments;
         this.recommendations = recommendations;
         this.recommendationAgent = recommendationAgent;
+        this.subscriptionViews = subscriptionViews;
+        this.notifications = notifications;
     }
 
     /** What happened (for logs and tests). */
@@ -153,6 +163,11 @@ public class AnalysisService {
                 }
             }
             int assessed = storeValue(userId, runId, value, subs, answers, proposals, now);
+            // STEP C: subscriptions that may do the same job → one in-app notice per new group (deterministic,
+            // ServiceCategories list; never advice to cancel).
+            for (Overlaps.Overlap overlap : Overlaps.find(subscriptionViews.findAll(userId, asOf))) {
+                notifications.recordOverlap(userId, overlap, now);
+            }
             return new Outcome(response.status(), queued, cancelled, assessed);
         });
     }

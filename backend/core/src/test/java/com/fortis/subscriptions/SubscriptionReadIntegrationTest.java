@@ -126,6 +126,28 @@ class SubscriptionReadIntegrationTest {
     }
 
     @Test
+    void overlapsListMyServicesThatMayDoTheSameJobAndNoOneElses() throws Exception {
+        subscription("Deezer", "64.99", "MAD", "MONTHLY", SOON, "STATED_ON_EVIDENCE"); // no analysis yet: monthly unknown
+
+        mvc.perform(get("/v1/subscriptions/overlaps").with(TestUsers.as(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mappingVersion").value(ServiceCategories.VERSION))
+                .andExpect(jsonPath("$.overlaps.length()").value(1))
+                .andExpect(jsonPath("$.overlaps[0].kind").value("SAME_JOB"))
+                .andExpect(jsonPath("$.overlaps[0].category").value("MUSIC_STREAMING"))
+                .andExpect(jsonPath("$.overlaps[0].job").value("music streaming"))
+                .andExpect(jsonPath("$.overlaps[0].members.length()").value(2))
+                // Only Spotify's monthly amount is known, so the total is a minimum and says so.
+                .andExpect(jsonPath("$.overlaps[0].monthlyTotals[0].monthly").value("59.99"))
+                .andExpect(jsonPath("$.overlaps[0].totalComplete").value(false));
+
+        UUID stranger = TestUsers.create(jdbc);
+        mvc.perform(get("/v1/subscriptions/overlaps").with(TestUsers.as(stranger)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overlaps.length()").value(0));
+    }
+
+    @Test
     void oneCard() throws Exception {
         mvc.perform(get("/v1/subscriptions/" + spotify).with(TestUsers.as(user)))
                 .andExpect(status().isOk())
