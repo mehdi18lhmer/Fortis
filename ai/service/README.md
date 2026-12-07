@@ -128,6 +128,7 @@ No chain runs automatically yet, and there is no Python orchestrator. Spring Boo
 
 - **Price lookup time budget:** `RESEARCH_LOOKUP_DEADLINE_SECONDS` (default 120 s, 10–140 s, below the backend's 150 s timeout).
 - **VAT lookup time budget:** `RESEARCH_TAX_DEADLINE_SECONDS` (default 200 s, 10–230 s, below the backend's 240 s timeout). Longer, because it may read a tax code PDF (ADR 0017).
+- **News lookup** (`POST /v1/research/news`, ADR 0018) uses the price lookup's budget. It reads no page: only search results, with their own titles and dates. Articles are context, never billing facts.
   - It is checked before each Groq call, search round and page fetch; the lookup then answers 503 `LOOKUP_DEADLINE_EXCEEDED`, and the backend retries.
   - Groq SDK retries are off for lookups. Exa requests time out after 10 s (`EXA_TIMEOUT_SECONDS`; exa-py's default is 600 s), like SearXNG and page fetches.
   - A step already running is not interrupted, and these timeouts apply per connect and per read, not per request. Time spent queued in the web server before the handler starts is not counted. So this is a budget, not a hard limit or an end-to-end deadline.

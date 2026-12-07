@@ -44,7 +44,7 @@ from fortis_ai.agents.price_lookup import (
     ResearchUnavailable,
     _collapse,
     _create_waiting_once,
-    _llm_failure_code,
+    llm_unavailable,
     _normalize_url,
     blocks_for,
     host_is_official,
@@ -342,7 +342,7 @@ def lookup_rates(
     except MissingCredentialError:
         raise
     except Exception as error:
-        raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
+        raise llm_unavailable(error, deadline) from error
     evidence = tuple(e for e in answer.evidence if e and not e.startswith("Error:"))
     if not evidence:
         if answer.evidence:
@@ -383,7 +383,7 @@ def lookup_rates(
             request["timeout"] = deadline.timeout(research.LLM_CALL_SECONDS)
         completion = _create_waiting_once(client, request, deadline, sleep)
     except Exception as error:
-        raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
+        raise llm_unavailable(error, deadline) from error
     try:
         raw = json.loads(completion.choices[0].message.content or "")
     except (AttributeError, IndexError, TypeError, ValueError) as error:

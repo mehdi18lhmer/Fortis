@@ -825,6 +825,32 @@
     "vatDigital": "VAT on digital services ({{country}}): {{rate}}%, from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
     "startError": "The check couldn’t start. Try again."
   },
+  "news": {
+    "title": "News",
+    "notChecked": "Fortis can look for recent news about {{provider}} on its own site and on established news sites.",
+    "checking": "Looking for recent news… this can take a minute.",
+    "waiting": "Today’s AI limit is reached. The search is queued and will run by itself when it resets; you can leave this screen.",
+    "notSupported": "News isn’t available for {{provider}} yet.",
+    "failed": "The last search didn’t finish. You can try again.",
+    "found": "Recent news about {{provider}}:",
+    "none": "No recent news found (searched {{date}}).",
+    "providersSite": "provider’s site",
+    "open": "Open “{{title}}” on {{site}}",
+    "contextOnly": "For context only: news isn’t an official price and doesn’t change your bill.",
+    "start": "Find news",
+    "again": "Search again",
+    "tooMany": "Too many searches in the last hour. Try again later.",
+    "startError": "The search couldn’t start. Try again.",
+    "topic": {
+      "PRICE": "Prices",
+      "PLANS": "Plans",
+      "FEATURES": "Features",
+      "ACCOUNT_SHARING": "Account sharing",
+      "AVAILABILITY": "Availability",
+      "OUTAGE_OR_SECURITY": "Outage or security",
+      "OTHER": "News"
+    }
+  },
   "chat": {
     "title": "Ask Fori",
     "hello": "Hi, I'm Fori!",

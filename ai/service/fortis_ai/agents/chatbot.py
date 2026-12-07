@@ -33,7 +33,7 @@ from fortis_ai.config import Settings, get_settings
 from fortis_ai.llm.groq import rate_limit_wait as groq_rate_limit_wait
 
 ROLE = "chat"
-PROMPT_VERSION = "chat-prompt-v9"
+PROMPT_VERSION = "chat-prompt-v10"
 AGENT_VERSION = "chatbot-agent-0.1.0"
 
 MAX_ANSWER_CHARS = 4_000
@@ -95,6 +95,17 @@ TOOLS: dict[str, dict[str, Any]] = {
             "additionalProperties": False,
         },
     },
+    "get_subscription_news": {
+        "description": "Recent news Fortis found about a subscription's provider (last 90 days): each article's title, "
+        "source site, publication date, topic and a short quote. Use it for questions about news, announcements or "
+        "what is happening with a service. It is context only: never an official price and never the user's bill.",
+        "parameters": {
+            "type": "object",
+            "properties": {"subscription_id": {"type": "string", "description": "id from get_subscriptions"}},
+            "required": ["subscription_id"],
+            "additionalProperties": False,
+        },
+    },
     "get_financial_summary": {
         "description": "Totals of the user's active subscriptions: monthly and yearly, one total per currency "
         "(never converted), and the subscriptions not counted because their amount or cycle is unknown. "
@@ -129,7 +140,7 @@ SYSTEM_PROMPT = "\n".join(
         "- Answer only questions about the user's subscriptions, renewals, costs, value assessments and Fortis suggestions.",
         "- You are Fori, the face of Fortis's agents. Each topic has its tool: subscriptions and totals, renewals, value "
         "(get_value_assessment, per subscription), verified official prices and the country's VAT (research_plan_options, per subscription), "
-        "receipts waiting for review (get_pending_discoveries), suggestions (get_recommendations), what the agents did "
+        "recent news about a provider (get_subscription_news, per subscription), receipts waiting for review (get_pending_discoveries), suggestions (get_recommendations), what the agents did "
         "lately (get_agent_activity), and observed activity and coverage (get_usage_summary; omit subscription_id for the account overview).",
         "- Usage is only observed activity on selected connected devices. Missing days are unknown, not zero. "
         "Never add device totals or infer that activity proves a paid plan or makes it good or poor value.",
@@ -163,6 +174,10 @@ SYSTEM_PROMPT = "\n".join(
         "or the rate for digital services, the tax authority site and the check date. If countryVat is null, say Fortis "
         "has no verified VAT rate for the country; never give a rate from memory. Never work out how much VAT is inside "
         "a price, never say whether the user's price includes VAT, and never say a price difference is due to VAT.",
+        "- News comes only from get_subscription_news. For each article you mention give the source site and the "
+        "publication date, and say only what its quote says. News is context: never call it official, never take a price "
+        "or amount from it, never say it changes the user's bill, and never tell the user to cancel because of it. If "
+        "there are no articles, say Fortis found no recent news; never give news from memory.",
         "- If the data needed is missing, say so plainly. Never guess.",
         "- A value assessment comes only from get_value_assessment. Repeat it; never make your own judgment of value.",
         "  If it is withheld, say that Fortis has no assessment for it yet.",
@@ -261,6 +276,19 @@ def _vat_ungrounded(answer: str, rounds: tuple[ToolRound, ...]) -> bool:
     return False
 
 
+# News words (en/fr/ar). News comes only from get_subscription_news (ADR 0018). "Good news" is a figure of speech.
+_NEWS = re.compile(
+    r"\bnews\b|\bheadlines?\b|\bactualit[ée]s?\b|أخبار|الأخبار"
+    r"|\b(?:reports?|reported|announces?|announced)\s+that\b|\b(?:annonce|rapporte|a\s+annoncé)\s+que\b",
+    re.IGNORECASE,
+)
+_FIGURE_OF_SPEECH = re.compile(r"\b(?:good|great|bad|the\s+good|the\s+bad)\s+news\b", re.IGNORECASE)
+
+
+def _news_articles(rounds: tuple[ToolRound, ...]) -> list[dict[str, Any]]:
+    return [a for c in _results(rounds, "get_subscription_news") for a in c.get("articles") or [] if isinstance(a, dict)]
+
+
 _SUGGESTION = re.compile(
     r"\b(?:recommend\w*|suggest\w*)\b|\b(?:recommand\w*|sugg[eè]r\w*|conseill\w*)\b|(?:أنصح|ننصح|نوصي|توصي|توصية|اقتراح|نقترح)",
     re.IGNORECASE,
@@ -285,10 +313,13 @@ def ungrounded_topics(answer: str, rounds: tuple[ToolRound, ...]) -> list[str]:
         found.append("OVERLAP")
     # "Changed" and "has not changed" both need the field (null = no change seen); invented amounts are caught by the
     # money check, which needs every amount in a tool result.
+    # A news article about prices (topic PRICE) may be reported as news; its amounts still never count as facts.
     if _PRICE_CHANGE.search(answer) and not any(
         "latestOfficialPriceChange" in c for c in _results(rounds, "research_plan_options")
-    ):
+    ) and not any(a.get("topic") == "PRICE" for a in _news_articles(rounds)):
         found.append("PRICE_CHANGE")
+    if _NEWS.search(_FIGURE_OF_SPEECH.sub("", answer)) and not _results(rounds, "get_subscription_news"):
+        found.append("NEWS")
     if _vat_ungrounded(answer, rounds):
         found.append("VAT")
     return found

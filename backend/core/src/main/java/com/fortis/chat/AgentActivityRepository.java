@@ -27,7 +27,7 @@ public class AgentActivityRepository {
     }
 
     /**
-     * @param about the provider (PRICE_CHECK) or proposed merchant (RECEIPT), else null
+     * @param about the provider (PRICE_CHECK, NEWS_CHECK) or proposed merchant (RECEIPT), else null
      */
     public record Run(String workflow, String trigger, String status, String currentStep, String outcome, String about,
             Instant startedAt, Instant finishedAt) {
@@ -39,6 +39,7 @@ public class AgentActivityRepository {
                         SELECT r.workflow, r.trigger, r.status, r.current_step, r.outcome, r.started_at, r.finished_at,
                                CASE r.workflow
                                  WHEN 'PRICE_CHECK' THEN (SELECT l.provider_name FROM research_lookups l WHERE l.id = r.subject_id)
+                                 WHEN 'NEWS_CHECK' THEN (SELECT n.provider_name FROM news_checks n WHERE n.id = r.subject_id)
                                  WHEN 'RECEIPT' THEN (SELECT d.proposed_fields_json ->> 'merchant' FROM discovery_candidates d
                                                        WHERE d.user_id = r.user_id AND d.evidence_id = r.subject_id
                                                        ORDER BY d.created_at DESC LIMIT 1)
