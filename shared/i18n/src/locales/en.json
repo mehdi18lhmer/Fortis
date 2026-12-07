@@ -868,7 +868,8 @@
       "done": "Official prices for {{provider}} checked.",
       "failed": "The price check for {{provider}} didn't finish. Please try again later.",
       "rateLimited": "Too many price checks in the last hour. Please try again later.",
-      "followUp": "What are the official prices for {{provider}}?"
+      "followUp": "What are the official prices for {{provider}}?",
+      "agent": "Research agent"
     },
     "call": {
       "start": "Call Fori",
@@ -887,17 +888,27 @@
       "rateLimited": "You've started a lot of calls this hour. Please try again later.",
       "micDenied": "Fortis needs the microphone for a call. You can allow it in Settings.",
       "failed": "The call didn't work this time. You can type your question."
-    }
+    },
+    "status": {
+      "ready": "Here to help",
+      "reading": "Reading your data",
+      "checking": "Checking official prices"
+    },
+    "menu": "Chat options",
+    "menuClose": "Close chat"
   },
   "experience": {
     "welcomeEyebrow": "YOUR SUBSCRIPTIONS, SIMPLIFIED",
-    "welcomeTitle": "Meet Fori.\nA little clarity, every day.",
+    "welcomeTitle": "Meet Fori.\nA little *clarity*,\nevery day.",
     "welcomeBody": "Ask about your subscriptions, understand your spending, or talk things through. I’m here to help you see the whole picture.",
     "letsChat": "Let’s chat",
     "youDecide": "Helpful answers. Your decisions.",
     "waitTitle": "Fori is on it…",
     "waitBody": "A little patience. A clearer picture.",
     "voiceCall": "VOICE CALL",
+    "callListening": "Fori is listening",
+    "talkVoice": "Talk with Fori",
+    "talkVoiceHint": "Voice to voice, like a phone call",
     "voicePrivacy": "Your microphone is used only during this call.",
     "captionHint": "Live captions appear here as you speak.",
     "captions": "Show live captions",
@@ -927,12 +938,13 @@
     "ratingSaveError": "Your rating could not be saved. Please try again.",
     "done": "Done",
     "saveRating": "Save my rating",
-    "authTitle": "Less guessing.\nMore clarity.",
+    "authTitle": "Less guessing.\n*More* clarity.",
     "authBody": "Your subscriptions, brought together. With a little help from Fori.",
     "authEmail": "Continue with email",
     "authSignIn": "Already have an account? Sign in",
     "authForm": "Log in or sign up",
     "privacyLink": "Privacy & your data",
-    "rateChat": "Rate your chat"
+    "rateChat": "Rate your chat",
+    "privacyEyebrow": "PRIVACY"
   }
 }

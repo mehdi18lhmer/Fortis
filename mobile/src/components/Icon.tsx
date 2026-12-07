@@ -16,6 +16,8 @@ const ICONS = {
   arrowRight: [{ d: "M5 12h14M13 6l6 6-6 6" }],
   arrowLeft: [{ d: "M19 12H5M11 6l-6 6 6 6" }],
   arrowUpRight: [{ d: "M7 17 17 7M8 7h9v9" }],
+  arrowUp: [{ d: "M12 19V5M6 11l6-6 6 6" }],
+  menu: [{ d: "M4 9h16M4 15h16" }],
   sparkle: [{ d: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" }],
   mail: [{ rect: [3, 5, 18, 14, 2] }, { d: "m3 7 9 6 9-6" }],
   file: [{ d: "M14 3H6v18h12V7z" }, { d: "M14 3v4h4" }],
