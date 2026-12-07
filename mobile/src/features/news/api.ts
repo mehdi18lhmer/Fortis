@@ -4,7 +4,8 @@
 import { apiGet, apiSend, type ApiSession } from "../../api/client";
 import type { Translate } from "../account-subscriptions/labels";
 
-export type NewsStatus = "NOT_CHECKED" | "CHECKING" | "DONE" | "NOT_SUPPORTED" | "FAILED";
+/** WAITING: queued until the AI's daily limit resets (hours, not seconds); the server runs it by itself. */
+export type NewsStatus = "NOT_CHECKED" | "CHECKING" | "WAITING" | "DONE" | "NOT_SUPPORTED" | "FAILED";
 export type NewsTopic = "PRICE" | "PLANS" | "FEATURES" | "ACCOUNT_SHARING" | "AVAILABILITY" | "OUTAGE_OR_SECURITY" | "OTHER";
 
 export interface ApiNewsItem {
@@ -49,6 +50,7 @@ export function statusText(news: ApiNews, t: Translate, day: (iso: string) => st
   switch (news.status) {
     case "NOT_CHECKED": return t("news.notChecked", { provider: news.provider });
     case "CHECKING": return t("news.checking");
+    case "WAITING": return t("news.waiting");
     case "NOT_SUPPORTED": return t("news.notSupported", { provider: news.provider });
     case "FAILED": return t("news.failed");
     case "DONE":

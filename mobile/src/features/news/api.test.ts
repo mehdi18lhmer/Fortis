@@ -21,6 +21,7 @@ describe("news labels", () => {
     expect(statusText(news({ items: [] }), t, day)).toContain("day(2026-12-07T10:00:00Z)");
     expect(statusText(news({ status: "NOT_SUPPORTED" }), t, day)).toContain("Netflix");
     expect(statusText(news({ status: "FAILED" }), t, day)).toBe("news.failed");
+    expect(statusText(news({ status: "WAITING" }), t, day)).toBe("news.waiting");
   });
 
   it("lets a search start when none ran, it failed, or the last one is old enough to search again", () => {
@@ -28,6 +29,7 @@ describe("news labels", () => {
     expect(canStart(news({ status: "NOT_CHECKED", checkedAt: null }), checked)).toBe(true);
     expect(canStart(news({ status: "FAILED" }), checked)).toBe(true);
     expect(canStart(news({ status: "CHECKING" }), checked)).toBe(false);
+    expect(canStart(news({ status: "WAITING" }), checked)).toBe(false); // already queued; it runs by itself
     expect(canStart(news({ status: "NOT_SUPPORTED" }), checked)).toBe(false);
     expect(canStart(news({}), checked + 60_000)).toBe(false);
     expect(canStart(news({}), checked + SEARCH_AGAIN_AFTER_MS + 60_000)).toBe(true);

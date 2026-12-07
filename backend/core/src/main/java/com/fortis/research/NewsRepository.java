@@ -62,6 +62,18 @@ public class NewsRepository {
                 .param("id", id).query(NewsRepository::check).optional();
     }
 
+    /**
+     * True while the check's job waits for the model's daily budget (its last attempt got HTTP 429 from the AI service;
+     * ADR 0018 decision 8): it will run by itself later, not in the next minute.
+     */
+    public boolean waitingForQuota(UUID checkId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM outbox_events
+                                        WHERE idempotency_key = :key AND processed_at IS NULL AND error_status = 'AI_HTTP_429')
+                        """)
+                .param("key", "news-check:" + checkId).query(Boolean.class).single();
+    }
+
     public int requestsSince(UUID userId, Instant since) {
         return jdbc.sql("SELECT count(*) FROM news_checks WHERE requested_by = :u AND requested_at > :t")
                 .param("u", userId).param("t", Timestamp.from(since)).query(Integer.class).single();

@@ -331,7 +331,8 @@ public class ChatTools {
                         + "not more. News is context only: it is not an official price, not the user's bill and not a "
                         + "reason to cancel. Never take an amount from an article. An empty list means Fortis found no "
                         + "recent news; if checkStatus is NOT_CHECKED or FAILED say the user can check news on the "
-                        + "subscription's screen.");
+                        + "subscription's screen. WAITING means the search is queued until Fortis's daily AI limit "
+                        + "resets and will run by itself; say so.");
     }
 
     private static String host(String url) {

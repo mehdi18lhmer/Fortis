@@ -50,6 +50,7 @@
    - `AiServiceHttp` keeps that header, and `ResearchWorker` / `NewsWorker` schedule the next attempt no sooner than it, kept within 5 min–6 h (30 min without a header).
    - **A quota wait is not a failed attempt** (`JdbcOutbox.postpone`). The first version counted each wait as one of the 3 attempts, and the second live test showed the result: the check was marked `FAILED` after about 25 minutes (20:26, 20:33, 20:49 UTC) although nothing was wrong with it. Now the check stays queued and runs by itself when the budget is back.
    - It is bounded by age instead of attempts: a job still waiting **24 hours** after it was created is given up (`FAILED`, error `AI_HTTP_429`), so nothing waits forever. Other failures keep the normal backoff and the 3-attempt limit.
+   - While a news check waits like this, `GET /v1/subscriptions/{id}/news` answers `WAITING`, not `CHECKING`. The app says the search is queued until the AI's daily limit resets and stops polling, instead of "this can take a minute" for hours. Fori's tool note says the same. (The price and VAT cards still show "checking" in that case; a follow-up.)
 
 ## Consequences
 

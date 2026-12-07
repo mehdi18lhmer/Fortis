@@ -106,7 +106,7 @@ public class NewsService {
         Optional<NewsRepository.Check> latest = news.latest(key.get(), country);
         Optional<NewsRepository.Check> answered = news.latestAnswered(key.get(), country);
         String status = latest.isEmpty() ? "NOT_CHECKED"
-                : latest.get().queued() ? "CHECKING"
+                : latest.get().queued() ? (news.waitingForQuota(latest.get().id()) ? "WAITING" : "CHECKING")
                 : "FAILED".equals(latest.get().status()) ? "FAILED"
                 : "DONE";
         var since = now.minus(maxAge).atOffset(ZoneOffset.UTC).toLocalDate();

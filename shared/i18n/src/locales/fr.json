@@ -829,6 +829,7 @@
     "title": "Actualités",
     "notChecked": "Fortis peut chercher les actualités récentes de {{provider}} sur son propre site et sur des sites d’information reconnus.",
     "checking": "Recherche des actualités récentes… cela peut prendre une minute.",
+    "waiting": "La limite quotidienne de l’IA est atteinte. La recherche est en file d’attente et se lancera d’elle-même à sa réinitialisation ; vous pouvez quitter cet écran.",
     "notSupported": "Les actualités ne sont pas encore disponibles pour {{provider}}.",
     "failed": "La dernière recherche n’a pas abouti. Vous pouvez réessayer.",
     "found": "Actualités récentes de {{provider}} :",

@@ -213,8 +213,10 @@ class NewsIntegrationTest {
                         SELECT available_at FROM outbox_events WHERE event_type = 'NEWS_CHECK_REQUESTED' AND processed_at IS NULL
                          ORDER BY created_at DESC LIMIT 1""").query(java.sql.Timestamp.class).single().toInstant();
         assertThat(next).isAfter(clock.instant().plus(java.time.Duration.ofMinutes(59)));
-        // Still queued (not FAILED): the check runs again when the day's budget is back.
+        // Still queued (not FAILED): the check runs again when the day's budget is back. The app is told it waits.
         assertThat(news.latest(key, "MA").orElseThrow().status()).isEqualTo("QUEUED");
+        mvc.perform(get("/v1/subscriptions/" + sub + "/news").with(TestUsers.as(user)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WAITING"));
 
         // A wait for the daily budget is not a failed attempt: more waits than MAX_ATTEMPTS still leave it queued.
         for (int wait = 0; wait < NewsWorker.MAX_ATTEMPTS + 1; wait++) {
