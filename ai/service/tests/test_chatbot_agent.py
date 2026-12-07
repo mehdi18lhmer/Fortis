@@ -422,3 +422,32 @@ def test_other_errors_are_not_retried():
 def test_the_prompt_says_to_rank_costs_with_by_monthly_cost():
     assert "byMonthlyCost" in SYSTEM_PROMPT
     assert "Never rank or compare amounts yourself" in SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("answer", [
+    "Spotify and Deezer overlap: both are music streaming.",
+    "Spotify and Deezer do the same job.",
+    "You have a duplicate Netflix plan.",
+    "Spotify et Deezer font doublon.",
+    "Spotify et Deezer ont le même rôle.",
+    "سبوتيفاي وديزر لهما نفس الدور",
+])
+def test_an_overlap_needs_the_overlaps_from_the_financial_summary(answer):
+    # Which services do the same job comes from Fortis's fixed category list, never from the model.
+    assert ungrounded_topics(answer, (SUBS,)) == ["OVERLAP"]
+    summary = _round("get_financial_summary", {"totalsByCurrency": [], "overlaps": [], "overlapNote": "…"})
+    assert ungrounded_topics(answer, (SUBS, summary)) == []
+    failed = _round("get_financial_summary", {"error": "UNAVAILABLE"})
+    assert ungrounded_topics(answer, (SUBS, failed)) == ["OVERLAP"]
+
+
+def test_ordinary_answers_are_not_taken_for_overlap_claims():
+    assert ungrounded_topics("You pay 59.99 MAD a month for Spotify.", (SUBS,)) == []
+    assert ungrounded_topics("Netflix renews on 2026-12-21.", (SUBS,)) == []
+
+
+def test_the_prompt_explains_overlaps_without_advice_to_cancel():
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "overlaps in get_financial_summary" in SYSTEM_PROMPT
+    assert "Never tell the user to cancel one" in SYSTEM_PROMPT
+    assert "only the user knows whether each one is used" in SYSTEM_PROMPT and "Fortis cannot see that" in SYSTEM_PROMPT

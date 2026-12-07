@@ -95,6 +95,25 @@ export interface ApiRecommendation {
   createdAt: string;
 }
 
+/** GET /v1/subscriptions/overlaps — subscriptions that MAY do the same job (backend Overlaps, a fixed category list). */
+export interface ApiOverlaps {
+  mappingVersion: string;
+  overlaps: ApiOverlap[];
+}
+
+export interface ApiOverlap {
+  /** SAME_SERVICE: several plans of one service. SAME_JOB: different services in one category. */
+  kind: "SAME_SERVICE" | "SAME_JOB";
+  category: "MUSIC_STREAMING" | "VIDEO_STREAMING" | "CLOUD_STORAGE" | "AI_ASSISTANT" | null;
+  job: string | null;
+  members: { subscriptionId: string; merchant: string; plan: string | null; monthly: string | null; currency: string | null }[];
+  /** One entry per currency, never converted; only members with a known monthly amount. */
+  monthlyTotals: { currency: string; monthly: string }[];
+  /** False when a member's monthly amount is unknown: the totals are then a minimum. */
+  totalComplete: boolean;
+  key: string;
+}
+
 /** POST /v1/chat/messages — omit sessionId to start a new conversation. */
 export interface ApiChatRequest {
   sessionId?: string;

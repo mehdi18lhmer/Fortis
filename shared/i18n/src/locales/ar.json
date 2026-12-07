@@ -270,6 +270,17 @@
     "emptyBody": "تظهر التحليلات عندما يعرف Fortis اشتراكًا واحدًا على الأقل.",
     "perMoCurrency": "{{currency}} / شهر",
     "suggestions": "اقتراحات",
+    "overlapTitle": "قد تؤدي نفس الدور",
+    "overlapJob": {
+      "MUSIC_STREAMING": "بث الموسيقى",
+      "VIDEO_STREAMING": "بث الفيديو",
+      "CLOUD_STORAGE": "التخزين السحابي",
+      "AI_ASSISTANT": "مساعد ذكاء اصطناعي"
+    },
+    "overlapSameService": "عدة اشتراكات {{name}}",
+    "overlapTogether": "معًا {{amount}} / شهر",
+    "overlapAtLeast": "معًا {{amount}} على الأقل / شهر",
+    "overlapNote": "أنت وحدك تعرف إن كان كل منها مستخدمًا، مثلًا من طرف العائلة. Fortis لا يلغي أي شيء.",
     "usageNotMeasured": "لا يُقاس الاستخدام بعد: لا يوجد جهاز متصل.",
     "action": {
       "KEEP": "احتفظ به",
