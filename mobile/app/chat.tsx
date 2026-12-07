@@ -11,23 +11,23 @@
 // ADR 0010: voice is a Vapi call. Vapi hears the user and speaks Fori's answers; the answers come from the same
 // chat as typed questions and stay in this conversation. The first call asks for the voice consent.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ForiWelcome, ForiWaiting, ForiCallStage } from "../src/components/fori/experience";
+import { ForiCallStage, ForiGlow, ForiWaiting, ForiWelcome, SoftBackground, TypingDots } from "../src/components/fori/experience";
 import type { ApiChatAction } from "@fortis/contracts";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ActionSheetIOS, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "../src/api/client";
 import { useApiSession } from "../src/api/session";
-import { Fori } from "../src/components/fori/Fori";
+import { Bubble, TopBar, statusOf } from "../src/components/fori/chatParts";
 import { GlassDock } from "../src/components/GlassDock";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
-import { IconButton, PrimaryButton, ScreenHeader, SkyBackground, TopScrim } from "../src/components/ui";
+import { PrimaryButton } from "../src/components/ui";
 import { askFori, deleteChat, fetchLatestChat, startVoiceCall } from "../src/features/chat/api";
 import {
-  MAX_MESSAGE_LENGTH, answerParts, canSend, chatErrorKey, chatReducer, foriPose, initialChat, type ChatItem, type ChatState,
+  MAX_MESSAGE_LENGTH, canSend, chatErrorKey, chatReducer, foriPose, initialChat, type ChatState,
 } from "../src/features/chat/conversation";
 import {
   VoiceStartGate, VAPI_ASSISTANT_ID, VOICE_CONSENT, callErrorKey, callOverrides, createVoiceClient, hasVoiceConsent, voiceAvailable, type VoiceClient,
@@ -45,78 +45,8 @@ const PRICE_WAIT_MS = 180_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function actionLabel(action: ApiChatAction): string {
-  switch (action.type) {
-    case "CHECK_OFFICIAL_PRICE":
-      return action.label ? t("chat.actions.checkPrice", { provider: action.label }) : t("chat.actions.checkPriceGeneric");
-    case "REVIEW_DISCOVERIES":
-      return t("chat.actions.review", { count: action.count });
-    case "ADD_RECEIPT":
-      return t("chat.actions.addReceipt");
-  }
-}
-
 /** A voice call with Fori: none, starting (consent, token, connecting), or on. */
 type CallState = "idle" | "starting" | "live" | "ending";
-
-const WORK_TEXT = { working: "chat.work.checking", done: "chat.work.done", failed: "chat.work.failed", rateLimited: "chat.work.rateLimited" } as const;
-
-function Bubble({ item, onAction }: {
-  item: ChatItem;
-  onAction: (messageId: string, action: ApiChatAction) => void;
-}) {
-  if (item.role === "user") {
-    return (
-      <View style={[styles.bubble, styles.user]}>
-        <T size={15} lh={1.45} color={colors.white}>{item.text}</T>
-      </View>
-    );
-  }
-  if (item.role === "error") {
-    return (
-      <View style={[styles.bubble, styles.error]} accessibilityRole="alert">
-        <T size={14} lh={1.45} color={colors.danger}>{t(item.key)}</T>
-      </View>
-    );
-  }
-  if (item.role === "work") {
-    const done = item.state === "done";
-    return (
-      <View style={styles.work} accessibilityLiveRegion="polite">
-        <Icon name={done ? "check" : item.state === "working" ? "search" : "info"} size={16} color={done ? colors.primary : colors.ink3} />
-        <T size={13} lh={1.4} color={colors.ink3} style={{ flex: 1 }}>{t(WORK_TEXT[item.state], { provider: item.provider })}</T>
-      </View>
-    );
-  }
-  return (
-    <View style={styles.foriBlock}>
-      <View style={[styles.bubble, styles.fori]}>
-        <T size={15} lh={1.45} color={item.text === null ? colors.ink3 : colors.ink}>
-          {item.text === null
-            ? t("chat.fallback")
-            : answerParts(item.text).map((part, i) => (part.bold ? <T key={i} size={15} lh={1.45} weight="semibold">{part.text}</T> : part.text))}
-        </T>
-        {item.tools.length > 0 ? (
-          <T size={12} lh={1.4} color={colors.muted} style={{ marginTop: 6 }}>
-            {t("chat.basedOn", { facts: item.tools.map((key) => t(key)).join(" · ") })}
-          </T>
-        ) : null}
-      </View>
-      {item.actions.map((action) => (
-        <Tap
-          key={`${action.type}-${action.subscriptionId ?? ""}`}
-          onPress={() => onAction(item.id, action)}
-          haptics="selection"
-          style={styles.action}
-          accessibilityRole="button"
-        >
-          <Icon name={action.type === "CHECK_OFFICIAL_PRICE" ? "search" : action.type === "ADD_RECEIPT" ? "plus" : "checkDouble"} size={16} color={colors.primary} />
-          <T size={14} weight="medium" color={colors.primary} style={{ flexShrink: 1 }}>{actionLabel(action)}</T>
-        </Tap>
-      ))}
-    </View>
-  );
-}
 
 export default function Chat() {
   const router = useRouter();
@@ -402,32 +332,41 @@ export default function Chat() {
     });
   };
 
-  const header = (
-    <ScreenHeader
-      title={t("chat.title")}
-      left={<IconButton icon="close" label={t("common.close")} onPress={close} />}
-      right={call === "idle" ? <View style={{ flexDirection: "row", gap: 6 }}>
-        <IconButton icon="sparkle" label={t("experience.rateChat")} onPress={() => router.push("/fori-rating")} />
-        <IconButton icon="shield" label={t("experience.privacyTitle")} onPress={() => router.push("/privacy")} />
-        {status === "signedIn" && state.items.length > 0 ? <IconButton icon="plus" label={t("chat.newChat")} onPress={newChat} /> : null}
-      </View> : null}
-    />
-  );
+  /** The menu behind the top-left button: rate, privacy, close. */
+  const openMenu = () => {
+    const options = [
+      { label: t("experience.rateChat"), run: () => router.push("/fori-rating") },
+      { label: t("experience.privacyLink"), run: () => router.push("/privacy") },
+      { label: t("chat.menuClose"), run: close },
+    ];
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: [...options.map(o => o.label), t("common.cancel")], cancelButtonIndex: options.length },
+        index => options[index]?.run(),
+      );
+      return;
+    }
+    // Android alerts show at most three buttons; the system back button already closes the chat.
+    Alert.alert(t("chat.menu"), undefined, [
+      ...options.slice(0, 2).map(o => ({ text: o.label, onPress: o.run })),
+      { text: t("common.cancel"), style: "cancel" as const },
+    ], { cancelable: true });
+  };
 
   if (status === "loading" || showWelcome === null) return <ForiWaiting />;
   if (showWelcome) return <ForiWelcome onContinue={enterChat} onClose={close} />;
 
   if (status !== "signedIn") {
     return (
-      <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
-        <SkyBackground />
-        <View style={styles.pad}>{header}</View>
+      <View style={styles.screen}>
+        <SoftBackground />
+        <TopBar status={statusOf(state)} onMenu={openMenu} top={insets.top + 8} fade={false} />
         <View style={styles.signedOut}>
-          <Fori pose="peek" size={110} accessibilityLabel={t("fori.a11y.peek")} />
-          <T size={22} weight="bold" align="center" style={{ marginTop: 20 }} accessibilityRole="header">
+          <ForiGlow pose="peek" size={110} />
+          <T size={24} weight="semibold" align="center" style={{ marginTop: 8 }} accessibilityRole="header">
             {t("chat.signInTitle")}
           </T>
-          <T size={14} lh={1.5} color={colors.ink3} align="center" style={{ marginTop: 8 }}>
+          <T size={15} lh={1.5} color={colors.ink3} align="center" style={{ marginTop: 8 }}>
             {t("chat.signInBody")}
           </T>
           <PrimaryButton
@@ -441,10 +380,10 @@ export default function Chat() {
   }
 
   const inCall = call !== "idle";
-  const pose = inCall ? (foriSpeaking ? "point" : "read") : state.loaded ? foriPose(state) : "read";
   const empty = state.items.length === 0;
   const busy = state.pending || state.working;
   const sendable = canSend(text, busy) && !inCall;
+  const headerSpace = insets.top + 128;
 
   if (inCall) return <ForiCallStage state={call} speaking={foriSpeaking} caption={caption} captions={captions}
         onCaptions={() => setCaptions(value => !value)} muted={muted}
@@ -453,94 +392,84 @@ export default function Chat() {
 
   return (
     <View style={styles.screen}>
-      <View style={{ height: 180, backgroundColor: colors.primarySoft, position: "absolute", top: 0, left: 0, right: 0 }} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView
           ref={scroll}
           style={{ flex: 1 }}
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
+          contentContainerStyle={[styles.content, { paddingTop: headerSpace }, empty && { flexGrow: 1 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         >
-          {header}
-          <View style={styles.hero}>
-            <Fori pose={pose} size={empty ? 110 : 72} accessibilityLabel={t(`fori.a11y.${pose}`)} />
-            {empty && state.loaded ? (
-              <>
-                <T size={22} weight="bold" align="center" style={{ marginTop: 18 }} accessibilityRole="header">
-                  {t("chat.hello")}
-                </T>
-                <T size={14} lh={1.5} color={colors.ink3} align="center" style={{ marginTop: 6 }}>
-                  {t("chat.intro")}
-                </T>
-              </>
-            ) : null}
-          </View>
-
           {empty && state.loaded ? (
-            <View style={styles.suggestions}>
-              {SUGGESTIONS.map((key) => (
-                <Tap key={key} onPress={() => void ask(t(key))} haptics="selection" style={styles.suggestion} accessibilityRole="button">
-                  <Icon name="sparkle" size={16} color={colors.primary} />
-                  <T size={14} weight="medium" color={colors.primary} style={{ flex: 1 }}>{t(key)}</T>
+            <View style={styles.hero}>
+              <ForiGlow pose={foriPose(state)} size={96} />
+              <T size={24} weight="semibold" align="center" accessibilityRole="header">{t("chat.hello")}</T>
+              <T size={15} lh={1.5} color={colors.ink3} align="center" style={{ marginTop: 6 }}>{t("chat.intro")}</T>
+              {canCall ? (
+                <Tap onPress={() => void startCall()} haptics="medium" style={styles.talk} accessibilityRole="button"
+                  accessibilityLabel={t("experience.talkVoice")} accessibilityHint={t("experience.talkVoiceHint")}>
+                  <View style={styles.talkIcon}><Icon name="mic" size={20} color={colors.white} /></View>
+                  <View style={{ flex: 1 }}>
+                    <T size={16} weight="semibold" color={colors.white}>{t("experience.talkVoice")}</T>
+                    <T size={13} color="rgba(255,255,255,0.8)" style={{ marginTop: 2 }}>{t("experience.talkVoiceHint")}</T>
+                  </View>
+                  <Icon name="arrowUpRight" size={18} color={colors.white} />
                 </Tap>
-              ))}
+              ) : null}
+              <View style={styles.suggestions}>
+                {SUGGESTIONS.map((key) => (
+                  <Tap key={key} onPress={() => void ask(t(key))} haptics="selection" style={styles.suggestion} accessibilityRole="button">
+                    <T size={14} weight="medium" color={colors.ink} style={{ flex: 1 }}>{t(key)}</T>
+                    <Icon name="arrowUpRight" size={16} color={colors.primary} />
+                  </Tap>
+                ))}
+              </View>
             </View>
           ) : null}
 
           {!empty ? (
-            <T size={12} lh={1.4} color={colors.muted} align="center" style={{ marginTop: 12 }}>{t("chat.keptNote")}</T>
+            <T size={12} lh={1.4} color={colors.muted} align="center" style={{ marginBottom: 12 }}>{t("chat.keptNote")}</T>
           ) : null}
 
           <View style={styles.thread}>
             {state.items.map((item) => (
               <Bubble key={item.id} item={item} onAction={onAction} />
             ))}
-            {state.pending ? (
-              <ForiWaiting compact label={t("chat.thinking")} />
-            ) : null}
+            {state.pending || !state.loaded ? <TypingDots label={t("chat.thinking")} /> : null}
           </View>
         </ScrollView>
 
-        <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          {inCall ? (
-            <View style={styles.callBar} accessibilityLiveRegion="polite">
-              <View style={styles.callDot} />
-              <T size={14} weight="medium" color={colors.ink} style={{ flex: 1 }}>
-                {call === "ending" ? t("chat.call.ending") : call === "starting" ? t("chat.call.connecting") : foriSpeaking ? t("chat.call.speaking") : t("chat.call.listening")}
-              </T>
-              <Tap onPress={endCall} disabled={call === "ending"} haptics="none" style={styles.endCall} accessibilityRole="button" accessibilityLabel={t("chat.call.end")}>
-                <T size={14} weight="semibold" color={colors.white}>{t("chat.call.end")}</T>
-              </Tap>
-            </View>
-          ) : null}
-          <View style={styles.inputRow}>
-            {canCall ? (
-              <Tap
-                onPress={() => void startCall()}
-                disabled={busy || inCall}
-                haptics="none"
-                pressScale={0.9}
-                style={[styles.mic, (busy || inCall) && styles.sendOff]}
-                accessibilityRole="button"
-                accessibilityLabel={t("chat.call.start")}
-                accessibilityState={{ disabled: busy || inCall }}
-              >
-                <Icon name="call" size={20} color={colors.primary} strokeWidth={2.2} />
-              </Tap>
-            ) : null}
+        <View style={[styles.composerWrap, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+          <View style={styles.composer}>
+            <Tap onPress={() => router.push("/add-receipt")} haptics="selection" pressScale={0.9} style={styles.composerIcon}
+              accessibilityRole="button" accessibilityLabel={t("chat.actions.addReceipt")}>
+              <Icon name="plus" size={22} color={colors.ink} strokeWidth={2} />
+            </Tap>
             <TextInput
               value={text}
               onChangeText={setText}
-              placeholder={inCall ? t("chat.call.typingOff") : t("chat.placeholder")}
+              placeholder={t("chat.placeholder")}
               placeholderTextColor={colors.muted}
               style={styles.input}
               multiline
-              editable={!inCall}
               maxLength={MAX_MESSAGE_LENGTH}
               accessibilityLabel={t("chat.placeholder")}
             />
+            {canCall ? (
+              <Tap
+                onPress={() => void startCall()}
+                disabled={busy}
+                haptics="none"
+                pressScale={0.9}
+                style={[styles.composerIcon, busy && { opacity: 0.4 }]}
+                accessibilityRole="button"
+                accessibilityLabel={t("chat.call.start")}
+                accessibilityState={{ disabled: busy }}
+              >
+                <Icon name="mic" size={21} color={colors.ink} strokeWidth={2} />
+              </Tap>
+            ) : null}
             <Tap
               onPress={() => void ask(text)}
               disabled={!sendable}
@@ -549,59 +478,48 @@ export default function Chat() {
               style={[styles.send, !sendable && styles.sendOff]}
               accessibilityLabel={t("chat.send")}
               accessibilityRole="button"
+              accessibilityState={{ disabled: !sendable }}
             >
-              <Icon name="arrowUpRight" size={20} color={colors.white} strokeWidth={2.4} />
+              <Icon name="arrowUp" size={19} color={colors.white} strokeWidth={2.6} />
             </Tap>
           </View>
-          <View style={{ marginTop: 12 }}><GlassDock /></View>
+          <View style={{ marginTop: 10 }}><GlassDock /></View>
           <T size={11} lh={1.4} color={colors.muted} align="center" style={{ marginTop: 6 }}>
             {t("chat.disclaimer")}
           </T>
         </View>
       </KeyboardAvoidingView>
-      <TopScrim />
+      <TopBar status={statusOf(state)} onMenu={openMenu} onNewChat={!empty ? newChat : undefined} top={insets.top + 8} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
-  pad: { paddingHorizontal: 20 },
-  content: { paddingHorizontal: 20, paddingBottom: 16 },
-  hero: { alignItems: "center", marginTop: 16, paddingBottom: 10 },
-  suggestions: { gap: 10, marginTop: 24 },
+  content: { paddingHorizontal: 16, paddingBottom: 16 },
+  hero: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 8 },
+  suggestions: { gap: 10, marginTop: 22, alignSelf: "stretch" },
+  talk: {
+    alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 14, marginTop: 22, paddingVertical: 14, paddingHorizontal: 16,
+    borderRadius: 26, backgroundColor: colors.primary, boxShadow: "0px 10px 24px rgba(37, 89, 238, 0.28)",
+  },
+  talkIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.2)" },
   suggestion: {
-    flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, paddingHorizontal: 16,
-    borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
+    flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 15, paddingHorizontal: 18,
+    borderRadius: 22, backgroundColor: "#F1F3F6",
   },
-  thread: { gap: 10, marginTop: 14 },
-  bubble: { maxWidth: "86%", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 20 },
-  user: { alignSelf: "flex-end", backgroundColor: colors.primary, borderBottomRightRadius: 6 },
-  foriBlock: { alignSelf: "flex-start", maxWidth: "86%", gap: 8 },
-  fori: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: colors.chipMuted, borderBottomLeftRadius: 6 },
-  action: {
-    flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 14,
-    borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
+  thread: { gap: 12 },
+  signedOut: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingTop: 80 },
+  composerWrap: { paddingHorizontal: 14, paddingTop: 8, backgroundColor: colors.white },
+  composer: {
+    flexDirection: "row", alignItems: "flex-end", gap: 4, padding: 6, borderRadius: 28, backgroundColor: colors.white,
+    borderWidth: 1, borderColor: colors.line, boxShadow: "0px 6px 20px rgba(17, 24, 39, 0.08)",
   },
-  work: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", paddingHorizontal: 6, paddingVertical: 4 },
-  error: { alignSelf: "flex-start", backgroundColor: colors.dangerSoft, borderBottomLeftRadius: 6 },
-  signedOut: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingBottom: 80 },
-  composer: { paddingHorizontal: 16, paddingTop: 10, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line },
-  inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  composerIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   input: {
-    flex: 1, minHeight: 46, maxHeight: 140, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13,
-    borderRadius: 23, backgroundColor: colors.white, color: colors.ink, fontSize: 15, fontFamily: "Inter_400Regular",
+    flex: 1, minHeight: 42, maxHeight: 140, paddingHorizontal: 6, paddingTop: 11, paddingBottom: 11,
+    color: colors.ink, fontSize: 16, fontFamily: "Inter_400Regular",
   },
-  mic: {
-    width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center",
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
-  },
-  callBar: {
-    flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10, paddingVertical: 8, paddingLeft: 14, paddingRight: 8,
-    borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.primarySoft,
-  },
-  callDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
-  endCall: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.danger },
-  send: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
+  send: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
   sendOff: { backgroundColor: colors.primaryPale },
 });

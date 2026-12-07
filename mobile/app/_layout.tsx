@@ -3,6 +3,7 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
   Inter_700Bold,
+  Inter_700Bold_Italic,
   useFonts,
 } from "@expo-google-fonts/inter";
 import { Stack } from "expo-router";
@@ -29,6 +30,7 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    Inter_700Bold_Italic,
   });
   const ready = fontsLoaded || fontError !== null;
   // The animated logo plays once per launch, over the app as it loads underneath.
@@ -78,6 +80,9 @@ export default function RootLayout() {
               <Stack.Screen name="subscription/[id]" />
               <Stack.Screen name="account-subscription/[id]" />
               <Stack.Screen name="chat" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+              {/* Calm one-question screens slide up as a card over the screen below (rating, privacy). */}
+              <Stack.Screen name="fori-rating" options={{ presentation: "modal" }} />
+              <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
               <Stack.Screen
                 name="add-receipt"
                 options={{

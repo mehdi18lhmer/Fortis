@@ -857,7 +857,8 @@
       "done": "Prix officiels de {{provider}} vérifiés.",
       "failed": "La vérification des prix de {{provider}} n'a pas abouti. Réessayez plus tard.",
       "rateLimited": "Trop de vérifications de prix en une heure. Réessayez plus tard.",
-      "followUp": "Quels sont les prix officiels de {{provider}} ?"
+      "followUp": "Quels sont les prix officiels de {{provider}} ?",
+      "agent": "Agent de recherche"
     },
     "call": {
       "start": "Appeler Fori",
@@ -876,17 +877,27 @@
       "rateLimited": "Vous avez lancé beaucoup d'appels cette heure-ci. Réessayez plus tard.",
       "micDenied": "Fortis a besoin du micro pour un appel. Vous pouvez l'autoriser dans les Réglages.",
       "failed": "L'appel n'a pas fonctionné cette fois. Vous pouvez écrire votre question."
-    }
+    },
+    "status": {
+      "ready": "Prêt à vous aider",
+      "reading": "Lecture de vos données",
+      "checking": "Vérification des prix officiels"
+    },
+    "menu": "Options du chat",
+    "menuClose": "Fermer le chat"
   },
   "experience": {
     "welcomeEyebrow": "VOS ABONNEMENTS, SIMPLEMENT",
-    "welcomeTitle": "Voici Fori.\nUn peu plus de clarté.",
+    "welcomeTitle": "Voici Fori.\nUn peu plus de *clarté*.",
     "welcomeBody": "Posez vos questions sur vos abonnements et vos dépenses, par écrit ou de vive voix.",
     "letsChat": "Discutons",
     "youDecide": "Des réponses utiles. Vos décisions.",
     "waitTitle": "Fori s’en occupe…",
     "waitBody": "Un peu de patience. Plus de clarté.",
     "voiceCall": "APPEL VOCAL",
+    "callListening": "Fori vous écoute",
+    "talkVoice": "Parler avec Fori",
+    "talkVoiceHint": "De vive voix, comme un appel",
     "voicePrivacy": "Le microphone est utilisé uniquement pendant cet appel.",
     "captionHint": "Les sous-titres apparaissent ici pendant la conversation.",
     "captions": "Afficher les sous-titres",
@@ -916,12 +927,13 @@
     "ratingSaveError": "Impossible d’enregistrer votre avis. Réessayez.",
     "done": "Terminé",
     "saveRating": "Enregistrer mon avis",
-    "authTitle": "Moins de doutes.\nPlus de clarté.",
+    "authTitle": "Moins de doutes.\n*Plus* de clarté.",
     "authBody": "Vos abonnements réunis, avec un peu d’aide de Fori.",
     "authEmail": "Continuer par e-mail",
     "authSignIn": "Déjà un compte ? Se connecter",
     "authForm": "Connexion ou inscription",
     "privacyLink": "Confidentialité et données",
-    "rateChat": "Évaluer la conversation"
+    "rateChat": "Évaluer la conversation",
+    "privacyEyebrow": "CONFIDENTIALITÉ"
   }
 }
