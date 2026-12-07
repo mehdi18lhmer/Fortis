@@ -185,10 +185,13 @@ def test_only_price_lines_of_a_page_are_kept():
 def test_groq_rate_limit_has_its_own_code():
     error = RuntimeError("429 Rate limit reached")
     error.status_code = 429
-    groq = FakeGroq([error])
+    from fortis_ai.agents.research import MAX_RATE_LIMIT_WAITS
+    groq = FakeGroq([error] * (MAX_RATE_LIMIT_WAITS + 1))  # still limited after every wait
+    waited = []
     with pytest.raises(ResearchUnavailable) as raised:
-        lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m", fetch=lambda u, a: None)
-    assert raised.value.code == "LLM_RATE_LIMITED"
+        lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m", fetch=lambda u, a: None,
+                      sleep=waited.append)
+    assert raised.value.code == "LLM_RATE_LIMITED" and waited == [5.0] * MAX_RATE_LIMIT_WAITS
 
 
 def _rate_limited(retry_after):
@@ -212,13 +215,14 @@ def test_a_short_per_minute_limit_on_the_price_reading_call_is_waited_out_once()
     assert result.status == "COMPLETED" and result.findings[0].verified
 
 
-def test_a_second_429_or_a_long_wait_still_means_retry_later():
-    groq = _search_then(_rate_limited("29"), _rate_limited("29"))
+def test_still_limited_after_every_wait_or_a_long_wait_still_means_retry_later():
+    from fortis_ai.agents.research import MAX_RATE_LIMIT_WAITS
+    groq = _search_then(*[_rate_limited("9")] * (MAX_RATE_LIMIT_WAITS + 1))
     waited = []
     with pytest.raises(ResearchUnavailable) as raised:
         lookup_prices("Netflix", None, "MA", client=groq, tools=FakeSearch(), model="m",
                       fetch=lambda u, a: OFFICIAL_PAGE, sleep=waited.append)
-    assert raised.value.code == "LLM_RATE_LIMITED" and waited == [29.0]
+    assert raised.value.code == "LLM_RATE_LIMITED" and waited == [9.0] * MAX_RATE_LIMIT_WAITS
 
     groq = _search_then(_rate_limited("3600"))  # the daily limit: never wait an hour
     waited = []

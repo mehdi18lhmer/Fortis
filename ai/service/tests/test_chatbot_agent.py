@@ -501,3 +501,45 @@ def test_the_prompt_never_lets_the_users_own_price_pass_as_the_official_one():
     assert "Only verifiedOfficialPrices are official or listed prices" in SYSTEM_PROMPT
     assert "never an official, listed or current price" in SYSTEM_PROMPT
     assert "If no verified price has isUsersPlan true" in SYSTEM_PROMPT
+
+
+_VAT = {"country": "MA", "ratePercent": "20", "rateKind": "STANDARD", "source": "www.tax.gov.ma",
+        "checkedAt": "2026-12-07T05:00:00Z"}
+
+
+def _plan_options(vat) -> ToolRound:
+    return _round("research_plan_options", {"verifiedOfficialPrices": [], "latestOfficialPriceChange": None,
+                                            "countryVat": vat})
+
+
+@pytest.mark.parametrize("answer", [
+    "VAT in Morocco is 20% (standard rate, tax.gov.ma, checked 2026-12-07).",
+    "La TVA au Maroc est de 20 % (taux normal).",
+    "الضريبة على القيمة المضافة في المغرب 20٪.",
+])
+def test_a_vat_rate_needs_the_country_vat_from_the_research_result(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["VAT"]
+    old_result = _round("research_plan_options", {"verifiedOfficialPrices": []})  # no countryVat field
+    assert ungrounded_topics(answer, (SUBS, old_result)) == ["VAT"]
+    assert ungrounded_topics(answer, (SUBS, _plan_options(_VAT))) == []
+
+
+def test_a_vat_rate_the_tool_did_not_give_is_refused():
+    # From memory, or a rate for something else: only the rate Fortis read on the tax authority's site.
+    assert ungrounded_topics("VAT in Morocco is 14% on this.", (SUBS, _plan_options(_VAT))) == ["VAT"]
+    assert ungrounded_topics("Fortis has no verified rate, but VAT is usually 20%.", (SUBS, _plan_options(None))) == ["VAT"]
+    # Saying there is no verified rate is fine; so is a percentage in another sentence.
+    assert ungrounded_topics("Fortis has no verified VAT rate for Morocco yet.", (SUBS, _plan_options(None))) == []
+    assert ungrounded_topics("VAT is 20.0 %. You use it 50% of days.", (SUBS, _plan_options(_VAT))) == []
+
+
+def test_ordinary_answers_are_not_taken_for_vat_claims():
+    assert ungrounded_topics("Your Netflix plan is Standard, 80 MAD a month.", (SUBS,)) == []
+    assert ungrounded_topics("Activate the private mode first.", (SUBS,)) == []
+
+
+def test_the_prompt_keeps_vat_as_context_only():
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "countryVat in research_plan_options" in SYSTEM_PROMPT
+    assert "never say a price difference is due to VAT" in SYSTEM_PROMPT
+    assert "never give a rate from memory" in SYSTEM_PROMPT

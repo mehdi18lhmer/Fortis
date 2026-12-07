@@ -51,6 +51,9 @@ class PriceWatchIntegrationTest {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private VatChecks vat;
+
     @MockitoBean
     private ResearchClient client;
 
@@ -65,6 +68,7 @@ class PriceWatchIntegrationTest {
         key = ResearchService.providerKey(provider);
         jdbc.sql("UPDATE outbox_events SET processed_at = now() WHERE event_type = 'RESEARCH_LOOKUP_REQUESTED' AND processed_at IS NULL")
                 .update();
+        com.fortis.support.VatTestState.answeredJustNow(jdbc); // not about VAT (VatIntegrationTest is)
     }
 
     private UUID subscription(UUID owner, String plan, String amount, String state) {
@@ -105,7 +109,7 @@ class PriceWatchIntegrationTest {
     }
 
     private PriceWatchScheduler scheduler(int maxPerDay) {
-        return new PriceWatchScheduler(repository, workflows, clock, "MA", Duration.ofDays(7), Duration.ofDays(1), maxPerDay);
+        return new PriceWatchScheduler(repository, workflows, clock, vat, "MA", Duration.ofDays(7), Duration.ofDays(1), maxPerDay);
     }
 
     private List<ResearchRepository.WatchedProvider> mine() {

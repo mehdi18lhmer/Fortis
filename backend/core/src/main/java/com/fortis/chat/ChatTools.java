@@ -287,10 +287,17 @@ public class ChatTools {
                         "source", host(check.latestChange().sourceUrl()),
                         "previousCheck", str(check.latestChange().previousCheckedAt()),
                         "changeSeenAt", str(check.latestChange().checkedAt())),
+                "countryVat", check.countryVat() == null ? null : map("country", check.countryVat().country(),
+                        "ratePercent", check.countryVat().ratePercent(), "rateKind", check.countryVat().rateKind(),
+                        "source", check.countryVat().sourceDomain(), "checkedAt", str(check.countryVat().checkedAt())),
                 "note", noteFor(check.status(), check.officialPrices().isEmpty())
                         + " latestOfficialPriceChange: the official price of the user's plan changed between two Fortis "
                         + "checks of the provider's site (null = no change seen in 90 days). It is the provider's listed "
-                        + "price, not the user's bill: say their next bill will show whether it applies to them.");
+                        + "price, not the user's bill: say their next bill will show whether it applies to them."
+                        + " countryVat: the VAT rate of the billing country, read by Fortis on the tax authority's own site "
+                        + "(rateKind DIGITAL_SERVICES = the rate for electronic services, STANDARD = the standard rate). "
+                        + "null = Fortis has no verified rate: say so, never give a rate from memory. It is context only: "
+                        + "never work out how much VAT is inside a price and never say a difference is due to VAT.");
     }
 
     private static String host(String url) {

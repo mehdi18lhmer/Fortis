@@ -15,11 +15,14 @@ from __future__ import annotations
 
 import json
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from fortis_ai.agents.deadline import Deadline
 from fortis_ai.config import Settings, get_settings
+from fortis_ai.llm.groq import rate_limit_wait
 from fortis_ai.tools.web_search import SEARCH_GUIDANCE, SearchTools
 
 ROLE = "research"
@@ -31,6 +34,54 @@ DEFAULT_MAX_TOOL_ROUNDS = 4
 # with, and the time assumed for each web search when the search tool does not say (SearXNG: 10 s).
 LLM_CALL_SECONDS = 40.0
 MIN_LLM_CALL_SECONDS = 5.0
+
+# Groq's free tier allows 8,000 tokens a minute per model. One lookup's calls can pass that, and Groq then answers
+# 429 "try again in N s". Waiting as asked, when the wait fits in the time budget, turns that into an answer.
+RATE_LIMIT_MAX_WAIT_SECONDS = 45.0
+
+# What search results may add to the conversation. Exa returns whole page texts: one request reached 12,400 tokens,
+# above the free tier's 8,000 a minute, and several rounds add up. So each result gets at most
+# MAX_TOOL_RESULT_CHARS and all of them together at most MAX_TOOL_CHARS_TOTAL (~3,500 tokens); a result past the total
+# keeps MIN_TOOL_RESULT_CHARS. The full text is still kept as evidence, so the deterministic checks and the extraction
+# step see it.
+MAX_TOOL_RESULT_CHARS = 4_000
+MAX_TOOL_CHARS_TOTAL = 12_000
+MIN_TOOL_RESULT_CHARS = 300
+
+
+def _shortened(reply: dict[str, Any], allowance: int = MAX_TOOL_RESULT_CHARS) -> dict[str, Any]:
+    content = reply.get("content")
+    limit = max(MIN_TOOL_RESULT_CHARS, min(MAX_TOOL_RESULT_CHARS, allowance))
+    if isinstance(content, str) and len(content) > limit:
+        return {**reply, "content": content[:limit] + "\n[shortened by Fortis]"}
+    return reply
+
+
+MAX_RATE_LIMIT_WAITS = 3
+
+
+def create_waiting_once(client: Any, request: dict[str, Any], deadline: Deadline | None,
+                        sleep: Callable[[float], None], max_waits: int = MAX_RATE_LIMIT_WAITS) -> Any:
+    """One Groq call. After a 429 it waits the time Groq asks and tries again, up to ``max_waits`` times: the
+    per-minute window refills gradually, so a call can be refused again right after a short wait. Each wait is at most
+    45 s and only taken when the call still fits in the deadline afterwards. Any other error, a longer wait (the daily
+    limit) or the last refusal is raised as is."""
+    waits = 0
+    while True:
+        try:
+            return client.chat.completions.create(**request)
+        except Exception as error:
+            wait = rate_limit_wait(error, default_seconds=5.0)
+            if wait is None or wait > RATE_LIMIT_MAX_WAIT_SECONDS or waits >= max_waits:
+                raise
+            if deadline is not None and deadline.remaining() <= wait + MIN_LLM_CALL_SECONDS:
+                raise
+        waits += 1
+        sleep(wait)
+        if deadline is not None:
+            request["timeout"] = deadline.timeout(LLM_CALL_SECONDS)
+
+
 SEARCH_CALL_SECONDS = 10.0
 
 # Sent before the last round. That round offers NO tools: Groq answers HTTP 400 when tool_choice is
@@ -51,6 +102,11 @@ INVALID_CALL_NOTE = (
 def _is_invalid_tool_call(error: Exception) -> bool:
     """Groq's 400 for a tool call that does not match its schema (the model's mistake, not ours)."""
     return getattr(error, "code", None) == "tool_use_failed" or "tool call validation failed" in str(error).lower()
+
+
+def _called_a_tool_without_tools(error: Exception) -> bool:
+    """Groq's 400 when, on the last round (no tools offered), the model still tried to call one."""
+    return getattr(error, "status_code", None) == 400 and "tool choice is none" in str(error).lower()
 
 BASE_RULES = (
     "You are the Fortis Research Agent. You find the current, official price and billing terms of subscription plans.",
@@ -125,6 +181,7 @@ def run_research(
     model: str,
     max_tool_rounds: int = DEFAULT_MAX_TOOL_ROUNDS,
     deadline: Deadline | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> ResearchAnswer:
     """Answer ``question`` with Groq + Exa web search.
 
@@ -145,7 +202,7 @@ def run_research(
         if deadline is not None:
             deadline.require("RESEARCH_LLM_CALL", MIN_LLM_CALL_SECONDS)
             request["timeout"] = deadline.timeout(LLM_CALL_SECONDS)
-        return client.chat.completions.create(**request)
+        return create_waiting_once(client, request, deadline, sleep)
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt(tools)},
@@ -153,6 +210,7 @@ def run_research(
     ]
     searches: list[tuple[str, str | None]] = []
     evidence: list[str] = []
+    tool_chars = 0  # search-result characters already in the conversation
 
     for round_index in range(max_tool_rounds + 1):
         last_round = round_index == max_tool_rounds
@@ -160,7 +218,15 @@ def run_research(
             # On the last round the model must answer with what it has: no tools are offered at all.
             if max_tool_rounds > 0:
                 messages.append({"role": "user", "content": FINAL_ROUND_NOTE})
-            completion = llm_call(model=model, messages=messages)
+            try:
+                completion = llm_call(model=model, messages=messages)
+            except Exception as error:  # noqa: BLE001 - only this 400 is handled; the rest propagates
+                if not _called_a_tool_without_tools(error):
+                    raise
+                # Live 2026-12-07: the model asked for another search after the budget was used up. The searches
+                # already made are the evidence the lookups need; the closing text is not used by them.
+                return ResearchAnswer(text="", model=model, rounds=round_index + 1, searches=tuple(searches),
+                                      hit_round_limit=True, evidence=tuple(evidence))
         else:
             try:
                 completion = llm_call(model=model, messages=messages, tools=tools.definitions, tool_choice="auto")
@@ -188,7 +254,10 @@ def run_research(
         messages.append(_assistant_message(message))
         replies = tools.handle_tool_calls(message)
         evidence.extend(str(reply.get("content") or "") for reply in replies)
-        messages.extend(replies)
+        for reply in replies:
+            short = _shortened(reply, MAX_TOOL_CHARS_TOTAL - tool_chars)
+            tool_chars += len(str(short.get("content") or ""))
+            messages.append(short)
 
     # Unreachable: the last round always returns. Kept so the function always returns.
     return ResearchAnswer(text="", model=model, rounds=max_tool_rounds + 1, searches=tuple(searches), hit_round_limit=True,

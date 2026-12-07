@@ -821,6 +821,8 @@
     "tooMany": "Trop de vérifications cette heure-ci. Réessayez plus tard.",
     "changedUp": "Le prix officiel de {{plan}} a augmenté : {{before}} → {{after}} (vérifié le {{date}} ; avant : {{previous}}). Votre prochaine facture montrera s’il s’applique à vous.",
     "changedDown": "Le prix officiel de {{plan}} a baissé : {{before}} → {{after}} (vérifié le {{date}} ; avant : {{previous}}). Votre prochaine facture montrera s’il s’applique à vous.",
+    "vatStandard": "TVA ({{country}}) : {{rate}} % (taux normal), source {{site}}, vérifiée le {{date}}. À titre indicatif : Fortis ne calcule pas la TVA comprise dans votre prix.",
+    "vatDigital": "TVA sur les services numériques ({{country}}) : {{rate}} %, source {{site}}, vérifiée le {{date}}. À titre indicatif : Fortis ne calcule pas la TVA comprise dans votre prix.",
     "startError": "La vérification n’a pas pu démarrer. Réessayez."
   },
   "chat": {

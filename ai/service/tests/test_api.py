@@ -111,7 +111,7 @@ def test_chat_returns_tool_calls_and_passes_previous_rounds(monkeypatch):
     assert response.status_code == 200
     out = response.json()
     assert out["status"] == "TOOL_CALLS" and out["tool_calls"] == [{"id": "c-2", "name": "get_subscriptions", "arguments": {}}]
-    assert out["agent"]["prompt_version"] == "chat-prompt-v8" and out["request_id"] == "chat-1"
+    assert out["agent"]["prompt_version"] == "chat-prompt-v9" and out["request_id"] == "chat-1"
     assert seen["allowed"] == ["get_subscriptions"] and seen["rounds"][0].results[0].content == {"subscriptions": []}
 
 
