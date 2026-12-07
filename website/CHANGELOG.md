@@ -7,3 +7,4 @@
 - Add larger, selectable phone previews with a labeled sample subscription overview.
 - Combine the scroll-driven glass lens with branded icons swimming into the agent plus, starting when the section enters view.
 - Document preview instructions and the unconfigured download, pricing, and legal settings.
+- Add static Vercel hosting configuration and production deployment instructions.
