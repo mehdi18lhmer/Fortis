@@ -64,7 +64,7 @@ def _broken(agent, mutate):
     (lambda d: d["cases"][0].update(label_rationale=" "), "rationale"),
     (lambda d: d["cases"][0].update(known_divergence=""), "known_divergence"),
     (lambda d: d["cases"][0].update(known_divergence="a gap with no pinned result"), "expected_observed"),
-    (lambda d: next(c for c in d["cases"] if c["id"] == "d17").pop("expected_observed"), "expected_observed"),
+    (lambda d: next(c for c in d["cases"] if c["id"] == "d24").pop("expected_observed"), "expected_observed"),
     (lambda d: d["cases"][0].update(expected_observed={"status": "COMPLETED"}), "only for a known_divergence"),
     (lambda d: d["cases"][0]["label"].update(acceptable_missing=["price"]), "unknown field"),
 ])
