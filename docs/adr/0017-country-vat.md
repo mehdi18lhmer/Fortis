@@ -14,7 +14,7 @@
 
 1. **Same pattern as the official price check (ADR 0007).** `fortis_ai/agents/tax_lookup.py`, behind `POST /v1/research/tax-lookup`, follows the same three steps:
    - Search: the Research Agent loop, limited to the country's tax authority sites.
-   - Read: our code reads up to 3 of those pages itself (HTML only).
+   - Read: our code reads up to 3 of those pages itself, **PDFs included** (see 7).
    - Extract: one strict-JSON call lists `{rate_percent, rate_kind, applies_to, source_url, quote}`.
 
    Then deterministic checks decide what is kept:
@@ -55,9 +55,19 @@
    - Search results added to the conversation are capped: 4,000 characters each, 12,000 in total. The full text is still kept as evidence for the checks. An Exa result made one request 12,400 tokens, above the 8,000 a minute limit.
    - A tool call on the last round ("Tool choice is none, but model called a tool", 400) keeps the evidence already found instead of failing the lookup.
 
+7. **Official PDFs are read (approved by the owner on 2026-12-07).** Morocco publishes its VAT rate only in its tax code PDF (Code Général des Impôts, 668 pages, 5.7 MB).
+   - Only the VAT lookup asks for PDFs (`fetch_text(..., accept_pdf=True)`); price lookups are unchanged. The host must still be on the country's allowlist, HTTPS only, and redirects must stay on that allowlist.
+   - The text is extracted with `pypdf` (pure Python, in the `agents` extra) **in a separate Python process** (`python -I`, PDF on stdin). It stops on its own at its page or time limit, and is killed 5 s after that limit. A PDF from the internet is untrusted parser input: a malformed one can neither hang nor crash the AI service.
+   - Caps: 12 MB per file (a cut PDF cannot be parsed, so a bigger one gives nothing), 1,000 pages, 20 s of extraction. The time comes from the lookup's budget and always leaves 30 s (+5 s kill grace) for the extraction model call; with no time left, the PDF is not read. The time is measured after the download.
+   - A long document has thousands of percentages, so the excerpt given to the extraction model ranks passages: most VAT wording first, then those that also say which rate it is. Verification still searches the whole text.
+8. **Its own time budget.** A VAT lookup gets `RESEARCH_TAX_DEADLINE_SECONDS` (default 200 s, 10–230 s); the backend waits `fortis.research.tax-lookup-timeout` (240 s), below the worker's 5-minute lease. Price lookups keep 120 s / 150 s. In the first live run with PDF reading, search and free-tier waits used most of 120 s and the PDF was skipped for lack of time. It runs at most monthly in the background, so the longer budget costs no user any waiting.
+
 ## Live tests (2026-12-07, real Groq free tier + Exa; SearXNG's engines were all blocked that day)
 
-- **Morocco:** the agent found "Le taux normal de la taxe sur la valeur ajoutée est fixé à 20%" on tax.gov.ma, so the finding is official. It is **not verified**: the rate is only in the tax code PDF (CGI 2022, 5.7 MB). tax.gov.ma and finances.gov.ma's HTML pages describe VAT without giving the rate. So Morocco shows **no VAT line** today. Reading official PDFs needs a PDF library (for example `pypdf`), which needs the owner's approval.
+- **Morocco, before PDF reading:** the agent found "Le taux normal de la taxe sur la valeur ajoutée est fixé à 20%" on tax.gov.ma, so the finding was official but **not verified**: the rate is only in the tax code PDF. tax.gov.ma's and finances.gov.ma's HTML pages describe VAT without giving the rate.
+- **Morocco, with PDF reading (decision 7):** Fortis read the whole tax code itself: 668 pages, 1.34 M characters, in 8.1 s. **20% standard and 7% reduced, both verified** on tax.gov.ma; the lookup took 80 s.
+  - The 120B model's daily budget was used up, so this run used `GROQ_MODEL_RESEARCH=openai/gpt-oss-20b` as a process setting.
+  - The source is the tax code's **2022 edition** (the PDF tax.gov.ma links today). The app shows the check date, not the edition's date, so the team should check that tax.gov.ma links the current edition.
 - **France:**
   - Rates verified on bofip.impots.gouv.fr: 5.5% reduced, and in another run 2.1%.
   - The 20% standard rate was found in one run but wasn't verified at first. The page wraps short lines, and "TVA … taux normal" sat four lines above "Il est fixé à 20 %". That run led to the 200-character window.
@@ -68,5 +78,5 @@
 
 - No migration and no new workflow name. The VAT check shows up in the agent activity as a `PRICE_CHECK` about "VAT".
 - The tax domain list is a draft for the team to approve, like the providers' list (§20).
-- Morocco's rate stays unverified until official PDFs can be read, or until an official HTML page states it.
+- `pypdf` is a new dependency of the `agents` extra. Its parser only ever runs in the separate, time-limited process.
 - Never: a rate from model memory, a rate from a non-official site shown as fact, VAT computed inside a user's price, or a difference called VAT.

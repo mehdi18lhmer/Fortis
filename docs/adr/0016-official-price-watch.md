@@ -43,7 +43,7 @@
 
 7. **Groq's per-minute limit.** On the free tier, one Netflix lookup used about 6,700 of the 120B model's 8,000 tokens a minute for its search step. Its price-reading call then got 429 "try again in 29 s", and all 3 backend attempts failed the same way.
    - The price-reading call now waits the time Groq asks once, then retries. It waits at most 45 s, and only when the call still fits in the lookup's 120 s budget.
-   - A longer wait (the daily limit) or a second 429 is still reported as `LLM_RATE_LIMITED`, and the backend retries later.
+   - A second 429 is still reported as `LLM_RATE_LIMITED`, and the backend retries later. Groq's **daily** limit ("per day", or a wait longer than 45 s) is reported as HTTP 429 `LLM_DAILY_LIMIT` with `Retry-After`. The worker then waits that long, kept within 5 min–6 h, instead of retrying within minutes. The wait does not count as a failed attempt; the job gives up only after 24 hours (ADR 0018, decision 8).
 
 ## Live test (2026-12-07, real Groq + SearXNG, dev database)
 

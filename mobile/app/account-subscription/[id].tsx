@@ -14,6 +14,7 @@ import { ErrorBox } from "../../src/features/account-subscriptions/AccountSectio
 import { fetchEvidence, fetchSubscription, fetchValueAssessment } from "../../src/features/account-subscriptions/api";
 import { evidenceSourceText, quoteRows, valueText } from "../../src/features/account-subscriptions/labels";
 import { PriceCheckCard } from "../../src/features/price-check/PriceCheckCard";
+import { NewsCard } from "../../src/features/news/NewsCard";
 import { t, useLanguage } from "../../src/i18n";
 import { colors, PAGE_X } from "../../src/theme";
 
@@ -82,6 +83,8 @@ export default function AccountSubscriptionDetail() {
             </Card>
 
             {session ? <PriceCheckCard session={session} subscriptionId={id} /> : null}
+
+            {session ? <NewsCard session={session} subscriptionId={id} /> : null}
 
             <Card>
               <View style={{ gap: 12 }}>

@@ -543,3 +543,44 @@ def test_the_prompt_keeps_vat_as_context_only():
     assert "countryVat in research_plan_options" in SYSTEM_PROMPT
     assert "never say a price difference is due to VAT" in SYSTEM_PROMPT
     assert "never give a rate from memory" in SYSTEM_PROMPT
+
+
+# ---- News (get_subscription_news, ADR 0018). Articles below are SYNTHETIC. ----
+
+NEWS = _round("get_subscription_news", {"checkStatus": "DONE", "articles": [
+    {"title": "Netflix raises prices in several markets", "source": "www.reuters.com", "providersOwnSite": False,
+     "publishedOn": "2026-11-20", "topic": "PRICE", "quote": "Netflix raised subscription prices to 75 MAD on Thursday."},
+]})
+NO_NEWS = _round("get_subscription_news", {"checkStatus": "DONE", "articles": []})
+
+
+@pytest.mark.parametrize("answer", [
+    "In the news: Netflix is adding a new plan.",
+    "Les actualités de Netflix : un nouveau forfait.",
+    "آخر أخبار نتفليكس: خطة جديدة.",
+    "Netflix announced that it is adding a new plan.",
+    "Le Monde rapporte que Netflix ajoute un forfait.",
+])
+def test_news_needs_the_news_tool(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["NEWS"]
+    assert ungrounded_topics(answer, (SUBS, NO_NEWS)) == []
+    assert ungrounded_topics(answer, (SUBS, _round("get_subscription_news", {"error": "NOT_FOUND"}))) == ["NEWS"]
+
+
+def test_good_news_is_a_figure_of_speech():
+    assert ungrounded_topics("Good news: Spotify renews on 2026-12-21.", (SUBS,)) == []
+
+
+def test_price_news_may_be_reported_but_its_amount_is_never_a_fact():
+    reported = "Reuters (2026-11-20) reports that Netflix raised its prices in several markets."
+    assert ungrounded_topics(reported, (SUBS,)) == ["PRICE_CHANGE", "NEWS"]
+    assert ungrounded_topics(reported, (SUBS, NEWS)) == []
+    assert ungrounded_topics(reported, (SUBS, NO_NEWS)) == ["PRICE_CHANGE"]  # no price article: still needs research
+    # The amount in the article's quote does not ground an amount in the answer (§3.2: news is never a billing fact).
+    assert ungrounded_amounts("Reuters says Netflix now costs 75 MAD.", (SUBS, NEWS)) == ["75"]
+
+
+def test_fori_is_told_news_is_context_only():
+    assert "get_subscription_news" in TOOLS
+    assert "News comes only from get_subscription_news" in SYSTEM_PROMPT
+    assert "never take a price" in SYSTEM_PROMPT and "never call it official" in SYSTEM_PROMPT
