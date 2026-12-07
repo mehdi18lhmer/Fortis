@@ -60,6 +60,7 @@ class PriceCheckIntegrationTest {
                 .collect(java.util.stream.Collectors.joining());
         jdbc.sql("UPDATE outbox_events SET processed_at = now() WHERE event_type = 'RESEARCH_LOOKUP_REQUESTED' AND processed_at IS NULL")
                 .update();
+        com.fortis.support.VatTestState.answeredJustNow(jdbc); // not about VAT (VatIntegrationTest is)
     }
 
     private UUID subscription(UUID owner, String plan, String amount) {

@@ -14,6 +14,9 @@ Implemented now:
 - ``POST /v1/research/lookup`` — provider + plan + country in (no user data), official plan prices out:
   each with its source URL, whether the source is the provider's official site, and whether this
   service read that page itself and found the same price (``agents/price_lookup.py``).
+- ``POST /v1/research/tax-lookup`` — a country code in (no user data), the VAT rates its tax authority publishes
+  out, each with its source URL, kind (standard, digital services, …) and whether this service read that page
+  itself and found the same rate (``agents/tax_lookup.py``, ADR 0017).
 - ``POST /v1/recommendations/generate`` — one user's analyzed subscriptions in (no user id), a validated
   KEEP / REVIEW suggestion or ``REJECTED`` per item out (``recommendation_wire.py``, ADR 0012). Spring Boot
   stores its deterministic template for every rejected item and when this endpoint answers 503.
@@ -51,6 +54,7 @@ from fortis_ai.agents import chatbot as chatbot_agent
 from fortis_ai.agents import discovery as discovery_agent
 from fortis_ai.agents import price_lookup
 from fortis_ai.agents import recommendation as recommendation_agent
+from fortis_ai.agents import tax_lookup
 from fortis_ai.api import recommendation_wire
 from fortis_ai.api.usage_wire import UsageRequest, summarize as summarize_usage
 from fortis_ai.schemas.usage import InvalidUsageError
@@ -67,6 +71,7 @@ log = logging.getLogger("fortis_ai.api")
 
 Extractor = Callable[[str], discovery_agent.DiscoveryResult]
 PriceLookup = Callable[[str, str | None, str], price_lookup.LookupResult]
+TaxLookup = Callable[[str], tax_lookup.TaxLookupResult]
 ChatStepper = Callable[[list[dict[str, str]], tuple[chatbot_agent.ToolRound, ...], list[str]], chatbot_agent.ChatStep]
 
 
@@ -141,6 +146,36 @@ class LookupResponse(BaseModel):
     agent: AgentOut | None
 
 
+class TaxLookupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal["ai-api-v1"]
+    request_id: str = Field(min_length=1, max_length=100)
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+
+
+class TaxFindingOut(BaseModel):
+    rate_percent: str
+    rate_kind: str
+    applies_to: str
+    source_url: str
+    source_domain: str
+    official: bool
+    verified: bool
+    quote: str
+
+
+class TaxLookupResponse(BaseModel):
+    schema_version: str = SCHEMA_VERSION
+    request_id: str
+    status: Literal["COMPLETED", "NO_FINDINGS", "COUNTRY_NOT_SUPPORTED"]
+    findings: list[TaxFindingOut]
+    domains_version: str
+    searches: int
+    dropped: list[str]
+    agent: AgentOut | None
+
+
 class ChatMessageIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -205,13 +240,15 @@ def require_service_token(token: Annotated[str | None, Header(alias=TOKEN_HEADER
 
 
 def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = None,
-               prices: PriceLookup | None = None, recommender: Recommender | None = None) -> FastAPI:
+               prices: PriceLookup | None = None, recommender: Recommender | None = None,
+               taxes: TaxLookup | None = None) -> FastAPI:
     """Build the app. Tests pass fakes (``extractor``, ``chat``, ``prices``, ``recommender``); production uses
     the Groq-backed agents."""
     load_env()  # repository-root .env, without overriding real environment variables
     extract = extractor or discovery_agent.discover
     chat_step = chat or chatbot_agent.chat_step
     look_up = prices or price_lookup.lookup
+    look_up_taxes = taxes or tax_lookup.lookup
     recommend = recommender or recommendation_agent.recommend
     app = FastAPI(title="Fortis AI (private)", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -333,6 +370,29 @@ def create_app(extractor: Extractor | None = None, chat: ChatStepper | None = No
             dropped=list(result.dropped),
             agent=AgentOut(model_id=result.model, prompt_version=price_lookup.PROMPT_VERSION,
                            agent_version=price_lookup.AGENT_VERSION, latency_ms=result.latency_ms) if result.model else None,
+        )
+
+    @app.post("/v1/research/tax-lookup", response_model=TaxLookupResponse, dependencies=[Depends(require_service_token)])
+    def research_tax_lookup(request: TaxLookupRequest) -> TaxLookupResponse:
+        try:
+            result = look_up_taxes(request.country)
+        except MissingCredentialError:
+            raise HTTPException(status_code=503, detail="LLM_NOT_CONFIGURED") from None
+        except price_lookup.ResearchUnavailable as error:
+            log.warning("tax research request_id=%s failed: %s", request.request_id, error.code)
+            raise HTTPException(status_code=503, detail=error.code) from None
+        log.info("tax research request_id=%s country=%s status=%s findings=%d verified=%d searches=%d dropped=%s",
+                 request.request_id, request.country, result.status, len(result.findings),
+                 sum(f.verified for f in result.findings), result.searches, ",".join(result.dropped) or "-")
+        return TaxLookupResponse(
+            request_id=request.request_id,
+            status=result.status,
+            findings=[TaxFindingOut(**f.__dict__) for f in result.findings],
+            domains_version=tax_lookup.TAX_DOMAINS_VERSION,
+            searches=result.searches,
+            dropped=list(result.dropped),
+            agent=AgentOut(model_id=result.model, prompt_version=tax_lookup.PROMPT_VERSION,
+                           agent_version=tax_lookup.AGENT_VERSION, latency_ms=result.latency_ms) if result.model else None,
         )
 
     @app.post("/v1/recommendations/generate", response_model=recommendation_wire.RecommendationGenerateResponse,
