@@ -105,7 +105,8 @@ public class ResearchWorker {
             }
         } catch (AiServiceException e) {
             boolean refused = "AI_HTTP_422".equals(e.code());
-            boolean gaveUp = refused || outbox.failWithBackoff(event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF, quotaWait(e));
+            Duration quota = quotaWait(e);
+            boolean gaveUp = refused || retryLater(outbox, event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF, quota, clock);
             if (gaveUp) {
                 transaction.executeWithoutResult(tx -> {
                     repository.finish(lookupId, "FAILED", 0, 0, null, e.code(), clock.instant());
@@ -115,8 +116,12 @@ public class ResearchWorker {
                 });
             }
             reports.attemptFailed(event, e.code(), gaveUp);
-            log.warn("research lookup={} attempt {} failed with {}{}", lookupId, event.retryCount() + 1, e.code(),
-                    gaveUp ? " (gave up)" : "");
+            if (!quota.isZero() && !gaveUp) {
+                log.warn("research lookup={} waits {} for the model's daily limit (not counted as an attempt)", lookupId, quota);
+            } else {
+                log.warn("research lookup={} attempt {} failed with {}{}", lookupId, event.retryCount() + 1, e.code(),
+                        gaveUp ? " (gave up)" : "");
+            }
             return;
         }
         if (vatCheck) {
@@ -137,6 +142,23 @@ public class ResearchWorker {
         }
         Duration wait = e.retryAfter() == null ? DEFAULT_QUOTA_WAIT : e.retryAfter();
         return wait.compareTo(MIN_QUOTA_WAIT) < 0 ? MIN_QUOTA_WAIT : wait.compareTo(MAX_QUOTA_WAIT) > 0 ? MAX_QUOTA_WAIT : wait;
+    }
+
+    /** How long a check may keep waiting for the model's daily budget before it is given up. */
+    static final Duration QUOTA_GIVE_UP_AFTER = Duration.ofHours(24);
+
+    /**
+     * Schedules the next attempt after a failed AI call. A quota wait ({@code quota} > 0, see {@link #quotaWait}) is
+     * postponed without counting an attempt, for up to {@link #QUOTA_GIVE_UP_AFTER}; any other failure uses the normal
+     * backoff and attempt limit.
+     *
+     * @return true if the work is now given up
+     */
+    static boolean retryLater(JdbcOutbox outbox, OutboxEvent event, String code, int maxAttempts, Duration firstBackoff,
+            Duration quota, Clock clock) {
+        return quota.isZero()
+                ? outbox.failWithBackoff(event, code, maxAttempts, firstBackoff)
+                : outbox.postpone(event, code, clock.instant().plus(quota), QUOTA_GIVE_UP_AFTER);
     }
 
     /** A VAT check (ADR 0017): rates only, no price comparison and no price-change notice. */

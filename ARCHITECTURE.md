@@ -681,6 +681,7 @@ sequenceDiagram
 - **Provider news — built ([ADR 0018](docs/adr/0018-provider-news.md), proposed).** Context, never a billing fact.
   - A daily scheduler starts the `NEWS_CHECK` workflow (trigger `WATCH`) for each subscribed provider whose news is more than 7 days old: at most 5 a day, longest-unchecked first, never counted against a user's limit. A user can also start one from the subscription screen (5 new checks per user per hour; a check within 3 days is reused).
   - Articles published in the last 90 days are shown, newest first, with site and date; a failed check never hides articles already found. There is no news notification in V1.
+  - When the model's daily budget is used up, the AI service answers HTTP 429 `LLM_DAILY_LIMIT` with `Retry-After`. Price, VAT and news jobs then wait that long (5 min–6 h) without counting a failed attempt, and give up only after 24 hours (ADR 0018, decision 8).
 
 ### 8.4 New-subscription/alternative discovery
 

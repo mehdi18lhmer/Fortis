@@ -216,6 +216,28 @@ class NewsIntegrationTest {
         // Still queued (not FAILED): the check runs again when the day's budget is back.
         assertThat(news.latest(key, "MA").orElseThrow().status()).isEqualTo("QUEUED");
 
+        // A wait for the daily budget is not a failed attempt: more waits than MAX_ATTEMPTS still leave it queued.
+        for (int wait = 0; wait < NewsWorker.MAX_ATTEMPTS + 1; wait++) {
+            // (A minute back: the database clock can run slightly ahead of the JVM's.)
+            jdbc.sql("""
+                            UPDATE outbox_events SET available_at = now() - interval '1 minute'
+                             WHERE event_type = 'NEWS_CHECK_REQUESTED' AND processed_at IS NULL""").update();
+            assertThat(worker.processDue()).isEqualTo(1);
+        }
+        assertThat(jdbc.sql("""
+                        SELECT retry_count FROM outbox_events WHERE event_type = 'NEWS_CHECK_REQUESTED' AND processed_at IS NULL""")
+                .query(Integer.class).single()).isZero();
+        assertThat(news.latest(key, "MA").orElseThrow().status()).isEqualTo("QUEUED");
+
+        // ...but never forever: after a day of waiting, the check is given up and shown as failed.
+        jdbc.sql("""
+                        UPDATE outbox_events SET available_at = now() - interval '1 minute', created_at = now() - interval '25 hours'
+                         WHERE event_type = 'NEWS_CHECK_REQUESTED' AND processed_at IS NULL""").update();
+        assertThat(worker.processDue()).isEqualTo(1);
+        assertThat(news.latest(key, "MA").orElseThrow().status()).isEqualTo("FAILED");
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox_events WHERE event_type = 'NEWS_CHECK_REQUESTED' AND processed_at IS NULL")
+                .query(Long.class).single()).isZero();
+
         assertThat(ResearchWorker.quotaWait(new AiServiceException("AI_HTTP_429", null, java.time.Duration.ofSeconds(10))))
                 .isEqualTo(java.time.Duration.ofMinutes(5));
         assertThat(ResearchWorker.quotaWait(new AiServiceException("AI_HTTP_429", null, java.time.Duration.ofDays(2))))

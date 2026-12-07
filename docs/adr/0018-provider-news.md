@@ -48,7 +48,8 @@
 8. **Groq's daily limit makes every research worker wait, not retry (found in the live test).** When the free tier's 200k tokens a day were used up, the worker retried after 1 and 2 minutes. Each retry spent tokens on its first calls, so it pushed the day's refill further away. This holds for price, VAT and news.
    - The AI service now answers HTTP **429 `LLM_DAILY_LIMIT`** with `Retry-After` (Groq's own wait) when Groq says "per day", or asks for a wait longer than a lookup can sit out.
    - `AiServiceHttp` keeps that header, and `ResearchWorker` / `NewsWorker` schedule the next attempt no sooner than it, kept within 5 min–6 h (30 min without a header).
-   - The check stays queued, so it runs by itself when the budget is back.
+   - **A quota wait is not a failed attempt** (`JdbcOutbox.postpone`). The first version counted each wait as one of the 3 attempts, and the second live test showed the result: the check was marked `FAILED` after about 25 minutes (20:26, 20:33, 20:49 UTC) although nothing was wrong with it. Now the check stays queued and runs by itself when the budget is back.
+   - It is bounded by age instead of attempts: a job still waiting **24 hours** after it was created is given up (`FAILED`, error `AI_HTTP_429`), so nothing waits forever. Other failures keep the normal backoff and the 3-attempt limit.
 
 ## Consequences
 
