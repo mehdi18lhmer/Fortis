@@ -1,7 +1,7 @@
 // Subscriptions (design screen 6): totals, search, filters and every subscription.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../src/components/Icon";
 import { useTabBarSpace } from "../../src/components/TabBar";
@@ -12,7 +12,7 @@ import { EmptyState, FilterChips, IconButton, LetterTile, LinkButton, SkyBackgro
 import { categoryLabel, cycleAndRenewal, reviewLabel, tileFor } from "../../src/features/subscriptions/present";
 import { byNextRenewal, byPrice, categoriesOf, isRenewingSoon, matchesQuery, needsReview, totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { t, useTextDirection } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, fonts, PAGE_X, radius, shadow } from "../../src/theme";
 
@@ -20,6 +20,7 @@ type Filter = "all" | "soon" | "review";
 type Sort = "renewal" | "price";
 
 export default function Subscriptions() {
+  const textDirection = useTextDirection();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
@@ -29,7 +30,7 @@ export default function Subscriptions() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("renewal");
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
 
   // Home's search button lands here with ?focus=1.
   useEffect(() => {
@@ -99,7 +100,7 @@ export default function Subscriptions() {
             returnKeyType="search"
             clearButtonMode="while-editing"
             autoCorrect={false}
-            style={styles.searchInput}
+            style={[styles.searchInput, textDirection]}
           />
           <Tap onPress={chooseSort} haptics="selection" pressScale={0.92} style={styles.filterButton} accessibilityLabel={t("subs.sortTitle")}>
             <Icon name="sliders" size={18} color={colors.white} />

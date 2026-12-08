@@ -1,19 +1,18 @@
 // Alerts (design screen 10): renewals, found subscriptions, questions, saved receipts.
 import type { ApiSubscription, Subscription, SubscriptionAlert } from "@fortis/contracts";
 import Constants from "expo-constants";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
-import { useMemo, useState } from "react";
-import { Alert, LayoutAnimation, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { useMemo, useState, type ReactNode } from "react";
+import { ActivityIndicator, Alert, LayoutAnimation, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApiSession } from "../../src/api/session";
 import { useRemote } from "../../src/api/useRemote";
 import { useTabBarSpace } from "../../src/components/TabBar";
-import { Icon, type IconName } from "../../src/components/Icon";
+import { Icon } from "../../src/components/Icon";
 import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
-import { Card, EmptyState, FilterChips, IconButton, ScreenHeader, SectionHeader, SkyBackground, Toggle, TopScrim } from "../../src/components/ui";
+import { Card, EmptyState, FilterChips, Toggle, TopScrim } from "../../src/components/ui";
 import { fetchSubscriptions } from "../../src/features/account-subscriptions/api";
 import { formatDecimal } from "../../src/features/account-subscriptions/labels";
 import {
@@ -30,19 +29,21 @@ import {
 import { grantPushNotificationConsent, listConsents } from "../../src/features/consents/api";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
 import { getLocale, t, useLanguage } from "../../src/i18n";
-import { cycleLabel, daysUntil, formatAgo, formatDay, formatMoney, formatWhen } from "../../src/lib/format";
-import { colors, gradients, PAGE_X, radius, shadow } from "../../src/theme";
+import { cycleLabel, daysUntil, formatDay, formatMoney, formatWhen } from "../../src/lib/format";
+import { colors, PAGE_X, radius } from "../../src/theme";
+import { groupByNotificationDate } from "../../src/features/notifications/groupByDate";
+import { NotificationRow } from "../../src/features/notifications/NotificationRow";
 
 type Filter = "all" | "RENEWAL" | "TRIAL" | "FOUND" | "NEEDS_INFO";
 
 const REMINDER_OPTIONS = [1, 3, 7];
 
-const ICONS: Record<SubscriptionAlert["kind"], IconName> = {
-  RENEWAL: "calendar",
-  FOUND: "search",
-  NEEDS_INFO: "info",
-  SAVED: "check",
-};
+function NotificationSection({ title, children }: { title: string; children: ReactNode }) {
+  return <View style={styles.section}>
+    <T size={18} weight="semibold" accessibilityRole="header">{title}</T>
+    <View>{children}</View>
+  </View>;
+}
 
 function remoteTitle(notification: ApiNotification): string {
   if (notification.type === "TRIAL") return t("alerts.trialTitle");
@@ -106,6 +107,7 @@ export default function Alerts() {
   const preferences = useRemote((signal) => fetchReminderPreferences(session!, signal), [session], signedIn);
   const [filter, setFilter] = useState<Filter>("all");
   const [pushBusy, setPushBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const reminderDays = signedIn
     ? preferences.data?.renewalLeadDays ?? state.reminderDays
     : state.reminderDays;
@@ -115,14 +117,13 @@ export default function Alerts() {
       state.alerts
         .map((alert) => ({ alert, sub: state.subscriptions.find((s) => s.id === alert.subscriptionId) }))
         .filter((item): item is { alert: SubscriptionAlert; sub: Subscription } => Boolean(item.sub))
-        .filter(({ alert }) => filter === "all" || alert.kind === filter)
-        .sort((a, b) => b.alert.createdAt.localeCompare(a.alert.createdAt)),
+        .filter(({ alert }) => filter === "all" || alert.kind === filter),
     [filter, state.alerts, state.subscriptions],
   );
-  const fresh = items.filter((i) => !i.alert.read);
-  const earlier = items.filter((i) => i.alert.read);
   const remoteNotifications = (inbox.data?.notifications ?? []).filter((notification) =>
     filter === "all" || notification.type === filter);
+  const localGroups = groupByNotificationDate(items, item => item.alert.createdAt);
+  const remoteGroups = groupByNotificationDate(remoteNotifications, notification => notification.createdAt);
   const hasUnread = signedIn
     ? (inbox.data?.notifications ?? []).some((notification) => notification.readAt === null)
     : state.alerts.some((a) => !a.read);
@@ -250,223 +251,110 @@ export default function Alerts() {
     }
   };
 
-  const renderItem = ({ alert, sub }: { alert: SubscriptionAlert; sub: Subscription }, highlight: boolean) => {
+  const renderItem = ({ alert, sub }: { alert: SubscriptionAlert; sub: Subscription }) => {
     const { title, body } = copyFor(alert, sub);
-    const icon = ICONS[alert.kind];
-    return (
-      <Tap key={alert.id} onPress={() => open(alert)} pressScale={0.98} haptics="selection" style={styles.item} accessibilityRole="link" accessibilityLabel={`${title}. ${body}`}>
-        {highlight && alert.kind === "RENEWAL" ? (
-          <LinearGradient colors={gradients.primary} style={styles.itemIcon}>
-            <Icon name={icon} size={20} color={colors.white} />
-          </LinearGradient>
-        ) : (
-          <View style={[styles.itemIcon, { backgroundColor: colors.primarySoft }]}>
-            <Icon name={icon} size={20} color={colors.primary} />
-          </View>
-        )}
-        <View style={{ flex: 1, gap: 3 }}>
-          <View style={styles.itemHead}>
-            <T size={15} weight="semibold" style={{ flex: 1 }}>{title}</T>
-            {!alert.read ? <View style={styles.unread} accessibilityLabel={t("alerts.unread")} /> : null}
-          </View>
-          <T size={13} lh={1.4} color={colors.ink3}>{body}</T>
-          <View style={styles.time}>
-            <Icon name="clock" size={14} color={colors.muted} />
-            <T size={12} color={colors.muted}>{formatAgo(alert.createdAt)}</T>
-          </View>
-        </View>
-      </Tap>
-    );
+    return <NotificationRow key={alert.id} title={title} body={body} createdAt={alert.createdAt}
+      merchant={sub.merchant} unread={!alert.read} onPress={() => open(alert)} />;
   };
 
-  const renderRemoteItem = (notification: ApiNotification, highlight: boolean) => {
+  const renderRemoteItem = (notification: ApiNotification) => {
     const { title, body } = remoteCopy(notification, subscriptions.data);
-    const icon: IconName = notification.type === "OTHER" ? "bell" : "calendar";
-    return (
-      <Tap
-        key={notification.id}
-        onPress={() => void openRemote(notification)}
-        pressScale={0.98}
-        haptics="selection"
-        style={styles.item}
-        accessibilityRole="link"
-        accessibilityLabel={`${title}. ${body}`}
-      >
-        {highlight && notification.type !== "OTHER" ? (
-          <LinearGradient colors={gradients.primary} style={styles.itemIcon}>
-            <Icon name={icon} size={20} color={colors.white} />
-          </LinearGradient>
-        ) : (
-          <View style={[styles.itemIcon, { backgroundColor: colors.primarySoft }]}>
-            <Icon name={icon} size={20} color={colors.primary} />
-          </View>
-        )}
-        <View style={{ flex: 1, gap: 3 }}>
-          <View style={styles.itemHead}>
-            <T size={15} weight="semibold" style={{ flex: 1 }}>{title}</T>
-            {notification.readAt === null ? <View style={styles.unread} accessibilityLabel={t("alerts.unread")} /> : null}
-          </View>
-          <T size={13} lh={1.4} color={colors.ink3}>{body}</T>
-          <View style={styles.time}>
-            <Icon name="clock" size={14} color={colors.muted} />
-            <T size={12} color={colors.muted}>{formatAgo(notification.createdAt)}</T>
-          </View>
-        </View>
-      </Tap>
-    );
+    const subscription = subscriptions.data?.find(item => item.id === notification.subscriptionId);
+    return <NotificationRow key={notification.id} title={title} body={body} createdAt={notification.createdAt}
+      merchant={subscription?.merchant} unread={notification.readAt === null} onPress={() => void openRemote(notification)} />;
   };
 
   return (
     <View style={styles.screen}>
-      <SkyBackground />
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: dockSpace }]} showsVerticalScrollIndicator={false}>
-        <ScreenHeader
-          title={t("alerts.title")}
-          left={<IconButton icon="arrowLeft" label={t("common.back")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))} />}
-          right={
-            hasUnread ? (
-              <IconButton
-                icon="checkDouble"
-                label={t("alerts.markAll")}
-                onPress={() => void markAll()}
-              />
-            ) : null
-          }
-        />
-
-        <FilterChips<Filter>
-          value={filter}
-          onChange={(f) => {
-            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-            setFilter(f);
-          }}
-          options={[
-            { key: "all", label: t("alerts.filterAll") },
-            { key: "RENEWAL", label: t("alerts.filterRenewals") },
-            { key: "TRIAL", label: t("alerts.filterTrials") },
-            { key: "FOUND", label: t("alerts.filterFound") },
-            { key: "NEEDS_INFO", label: t("alerts.filterNeedsInfo") },
-          ]}
-        />
-
-        {signedIn ? (
-          <>
-            {inbox.loading && !inbox.data ? <Card><T size={13} color={colors.muted}>{t("common.loading")}</T></Card> : null}
-            {inbox.error ? (
-              <Card style={{ gap: 8 }}>
-                <T size={13} color={colors.danger}>{t("alerts.loadFailed")}</T>
-                <Tap onPress={inbox.reload} style={styles.retry}><T size={13} weight="semibold" color={colors.primary}>{t("common.retry")}</T></Tap>
-              </Card>
-            ) : null}
-            {remoteNotifications.length === 0 && !inbox.loading && inbox.data ? (
-              <Card><EmptyState icon="bell" title={t("alerts.empty")} /></Card>
-            ) : null}
-            {remoteNotifications.some((notification) => notification.readAt === null) ? (
-              <>
-                <SectionHeader title={t("alerts.new")} />
-                <View style={styles.list}>
-                  {remoteNotifications.filter((notification) => notification.readAt === null).map((notification) => renderRemoteItem(notification, true))}
-                </View>
-              </>
-            ) : null}
-            {remoteNotifications.some((notification) => notification.readAt !== null) ? (
-              <>
-                <SectionHeader title={t("alerts.earlier")} />
-                <View style={styles.list}>
-                  {remoteNotifications.filter((notification) => notification.readAt !== null).map((notification) => renderRemoteItem(notification, false))}
-                </View>
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            {items.length === 0 ? <Card><EmptyState icon="bell" title={t("alerts.empty")} /></Card> : null}
-            {fresh.length > 0 ? (
-              <>
-                <SectionHeader title={t("alerts.new")} />
-                <View style={styles.list}>{fresh.map((item) => renderItem(item, true))}</View>
-              </>
-            ) : null}
-            {earlier.length > 0 ? (
-              <>
-                <SectionHeader title={t("alerts.earlier")} />
-                <View style={styles.list}>{earlier.map((item) => renderItem(item, false))}</View>
-              </>
-            ) : null}
-          </>
-        )}
-
-        <View style={styles.reminders}>
-          <T size={14} weight="medium" style={{ flex: 1 }}>{t("alerts.reminders")}</T>
-          <Tap onPress={() => void cycleReminder()} disabled={signedIn && preferences.loading} haptics="selection" style={styles.reminderButton} accessibilityLabel={`${t("alerts.reminders")}: ${t("alerts.daysBefore", { count: reminderDays })}`} accessibilityHint={t("alerts.remindersHint")}>
-            <T size={13} weight="semibold" color={colors.white}>{t("alerts.daysBefore", { count: reminderDays })}</T>
-            <Icon name="chevronRight" size={14} color={colors.white} />
+        <View style={styles.toolbar}>
+          <Tap accessibilityRole="button" accessibilityLabel={t("common.back")} style={styles.toolbarButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}>
+            <Icon name="arrowLeft" size={26} color={colors.ink} />
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel={t("alerts.settings")} accessibilityState={{ expanded: settingsOpen }}
+            style={[styles.toolbarButton, settingsOpen && styles.toolbarButtonOn]}
+            onPress={() => setSettingsOpen(open => !open)}>
+            <Icon name="settings" size={26} color={settingsOpen ? colors.primary : colors.ink} />
           </Tap>
         </View>
 
-        {signedIn ? (
-          <View style={styles.pushPreference}>
+        <T size={36} weight="bold" tracking={-0.035} accessibilityRole="header" style={styles.title}>{t("alerts.notificationsTitle")}</T>
+        {hasUnread ? <Tap onPress={() => void markAll()} style={styles.markAll} accessibilityLabel={t("alerts.markAll")}>
+          <Icon name="checkDouble" size={17} color={colors.primary} />
+          <T size={13} weight="semibold" color={colors.primary}>{t("alerts.markAll")}</T>
+        </Tap> : null}
+
+        {settingsOpen ? <View style={styles.settingsPanel}>
+          <T size={17} weight="semibold" accessibilityRole="header">{t("alerts.settings")}</T>
+          <FilterChips<Filter>
+            value={filter}
+            onChange={(f) => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setFilter(f);
+            }}
+            options={[
+              { key: "all", label: t("alerts.filterAll") },
+              { key: "RENEWAL", label: t("alerts.filterRenewals") },
+              { key: "TRIAL", label: t("alerts.filterTrials") },
+              { key: "FOUND", label: t("alerts.filterFound") },
+              { key: "NEEDS_INFO", label: t("alerts.filterNeedsInfo") },
+            ]}
+          />
+          <View style={styles.reminders}>
+            <T size={14} weight="medium" style={{ flex: 1 }}>{t("alerts.reminders")}</T>
+            <Tap onPress={() => void cycleReminder()} disabled={signedIn && preferences.loading} haptics="selection"
+              style={styles.reminderButton} accessibilityLabel={`${t("alerts.reminders")}: ${t("alerts.daysBefore", { count: reminderDays })}`} accessibilityHint={t("alerts.remindersHint")}>
+              <T size={13} weight="semibold" color={colors.primary}>{t("alerts.daysBefore", { count: reminderDays })}</T>
+              <Icon name="chevronRight" size={14} color={colors.primary} />
+            </Tap>
+          </View>
+          {signedIn ? <View style={styles.pushPreference}>
             <View style={{ flex: 1, gap: 3 }}>
               <T size={14} weight="medium">{t("alerts.pushTitle")}</T>
               <T size={12} lh={1.4} color={colors.muted}>{t("alerts.pushBody")}</T>
             </View>
-            <Toggle
-              value={push.data?.enabled ?? false}
-              disabled={push.loading || pushBusy}
-              label={t("alerts.pushTitle")}
-              onValueChange={(enabled) => void togglePush(enabled)}
-            />
-          </View>
-        ) : null}
+            <Toggle value={push.data?.enabled ?? false} disabled={push.loading || pushBusy}
+              label={t("alerts.pushTitle")} onValueChange={(enabled) => void togglePush(enabled)} />
+          </View> : null}
+        </View> : null}
+
+        {status === "loading" ? <View style={styles.loading}><ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} /></View>
+          : signedIn ? <>
+            {inbox.loading && !inbox.data ? <View style={styles.loading}><ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} /></View> : null}
+            {inbox.error ? <Card style={styles.stateCard}>
+              <T size={14} color={colors.danger}>{t("alerts.loadFailed")}</T>
+              <Tap onPress={inbox.reload} style={styles.retry}><T size={14} weight="semibold" color={colors.primary}>{t("common.retry")}</T></Tap>
+            </Card> : null}
+            {remoteNotifications.length === 0 && !inbox.loading && inbox.data ? <EmptyState icon="bell" title={t("alerts.empty")} /> : null}
+            {remoteGroups.today.length > 0 ? <NotificationSection title={t("time.todayCap")}>{remoteGroups.today.map(renderRemoteItem)}</NotificationSection> : null}
+            {remoteGroups.recent.length > 0 ? <NotificationSection title={t("alerts.mostRecent")}>{remoteGroups.recent.map(renderRemoteItem)}</NotificationSection> : null}
+          </> : <>
+            {items.length === 0 ? <EmptyState icon="bell" title={t("alerts.empty")} /> : null}
+            {localGroups.today.length > 0 ? <NotificationSection title={t("time.todayCap")}>{localGroups.today.map(renderItem)}</NotificationSection> : null}
+            {localGroups.recent.length > 0 ? <NotificationSection title={t("alerts.mostRecent")}>{localGroups.recent.map(renderItem)}</NotificationSection> : null}
+          </>}
       </ScrollView>
-      <TopScrim />
+      <TopScrim rgb="255,255,255" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
-  content: { paddingHorizontal: PAGE_X, gap: 12 },
-  list: { gap: 10 },
-  item: {
-    flexDirection: "row",
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    backgroundColor: colors.white,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    boxShadow: shadow.card,
-  },
-  itemIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  itemHead: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  unread: { width: 8, height: 8, marginTop: 6, borderRadius: 4, backgroundColor: colors.primary },
-  time: { flexDirection: "row", alignItems: "center", gap: 5 },
-  reminders: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-    paddingRight: 12,
-    paddingLeft: 16,
-    backgroundColor: colors.white,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    boxShadow: shadow.card,
-  },
-  pushPreference: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    backgroundColor: colors.white,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    boxShadow: shadow.card,
-  },
-  retry: { alignSelf: "flex-start", paddingVertical: 6 },
-  reminderButton: { flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.primary },
+  screen: { flex: 1, backgroundColor: colors.white },
+  content: { paddingHorizontal: PAGE_X },
+  toolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  toolbarButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  toolbarButtonOn: { backgroundColor: colors.primarySoft },
+  title: { marginTop: 24, marginBottom: 24 },
+  markAll: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end", paddingVertical: 8 },
+  section: { marginTop: 24 },
+  settingsPanel: { padding: 16, gap: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  reminders: { flexDirection: "row", alignItems: "center", gap: 10 },
+  pushPreference: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
+  reminderButton: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12,
+    borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  stateCard: { gap: 8, borderRadius: 16, boxShadow: "none", marginTop: 24 },
+  loading: { paddingVertical: 40, alignItems: "center" },
+  retry: { alignSelf: "flex-start", paddingVertical: 8 },
 });

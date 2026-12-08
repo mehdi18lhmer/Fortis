@@ -29,7 +29,7 @@ function DemoChat({ onClose }: { onClose: () => void }) {
         <TypingDots label="Fori is writing (demo)" />
       </View>
     </ScrollView>
-    <TopBar status={{ icon: "search", key: "chat.status.checking" }} onMenu={onClose} onNewChat={onClose} top={insets.top + 8} />
+    <TopBar status={{ icon: "search", key: "chat.status.checking" }} onMenu={onClose} onNewChat={onClose} onClose={onClose} top={insets.top + 8} />
   </View>;
 }
 

@@ -280,6 +280,9 @@
     }
   },
   "alerts": {
+    "notificationsTitle": "Notifications",
+    "settings": "Notification settings",
+    "mostRecent": "Most recent",
     "title": "Alerts",
     "markAll": "Mark all read",
     "unread": "Unread",
@@ -327,6 +330,10 @@
     "confirm": "Confirm plan"
   },
   "profile": {
+    "notSignedIn": "Not signed in",
+    "guestBody": "Sign in or create an account to connect your email and manage your subscriptions in Fortis.",
+    "accountName": "Fortis account",
+    "onDevice": "On this device",
     "title": "Profile",
     "subsCount_one": "{{count}} subscription",
     "subsCount_other": "{{count}} subscriptions",
@@ -538,7 +545,9 @@
   },
   "language": {
     "title": "Marhba! Welcome to Fortis",
-    "body": "Choose your language. You can change it later in Settings.",
+    "settingsTitle": "Choose your language",
+    "saveError": "Couldn’t save your language. Tap your choice again to retry.",
+    "body": "Choose your language. You can change it later in Profile.",
     "names": {
       "en": "English",
       "fr": "French",

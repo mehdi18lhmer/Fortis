@@ -1,6 +1,10 @@
 # Fortis Mobile
 
-React Native + Expo (SDK 57) + Expo Router + TypeScript ([ARCHITECTURE.md §2.2, §4](../ARCHITECTURE.md)).
+React Native + Expo (SDK 58) + Expo Router + TypeScript ([ARCHITECTURE.md §2.2, §4](../ARCHITECTURE.md)).
+
+Use Node 22.13+, Node 24.3+, or Node 26+. Expo SDK 58 does not support Node 23 or 25.
+For physical iPhones, use the App Store Expo Go for SDK 58 and connect to the same Wi-Fi as the dev server.
+An SDK 57 development build must be rebuilt before it can load this SDK 58 project.
 
 It implements the **"Fortis App — UI UX"** design: a subscription tracker with 4 tabs (Home, Subs, Insights, Profile) and a centre **Add receipt** button.
 
@@ -42,3 +46,7 @@ src/
 - **Motion** respects the OS "Reduce Motion" setting.
 
 Run `npx expo install --check` after upgrading Expo to keep native versions aligned.
+
+The pnpm package extension in the root `package.json` supplies Daily's undeclared `@expo/plist` dependency
+so its config plugin can load during Expo startup. The Daily plugin still declares Expo support below SDK 58;
+native Vapi builds need separate compatibility validation. Expo Go does not load Vapi's native modules.

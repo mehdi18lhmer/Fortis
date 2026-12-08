@@ -57,6 +57,9 @@ export const gradients = {
   bottomFade: { colors: ["rgba(245,247,251,0)", colors.canvas] as const, locations: [0, 0.55] as const },
 } as const;
 
+/** Distinct spend categories, shared by each chart segment and its legend. */
+export const spendChartColors = ["#EF4444", "#087CFA", "#16A36A", "#F59E0B", "#8B5CF6", "#06A6B8"] as const;
+
 export const radius = { sm: 9, md: 12, lg: 16, xl: 20, card: 24, pill: 999 } as const;
 
 export const shadow = {

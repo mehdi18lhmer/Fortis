@@ -1,4 +1,5 @@
 import { Text as RNText, StyleSheet, type TextProps, type TextStyle } from "react-native";
+import { isRtlLanguage, useLanguage } from "../i18n";
 import { colors, fonts, type FontWeight } from "../theme";
 
 export interface TProps extends TextProps {
@@ -14,6 +15,8 @@ export interface TProps extends TextProps {
 
 /** Inter text. One family per weight, so it renders identically on iOS and Android. */
 export function T({ size = 14, weight = "regular", color = colors.ink, lh, tracking, align, style, ...rest }: TProps) {
+  const language = useLanguage();
+  const rtl = isRtlLanguage(language);
   return (
     <RNText
       {...rest}
@@ -25,7 +28,8 @@ export function T({ size = 14, weight = "regular", color = colors.ink, lh, track
           color,
           lineHeight: lh ? Math.round(size * lh) : undefined,
           letterSpacing: tracking ? size * tracking : undefined,
-          textAlign: align,
+          textAlign: align ?? (rtl ? "right" : undefined),
+          writingDirection: rtl ? "rtl" : "ltr",
         },
         style,
       ]}

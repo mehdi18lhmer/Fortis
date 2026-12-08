@@ -10,7 +10,7 @@ import { BOTTOM_BAR_SPACE, BottomBar, Card, EmptyState, IconButton, LetterTile, 
 import { coverageNote, recommendationText, tileFor } from "../../src/features/subscriptions/present";
 import { activeDays, recommendationFor } from "../../src/features/subscriptions/selectors";
 import { useSubscription, useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { t, useLanguage } from "../../src/i18n";
 import { addDays, cycleLabel, daysUntil, formatDay, formatMoney } from "../../src/lib/format";
 import { colors, PAGE_X } from "../../src/theme";
 
@@ -26,6 +26,7 @@ function UsageBars({ minutes }: { minutes: number[] }) {
 }
 
 export default function SubscriptionDetail() {
+  useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();

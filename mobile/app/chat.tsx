@@ -15,12 +15,11 @@ import { ForiCallStage, ForiGlow, ForiWaiting, ForiWelcome, SoftBackground, Typi
 import type { ApiChatAction } from "@fortis/contracts";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { ActionSheetIOS, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ActionSheetIOS, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "../src/api/client";
 import { useApiSession } from "../src/api/session";
 import { Bubble, TopBar, statusOf } from "../src/components/fori/chatParts";
-import { GlassDock } from "../src/components/GlassDock";
 import { Icon } from "../src/components/Icon";
 import { haptic, Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
@@ -34,7 +33,7 @@ import {
 } from "../src/features/chat/voice";
 import { grantConsent, listConsents } from "../src/features/consents/api";
 import { fetchPriceCheck, requestPriceCheck } from "../src/features/price-check/api";
-import { getLanguage, t } from "../src/i18n";
+import { getLanguage, t, useTextDirection } from "../src/i18n";
 import { colors } from "../src/theme";
 
 const SUGGESTIONS = ["chat.suggestMonthly", "chat.suggestRenewals", "chat.suggestReview"] as const;
@@ -49,6 +48,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type CallState = "idle" | "starting" | "live" | "ending";
 
 export default function Chat() {
+  const textDirection = useTextDirection();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { status, session } = useApiSession();
@@ -74,7 +74,7 @@ export default function Chat() {
   const voice = useRef<VoiceClient | null>(null);
   // Keep cancelled SDK starts isolated until they settle; stale events cannot reach a new call.
   const callAttempt = useRef(new VoiceStartGate());
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const ids = useRef(0);
   // The latest state for async work (a price check, a voice answer) that outlives the render it started in.
   const latest = useRef<ChatState>(state);
@@ -94,7 +94,7 @@ export default function Chat() {
       voice.current = null;
       if (client) {
         client.removeAllListeners();
-        void client.stop();
+        void Promise.resolve(client.stop()).catch(() => undefined);
       }
     };
   }, []);
@@ -353,14 +353,19 @@ export default function Chat() {
     ], { cancelable: true });
   };
 
-  if (status === "loading" || showWelcome === null) return <ForiWaiting />;
+  if (status === "loading" || showWelcome === null) return <View style={styles.screen}>
+    <ForiWaiting />
+    <Tap onPress={close} style={[styles.loadingClose, { top: insets.top + 8 }]} accessibilityRole="button" accessibilityLabel={t("chat.menuClose")}>
+      <Icon name="close" size={22} />
+    </Tap>
+  </View>;
   if (showWelcome) return <ForiWelcome onContinue={enterChat} onClose={close} />;
 
   if (status !== "signedIn") {
     return (
       <View style={styles.screen}>
         <SoftBackground />
-        <TopBar status={statusOf(state)} onMenu={openMenu} top={insets.top + 8} fade={false} />
+        <TopBar status={statusOf(state)} onMenu={openMenu} onClose={close} top={insets.top + 8} fade={false} />
         <View style={styles.signedOut}>
           <ForiGlow pose="peek" size={110} />
           <T size={24} weight="semibold" align="center" style={{ marginTop: 8 }} accessibilityRole="header">
@@ -388,7 +393,7 @@ export default function Chat() {
   if (inCall) return <ForiCallStage state={call} speaking={foriSpeaking} caption={caption} captions={captions}
         onCaptions={() => setCaptions(value => !value)} muted={muted}
         onMute={canMute ? () => { voice.current?.setMuted?.(!muted); setMuted(value => !value); } : undefined}
-        onPrivacy={() => router.push("/privacy")} onEnd={endCall} />;
+        onPrivacy={() => router.push("/privacy")} onEnd={endCall} onClose={close} />;
 
   return (
     <View style={styles.screen}>
@@ -451,7 +456,7 @@ export default function Chat() {
               onChangeText={setText}
               placeholder={t("chat.placeholder")}
               placeholderTextColor={colors.muted}
-              style={styles.input}
+              style={[styles.input, textDirection]}
               multiline
               maxLength={MAX_MESSAGE_LENGTH}
               accessibilityLabel={t("chat.placeholder")}
@@ -483,18 +488,18 @@ export default function Chat() {
               <Icon name="arrowUp" size={19} color={colors.white} strokeWidth={2.6} />
             </Tap>
           </View>
-          <View style={{ marginTop: 10 }}><GlassDock /></View>
           <T size={11} lh={1.4} color={colors.muted} align="center" style={{ marginTop: 6 }}>
             {t("chat.disclaimer")}
           </T>
         </View>
       </KeyboardAvoidingView>
-      <TopBar status={statusOf(state)} onMenu={openMenu} onNewChat={!empty ? newChat : undefined} top={insets.top + 8} />
+      <TopBar status={statusOf(state)} onMenu={openMenu} onNewChat={!empty ? newChat : undefined} onClose={close} top={insets.top + 8} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  loadingClose: { position: "absolute", right: 16, width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.white },
   screen: { flex: 1, backgroundColor: colors.white },
   content: { paddingHorizontal: 16, paddingBottom: 16 },
   hero: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 8 },

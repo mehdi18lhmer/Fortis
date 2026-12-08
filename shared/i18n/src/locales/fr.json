@@ -280,6 +280,9 @@
     }
   },
   "alerts": {
+    "notificationsTitle": "Notifications",
+    "settings": "Réglages des notifications",
+    "mostRecent": "Les plus récentes",
     "title": "Alertes",
     "markAll": "Tout marquer comme lu",
     "unread": "Non lu",
@@ -327,6 +330,10 @@
     "confirm": "Confirmer l’offre"
   },
   "profile": {
+    "notSignedIn": "Vous n’êtes pas connecté",
+    "guestBody": "Connectez-vous ou créez un compte pour connecter votre messagerie et gérer vos abonnements dans Fortis.",
+    "accountName": "Compte Fortis",
+    "onDevice": "Sur cet appareil",
     "title": "Profil",
     "subsCount_one": "{{count}} abonnement",
     "subsCount_other": "{{count}} abonnements",
@@ -538,7 +545,9 @@
   },
   "language": {
     "title": "Marhba ! Bienvenue sur Fortis",
-    "body": "Choisissez votre langue. Vous pourrez la changer plus tard dans les Réglages.",
+    "settingsTitle": "Choisissez votre langue",
+    "saveError": "Impossible d’enregistrer votre langue. Touchez à nouveau votre choix pour réessayer.",
+    "body": "Choisissez votre langue. Vous pourrez la modifier dans votre profil.",
     "names": {
       "en": "Anglais",
       "fr": "Français",

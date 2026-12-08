@@ -31,16 +31,16 @@ import {
   LOW_USAGE_RATIO,
 } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { getLocale, t } from "../../src/i18n";
+import { getLocale, t, useLanguage } from "../../src/i18n";
 import { formatAmount, formatDay, formatMoney, formatMonth, formatMonthYear } from "../../src/lib/format";
-import { colors, gradients, PAGE_X, radius } from "../../src/theme";
+import { colors, gradients, PAGE_X, radius, spendChartColors } from "../../src/theme";
 
-const DONUT_COLORS = [colors.primaryBottom, colors.primaryMuted, colors.ink, colors.primaryPale, colors.primaryFill, colors.slate];
+const DONUT_COLORS = spendChartColors;
 /** The Insights page is drawn 10% larger than the base design; every size on it goes through z(). */
 const SCALE = 1.1;
 const z = (n: number) => Math.round(n * SCALE * 10) / 10;
 
-const DONUT = { size: z(104), r: z(40), stroke: z(13), gap: z(3) };
+const DONUT = { size: z(190), r: z(80), stroke: z(19), gap: z(3) };
 const BAR_MAX = z(66);
 
 function Donut({ slices, total, unit = t("insights.perMo") }: { slices: { share: number; color: string }[]; total: string; unit?: string }) {
@@ -71,8 +71,8 @@ function Donut({ slices, total, unit = t("insights.perMo") }: { slices: { share:
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.donutCenter]}>
         {/* Fits inside the ring: "1,299.00" must not touch it. */}
-        <T size={z(18)} weight="bold" tracking={-0.02} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: (DONUT.r - DONUT.stroke / 2) * 2 - z(6), textAlign: "center" }}>{total}</T>
-        <T size={z(10)} color={colors.muted}>{unit}</T>
+        <T size={z(28)} weight="bold" tracking={-0.02} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: (DONUT.r - DONUT.stroke / 2) * 2 - z(6), textAlign: "center", fontVariant: ["tabular-nums"] }}>{total}</T>
+        <T size={z(12)} color={colors.muted}>{unit}</T>
       </View>
     </View>
   );
@@ -187,13 +187,13 @@ function AccountInsights() {
                     unit={t("insights.perMoCurrency", { currency: data.monthly.currency })}
                     slices={data.slices.map((s, i) => ({ share: s.share, color: DONUT_COLORS[i % DONUT_COLORS.length]! }))}
                   />
-                  <View style={{ flex: 1, gap: z(7) }}>
+                  <View style={styles.legend}>
                     {data.slices.map((s, i) => (
                       <Tap key={s.id} onPress={() => router.push(`/account-subscription/${s.id}`)} haptics="selection" style={styles.legendRow} accessibilityRole="link">
                         <View style={[styles.legendDot, { backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }]} />
-                        <T size={z(12)} color={colors.ink2} style={{ flex: 1 }} numberOfLines={1}>{s.label}</T>
-                        <T size={z(12)} weight="semibold">{number(s.amount)}</T>
-                        <T size={z(11)} color={colors.muted} style={styles.legendShare}>{s.share}%</T>
+                        <T size={z(14)} color={colors.ink2} style={{ flex: 1 }} numberOfLines={1}>{s.label}</T>
+                        <T size={z(14)} weight="semibold" style={styles.legendAmount}>{number(s.amount)}</T>
+                        <T size={z(12)} color={colors.muted} style={styles.legendShare}>{s.share}%</T>
                       </Tap>
                     ))}
                   </View>
@@ -254,6 +254,7 @@ function AccountInsights() {
 }
 
 export default function Insights() {
+  useLanguage();
   const { status } = useApiSession();
   if (status === "loading") return <View style={styles.screen}><SkyBackground /></View>;
   return status === "signedIn" ? <AccountInsights /> : <PhoneInsights />;
@@ -310,13 +311,13 @@ function PhoneInsights() {
                 accessibilityLabel={t("insights.splitA11y", { parts: split.map((s) => `${s.label} ${s.share}%`).join(", ") })}
               >
                 <Donut total={formatAmount(monthly)} slices={split.map((s, i) => ({ share: s.share, color: DONUT_COLORS[i % DONUT_COLORS.length]! }))} />
-                <View style={{ flex: 1, gap: z(7) }}>
+                <View style={styles.legend}>
                   {split.map((s, i) => (
                     <View key={s.id} style={styles.legendRow}>
                       <View style={[styles.legendDot, { backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }]} />
-                      <T size={z(12)} color={colors.ink2} style={{ flex: 1 }} numberOfLines={1}>{s.label}</T>
-                      <T size={z(12)} weight="semibold">{formatAmount(s.amount)}</T>
-                      <T size={z(11)} color={colors.muted} style={styles.legendShare}>{s.share}%</T>
+                      <T size={z(14)} color={colors.ink2} style={{ flex: 1 }} numberOfLines={1}>{s.label}</T>
+                      <T size={z(14)} weight="semibold" style={styles.legendAmount}>{formatAmount(s.amount)}</T>
+                      <T size={z(12)} color={colors.muted} style={styles.legendShare}>{s.share}%</T>
                     </View>
                   ))}
                 </View>
@@ -463,13 +464,15 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: PAGE_X, gap: z(12) },
   titleRow: { flexDirection: "row", alignItems: "center", gap: z(10) },
   monthChip: { flexDirection: "row", alignItems: "center", gap: z(4), height: z(40), paddingHorizontal: z(12), borderRadius: z(20), backgroundColor: colors.white, boxShadow: "0px 2px 10px rgba(17, 24, 39, 0.08)" },
-  cardHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
-  splitRow: { flexDirection: "row", alignItems: "center", gap: z(14) },
+  cardHead: { flexDirection: "row", flexWrap: "wrap", gap: z(4), alignItems: "baseline", justifyContent: "space-between" },
+  splitRow: { alignItems: "center", gap: z(14), paddingVertical: z(6) },
   donut: { width: DONUT.size, height: DONUT.size },
   donutCenter: { alignItems: "center", justifyContent: "center" },
-  legendRow: { flexDirection: "row", alignItems: "center", gap: z(8) },
-  legendDot: { width: z(9), height: z(9), borderRadius: z(3) },
-  legendShare: { width: z(30), textAlign: "right" },
+  legend: { alignSelf: "stretch", gap: z(2) },
+  legendRow: { flexDirection: "row", alignItems: "center", gap: z(10), minHeight: z(36) },
+  legendDot: { width: z(12), height: z(12), borderRadius: z(4) },
+  legendAmount: { fontVariant: ["tabular-nums"] },
+  legendShare: { width: z(34), textAlign: "right", fontVariant: ["tabular-nums"] },
   stats: { flexDirection: "row", gap: z(8) },
   stat: {
     flex: 1,

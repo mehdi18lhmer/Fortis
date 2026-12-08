@@ -12,7 +12,7 @@ import { T } from "../../src/components/Text";
 import { LinkButton, PrimaryButton } from "../../src/components/ui";
 import { useAccount } from "../../src/features/account/store";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { t, useLanguage } from "../../src/i18n";
 import { colors, shadow } from "../../src/theme";
 
 interface Item {
@@ -46,6 +46,7 @@ function ChecklistRow({ item }: { item: Item }) {
 }
 
 export default function AllSet() {
+  useLanguage();
   const router = useRouter();
   const { interests } = useAccount();
   const { state } = useSubscriptions();

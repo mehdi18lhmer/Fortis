@@ -32,7 +32,7 @@ import {
   revokeConsent,
 } from "../src/features/consents/api";
 import { useSubscriptions } from "../src/features/subscriptions/store";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
 
 function BillingDisclosure() {
@@ -277,6 +277,7 @@ function GmailPermission({ session, signIn, onConnected }: {
 }
 
 export default function ConnectGmail() {
+  useLanguage();
   const router = useRouter();
   const { setSource } = useSubscriptions();
   const { forwardingAddress } = useDisplayUser();

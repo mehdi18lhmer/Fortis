@@ -7,7 +7,7 @@ import { ForiGlow, SoftBackground, sheetTop, SoftButton, SoftCloseButton } from 
 import { Icon, type IconName } from "../src/components/Icon";
 import { T } from "../src/components/Text";
 import { colors } from "../src/theme";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 
 const SECTIONS: readonly { key: "data" | "voice" | "control"; icon: IconName }[] = [
   { key: "data", icon: "file" },
@@ -16,6 +16,7 @@ const SECTIONS: readonly { key: "data" | "voice" | "control"; icon: IconName }[]
 ];
 
 export default function Privacy() {
+  useLanguage();
   const router = useRouter(); const insets = useSafeAreaInsets();
   const close = () => router.canGoBack() ? router.back() : router.replace("/home");
   return <View style={[styles.screen, { paddingTop: sheetTop(insets.top) }]}>

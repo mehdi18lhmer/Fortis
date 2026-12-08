@@ -10,7 +10,7 @@ import { ForiGlow, SoftBackground, sheetTop, SoftButton, SoftCloseButton } from 
 import { RATING_STEPS as STEPS, stepAt } from "../src/components/fori/rating";
 import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
-import { isRtlLanguage, t } from "../src/i18n";
+import { isRtlLanguage, t, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
 
 const LABELS = ["ratingLow", "ratingFair", "ratingOkay", "ratingGood", "ratingGreat"] as const;
@@ -87,6 +87,7 @@ function RatingSlider({ score, onChange }: { score: number; onChange: (score: nu
 }
 
 export default function ForiRating() {
+  useLanguage();
   const router = useRouter(); const insets = useSafeAreaInsets();
   const [score, setScore] = useState(3); const [saved, setSaved] = useState(false); const [saving, setSaving] = useState(false);
   const close = () => router.canGoBack() ? router.back() : router.replace("/home");

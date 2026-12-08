@@ -1,3 +1,4 @@
+import { MicrosoftLogo } from "../src/components/MicrosoftLogo";
 import { useIsFocused, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -27,7 +28,7 @@ import {
   listConsents,
   revokeConsent,
 } from "../src/features/consents/api";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
 
 function BillingDisclosure() {
@@ -312,6 +313,7 @@ function OutlookPermission({ session }: { session: ApiSession }) {
 }
 
 export default function ConnectOutlook() {
+  useLanguage();
   const router = useRouter();
   const { session, status } = useApiSession();
   const signIn = () => router.push({ pathname: "/sign-up", params: { mode: "login" } });
@@ -323,7 +325,7 @@ export default function ConnectOutlook() {
       } />
       <View style={styles.link}>
         <Fori pose="search" size={64} accessibilityLabel={t("outlook.foriA11y")} />
-        <IconTile icon="mail" size={60} radius={18} />
+        <IconTile icon="mail" logo={<MicrosoftLogo size={32} />} size={60} radius={18} />
       </View>
       <T size={26} weight="bold" lh={1.18} tracking={-0.02} align="center" style={{ marginTop: 22 }}
         accessibilityRole="header">

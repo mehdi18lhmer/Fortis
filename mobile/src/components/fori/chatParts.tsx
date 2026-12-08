@@ -33,9 +33,9 @@ export function statusOf(state: ChatState): { icon: IconName; key: string } {
   return { icon: "shield", key: "chat.status.ready" };
 }
 
-/** Floating top bar: menu, Fori with his name and what he is doing, and "New chat". */
-export function TopBar({ status, onMenu, onNewChat, top, fade = true }: {
-  status: { icon: IconName; key: string }; onMenu: () => void; onNewChat?: () => void; top: number;
+/** Floating top bar: menu, Fori's status, a new-chat shortcut, and direct close. */
+export function TopBar({ status, onMenu, onNewChat, onClose, top, fade = true }: {
+  status: { icon: IconName; key: string }; onMenu: () => void; onNewChat?: () => void; onClose: () => void; top: number;
   /** A white fade behind the bar, so messages scroll softly under it. */
   fade?: boolean;
 }) {
@@ -47,18 +47,23 @@ export function TopBar({ status, onMenu, onNewChat, top, fade = true }: {
         <Icon name="menu" size={22} color={colors.ink} strokeWidth={2.2} />
       </Tap>
       <View style={styles.identity} pointerEvents="none">
-        <View style={styles.avatar}><Fori pose="wave" size={40} flat accessibilityLabel={t("fori.a11y.wave")} /></View>
+        <View style={styles.avatar}><Fori pose="wave" size={52} accessibilityLabel={t("fori.a11y.wave")} /></View>
         <View style={styles.nameCard} accessible accessibilityLiveRegion="polite">
           <T size={15} weight="semibold" align="center">Fori</T>
-          <View style={styles.statusRow}>
+          {status.key !== "chat.status.ready" ? <View style={styles.statusRow}>
             <Icon name={status.icon} size={13} color={colors.primary} strokeWidth={2.2} />
             <T size={12} color={colors.ink3} numberOfLines={1}>{t(status.key)}</T>
-          </View>
+          </View> : null}
         </View>
       </View>
-      {onNewChat ? <Tap onPress={onNewChat} style={styles.pillWhite} accessibilityRole="button" accessibilityLabel={t("chat.newChat")}>
-        <T size={14} weight="semibold">{t("chat.newChat")}</T>
-      </Tap> : <View style={styles.pillSpacer} />}
+      <View style={styles.topActions}>
+        {onNewChat ? <Tap onPress={onNewChat} style={styles.roundWhite} accessibilityRole="button" accessibilityLabel={t("chat.newChat")}>
+          <Icon name="plus" size={22} color={colors.ink} />
+        </Tap> : null}
+        <Tap onPress={onClose} style={styles.roundWhite} accessibilityRole="button" accessibilityLabel={t("chat.menuClose")}>
+          <Icon name="close" size={22} color={colors.ink} />
+        </Tap>
+      </View>
     </View>
   </View>;
 }
@@ -133,14 +138,10 @@ const styles = StyleSheet.create({
     width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.white,
     boxShadow: "0px 4px 16px rgba(17, 24, 39, 0.10)",
   },
-  pillWhite: {
-    height: 48, minWidth: 48, paddingHorizontal: 16, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.white,
-    boxShadow: "0px 4px 16px rgba(17, 24, 39, 0.10)",
-  },
-  pillSpacer: { width: 48 },
+  topActions: { flexDirection: "row", gap: 8 },
   identity: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   avatar: {
-    width: 62, height: 62, borderRadius: 31, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft,
+    width: 80.6, height: 80.6, borderRadius: 40.3, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft,
     borderWidth: 3, borderColor: colors.white, boxShadow: "0px 4px 14px rgba(31, 63, 122, 0.16)", zIndex: 1,
   },
   nameCard: {
