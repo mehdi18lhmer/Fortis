@@ -1143,6 +1143,7 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Renewal reminder lead time and push behavior | Renewal lead-time options 1/3/7 days, default 7; push is opt-in per device and uses a generic payload. Existing trial reminder defaults remain unchanged |
 | Document retention and training-data use | Minimize/short retention, no training on personal receipts without approved purpose, policy and consent |
 | Pricing conversion between currencies | Keep native currencies; only convert with recorded rate, timestamp and source |
+| Hosting of the backend and the AI service | **Chosen by the owner (ADR 0019, proposed):** Railway, two services built from `backend/core/Dockerfile` and `ai/service/Dockerfile`; the AI service is private (no public domain, service token); PostgreSQL on Neon; Exa as web search; Groq free plan for now. Runbook: `docs/railway-deploy.md` |
 | Public deployment region, external LLM data transfer, compliance | Confirm Moroccan CNDP and international-transfer duties (including sending data to Groq) with qualified legal advice |
 | Who reviews/merges PRs; integration acceptance criteria | To agree at the next team meeting |
 
