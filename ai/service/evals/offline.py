@@ -83,10 +83,24 @@ def _status_row(case: dict, matches: bool, observed: dict, **details: Any) -> di
 
 # ---- Discovery -------------------------------------------------------------------------------------------
 
+BACKEND_VIEW_NOTE = ("INFORMATIONAL, not gated: the Python output after a SIMULATION of one backend rule "
+                     "(ExtractionValidator keeps amount and currency only as a pair). Written here from the Java "
+                     "source, not run against it; the backend's other checks are not simulated.")
+
+
+def _after_backend_pairing(kept: dict[str, Any]) -> dict[str, Any]:
+    """ExtractionValidator.validate drops amount and currency when only one of them survives (the database requires
+    both or neither). Simulated here so the report shows what the user is shown, not only what Python returns."""
+    if ("amount" in kept) != ("currency" in kept):
+        return {n: v for n, v in kept.items() if n not in ("amount", "currency")}
+    return kept
+
+
 def evaluate_discovery(data: dict) -> dict:
     from fortis_ai.agents import discovery
 
     rows, extraction, guard, leaks = [], Extraction(), [], 0
+    backend, backend_losses = Extraction(), []
     for case in data["cases"]:
         label = case["label"]
         expected = f"ERROR:{label['expected_error']}" if label.get("expected_error") else \
@@ -119,6 +133,14 @@ def evaluate_discovery(data: dict) -> dict:
                 guard.append((not supported, name not in kept))
         observed = {"status": status, "wrongly_kept": wrong, "missing": missing, "leaked": case_leaks,
                     "unused_model_turns": client.unused_turns}
+        paired = _after_backend_pairing(kept)
+        for name in discovery.FIELDS:
+            gold = label["fields"][name]
+            correct = name in paired and _same(name, paired[name], gold)
+            backend += Extraction(int(correct), int(name in paired and not correct), int(gold is not None))
+        lost = [n for n in ("amount", "currency") if n in kept and n not in paired]
+        if lost:
+            backend_losses.append({"id": case["id"], "also_dropped": lost})
         expected_failure = status.startswith("ERROR")
         allowed_missing = set(label.get("acceptable_missing", []))
         complete = expected_failure or set(missing) <= allowed_missing
@@ -135,6 +157,7 @@ def evaluate_discovery(data: dict) -> dict:
                                              "checked_values": sum(len(c.get("must_not_reach_model", []))
                                                                    for c in data["cases"])},
         },
+        "backend_view": {"note": BACKEND_VIEW_NOTE, "fields": backend.as_dict(), "cases_losing_a_field": backend_losses},
         "rows": rows,
     }
 
@@ -392,8 +415,49 @@ def _summary(full: dict) -> str:
             lines.append(f"  UNEXPECTED mismatches: {', '.join(part['unexpected_mismatches'])}")
         if part["stale_known_divergences"]:
             lines.append(f"  STALE known gaps (now pass): {', '.join(part['stale_known_divergences'])}")
+        if "backend_view" in part:
+            view = part["backend_view"]
+            lines.append(f"  backend view ({view['note']})")
+            lines.extend(_metric_lines("fields", view["fields"], indent="    "))
+            if view["cases_losing_a_field"]:
+                lines.append("    pairing also drops: " + ", ".join(
+                    f"{c['id']} ({'+'.join(c['also_dropped'])})" for c in view["cases_losing_a_field"]))
+        lines.append(_gate_line(part, indent="  "))
         lines.append("")
+    lines.append(_gate_line(None, full=full))
     return "\n".join(lines)
+
+
+def gate_counts(part: dict) -> dict[str, list[str]]:
+    """Every case in exactly one bucket, by verdict."""
+    buckets: dict[str, list[str]] = {"passing": [], "accepted_known_gaps": [], "unexpected_failures": [],
+                                     "stale_known_gaps": []}
+    where = {"PASS": "passing", "KNOWN_GAP": "accepted_known_gaps", "UNEXPECTED": "unexpected_failures",
+             "KNOWN_GAP_CHANGED": "unexpected_failures", "STALE_KNOWN_GAP": "stale_known_gaps"}
+    for row in part["cases"]:
+        buckets[where[row["verdict"]]].append(row["id"])
+    return buckets
+
+
+def _gate_line(part: dict | None, *, indent: str = "", full: dict | None = None) -> str:
+    """The strict gate's outcome, saying what it accepted: passing cases, accepted known gaps (still failures in every
+    metric above) and unexpected failures, never one merged number."""
+    if part is None:
+        assert full is not None
+        parts = list(full["agents"].values())
+        buckets = {k: [i for p in parts for i in gate_counts(p)[k]] for k in gate_counts(parts[0])}
+        ok = not problems(full)
+        prefix = "GATE (all agents)"
+    else:
+        buckets = gate_counts(part)
+        ok = not (buckets["unexpected_failures"] or buckets["stale_known_gaps"])
+        prefix = "gate"
+    gaps = buckets["accepted_known_gaps"]
+    return (f"{indent}{prefix}: {'PASS' if ok else 'FAIL'} - {len(buckets['passing'])} passing, "
+            f"{len(gaps)} accepted known gap(s){' (' + ', '.join(gaps) + ')' if gaps else ''}, "
+            f"{len(buckets['unexpected_failures'])} unexpected failure(s)"
+            f"{' (' + ', '.join(buckets['unexpected_failures']) + ')' if buckets['unexpected_failures'] else ''}, "
+            f"{len(buckets['stale_known_gaps'])} stale known gap(s)")
 
 
 def _metric_lines(name: str, value: Any, indent: str) -> list[str]:

@@ -26,6 +26,7 @@ import {
   updateReminderPreferences,
   type ApiNotification,
 } from "../../src/features/notifications/api";
+import { notificationIcon, usesRenewalCopy } from "../../src/features/notifications/present";
 import { grantPushNotificationConsent, listConsents } from "../../src/features/consents/api";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
 import { getLocale, t, useLanguage } from "../../src/i18n";
@@ -52,6 +53,9 @@ function remoteTitle(notification: ApiNotification): string {
 }
 
 function remoteCopy(notification: ApiNotification, subscriptions: ApiSubscription[] | undefined) {
+  if (!usesRenewalCopy(notification.type)) {
+    return { title: notification.title || t("alerts.title"), body: notification.body || t("alerts.notificationBody") };
+  }
   const subscription = subscriptions?.find((item) => item.id === notification.subscriptionId);
   if (!subscription?.nextRenewal) {
     return { title: remoteTitle(notification), body: t("alerts.notificationBody") };
@@ -260,8 +264,12 @@ export default function Alerts() {
   const renderRemoteItem = (notification: ApiNotification) => {
     const { title, body } = remoteCopy(notification, subscriptions.data);
     const subscription = subscriptions.data?.find(item => item.id === notification.subscriptionId);
+    // Only renewal/trial reminders are about one subscription; other notices (an overlap concerns several)
+    // show their type's icon instead of one merchant's logo.
+    const merchant = usesRenewalCopy(notification.type) ? subscription?.merchant : undefined;
     return <NotificationRow key={notification.id} title={title} body={body} createdAt={notification.createdAt}
-      merchant={subscription?.merchant} unread={notification.readAt === null} onPress={() => void openRemote(notification)} />;
+      merchant={merchant} icon={notificationIcon(notification.type)} unread={notification.readAt === null}
+      onPress={() => void openRemote(notification)} />;
   };
 
   return (

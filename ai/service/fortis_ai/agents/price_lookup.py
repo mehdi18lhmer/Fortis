@@ -38,6 +38,7 @@ from fortis_ai.agents import research
 from fortis_ai.agents.deadline import DEADLINE_EXCEEDED, Deadline, DeadlineExceeded
 from fortis_ai.agents.discovery import BILLING_CYCLES, CURRENCY_ALIASES
 from fortis_ai.config import MissingCredentialError, Settings, get_settings
+from fortis_ai.llm.groq import rate_limit_wait
 from fortis_ai.tools.page_fetch import TIMEOUT_SECONDS as PAGE_FETCH_SECONDS
 
 PROMPT_VERSION = "price-lookup-prompt-v1"
@@ -128,11 +129,16 @@ RESPONSE_SCHEMA: dict[str, Any] = {
 
 
 class ResearchUnavailable(RuntimeError):
-    """No usable answer now (LLM down/invalid output, or every search failed). Retry later."""
+    """No usable answer now (LLM down/invalid output, or every search failed). Retry later.
 
-    def __init__(self, code: str):
+    ``retry_after_seconds``: when Groq's DAILY limit is used up (``LLM_DAILY_LIMIT``), how long Groq says to wait. The
+    API answers 429 with a Retry-After header, so the backend waits that long instead of retrying within minutes (each
+    early retry spends tokens on its first calls and only delays the day's refill)."""
+
+    def __init__(self, code: str, retry_after_seconds: float | None = None):
         super().__init__(code)
         self.code = code
+        self.retry_after_seconds = retry_after_seconds
 
 
 @dataclass(frozen=True)
@@ -346,6 +352,34 @@ def check_findings(
     return tuple(kept), tuple(dropped)
 
 
+RATE_LIMIT_MAX_WAIT_SECONDS = research.RATE_LIMIT_MAX_WAIT_SECONDS
+_create_waiting_once = research.create_waiting_once  # one wait after a short Groq 429 (shared with the search loop)
+
+
+DAILY_LIMIT = "LLM_DAILY_LIMIT"
+DEFAULT_DAILY_WAIT_SECONDS = 1800.0
+
+
+def daily_limit_wait(error: Exception) -> float | None:
+    """Seconds to wait when ``error`` is Groq's per-DAY limit (tokens or requests per day); None otherwise. A per-minute
+    429 is not one: the research loop already waits those out."""
+    wait = rate_limit_wait(error, default_seconds=-1.0)  # -1: Groq sent no usable retry-after
+    if wait is None:
+        return None
+    if "per day" in str(error).lower():
+        return max(wait if wait > 0 else DEFAULT_DAILY_WAIT_SECONDS, 60.0)
+    return wait if wait > research.RATE_LIMIT_MAX_WAIT_SECONDS else None
+
+
+def llm_unavailable(error: Exception, deadline: Deadline | None = None) -> ResearchUnavailable:
+    """The ResearchUnavailable for a failed model call (see _llm_failure_code); LLM_DAILY_LIMIT carries Groq's wait."""
+    if not (isinstance(error, DeadlineExceeded) or (deadline is not None and deadline.expired())):
+        wait = daily_limit_wait(error)
+        if wait is not None:
+            return ResearchUnavailable(DAILY_LIMIT, wait)
+    return ResearchUnavailable(_llm_failure_code(error, deadline))
+
+
 def _llm_failure_code(error: Exception, deadline: Deadline | None = None) -> str:
     """LLM_RATE_LIMITED for Groq's per-minute/per-day limits (HTTP 429); LOOKUP_DEADLINE_EXCEEDED when the
     lookup ran out of time (a call cut short by its deadline-capped timeout); else LLM_CALL_FAILED."""
@@ -380,6 +414,7 @@ def lookup_prices(
     fetch: Callable[[str, Callable[[str], bool]], str | None],
     max_tool_rounds: int = research.DEFAULT_MAX_TOOL_ROUNDS,
     deadline: Deadline | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> LookupResult:
     """With ``deadline`` the lookup stops with ``ResearchUnavailable(LOOKUP_DEADLINE_EXCEEDED)`` (HTTP 503: retry
     later) rather than start a step it has no time left for. It never returns a partial answer on a deadline: an
@@ -392,11 +427,11 @@ def lookup_prices(
     try:
         answer = research.run_research(question(provider.strip(), plan.strip() if plan else None, country, domains),
                                        client=client, tools=tools, model=model, max_tool_rounds=max_tool_rounds,
-                                       deadline=deadline)
+                                       deadline=deadline, sleep=sleep)
     except MissingCredentialError:
         raise
     except Exception as error:  # Groq down, quota, out of time…: retry later
-        raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
+        raise llm_unavailable(error, deadline) from error
     evidence = tuple(e for e in answer.evidence if e and not e.startswith("Error:"))
     if not evidence:
         if answer.evidence:
@@ -433,9 +468,9 @@ def lookup_prices(
         if deadline is not None:
             deadline.require("EXTRACTION_LLM_CALL", research.MIN_LLM_CALL_SECONDS)
             request["timeout"] = deadline.timeout(research.LLM_CALL_SECONDS)
-        completion = client.chat.completions.create(**request)
+        completion = _create_waiting_once(client, request, deadline, sleep)
     except Exception as error:
-        raise ResearchUnavailable(_llm_failure_code(error, deadline)) from error
+        raise llm_unavailable(error, deadline) from error
     try:
         raw = json.loads(completion.choices[0].message.content or "")
     except (AttributeError, IndexError, TypeError, ValueError) as error:

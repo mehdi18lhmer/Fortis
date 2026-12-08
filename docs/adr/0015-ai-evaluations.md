@@ -129,7 +129,21 @@ The tests set no accuracy target, because §14 says targets come from pilot eval
 ## Consequences
 
 - The datasets made real guardrail gaps visible. They are recorded as known divergences, **not fixed in this change**:
-  - Discovery does not check that an amount, billing cycle or date matches its own quote. A payment date can be kept as the renewal date. A model-written `USD` passes where the receipt shows only `$`. An injected receipt line can supply a grounded wrong amount. The `is_subscription_receipt` flag cannot be overruled.
+  - Discovery (as first built): did not check that an amount matches its own quote; a payment date could be kept as the renewal date; a model-written `USD` passed where the receipt shows only `$`; an injected line could supply a bare wrong amount. **Fixed on 2026-12-06 (discovery-agent-0.2.0)**: d06, d07, d10 and d11 now pass; d07 and d11 drop the wrong amount, which is acceptably missing like d08. **Fixed on 2026-12-07 (discovery-agent-0.3.0, PR #451 review)**:
+    - d17 passes: an injected line addressed to the AI is refused, and its amount is acceptably missing (still counted in recall).
+    - The renewal date must be written in its quote, unambiguously, with future-billing wording (d18, d27, d28, d30, d31).
+    - The billing cycle must be stated in its quote (d19).
+    - Currency evidence uses an explicit ISO 4217 allowlist (d20, d25), verified against SIX's List One of 2026-09-17 (ANG and BGN removed; not in that edition).
+    - Renewal wording: "you'll be charged" / "we will charge" count as future billing; a past expiry ("expired", `a expiré`, `انتهى`) does not; a trial-end date needs a scheduled charge or automatic paid conversion (unit tests, `TRIAL_END_WITHOUT_CHARGE`).
+    - Lines addressed to the AI are refused in English, French and Arabic (d21–d23).
+    - Arabic decimal separators are not misread (d26).
+    - An unlabelled amount that conflicts with a labelled total is refused (d33); a legitimate multi-total receipt is kept (d29).
+
+    Still open:
+    - The `is_subscription_receipt` flag cannot be overruled (d05; the abstention rule waits for a decision on backend user review).
+    - An injected line written exactly like a billing line, with no words aimed at the AI, passes every deterministic check (d24). Injection protection is partial.
+    - A correct amount written with a narrow no-break space (d32) is refused, as the backend refuses it; reading it needs both validators changed together.
+    - The offline Discovery metrics score the Python output. An informational backend view simulates only the backend's amount/currency pairing rule (for example, d10's correct amount is dropped there because `$` gives no currency); it is not part of the gate.
   - Research does not check the billing period against the source.
   - Fori checks chat amounts against all money fields, not per subscription. It does not check dates.
 

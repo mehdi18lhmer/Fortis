@@ -321,6 +321,7 @@ def test_every_listed_code_exists_in_the_service():
 
 
 def test_every_code_the_agents_raise_is_listed():
-    lookup_503 = _codes("POST /v1/research/lookup", 503)
-    assert _raised_in("agents/price_lookup.py") | {price_lookup.DEADLINE_EXCEEDED} <= lookup_503
+    lookup_retry = _codes("POST /v1/research/lookup", 503) | _codes("POST /v1/research/lookup", 429)
+    assert _raised_in("agents/price_lookup.py") | {price_lookup.DEADLINE_EXCEEDED} <= lookup_retry
+    assert _codes("POST /v1/research/lookup", 429) == {price_lookup.DAILY_LIMIT}
     assert _raised_in("agents/recommendation.py") <= _codes("POST /v1/recommendations/generate", 503)

@@ -1,4 +1,5 @@
 import { StyleSheet, View } from "react-native";
+import { Icon, type IconName } from "../../components/Icon";
 import { FortisMark } from "../../components/Logo";
 import { Tap } from "../../components/Tap";
 import { T } from "../../components/Text";
@@ -8,15 +9,16 @@ import { formatAgo } from "../../lib/format";
 import { colors, PAGE_X } from "../../theme";
 import { tileFor } from "../subscriptions/present";
 
-export function NotificationRow({ title, body, createdAt, unread, merchant, onPress }: {
-  title: string; body: string; createdAt: string; unread: boolean; merchant?: string; onPress: () => void;
+export function NotificationRow({ title, body, createdAt, unread, merchant, icon, onPress }: {
+  title: string; body: string; createdAt: string; unread: boolean; merchant?: string; icon?: IconName;
+  onPress: () => void;
 }) {
   const when = Number.isFinite(Date.parse(createdAt)) ? formatAgo(createdAt) : "";
   return <Tap onPress={onPress} pressScale={0.99} haptics="selection" style={styles.row}
     accessibilityRole="button" accessibilityLabel={`${title}${when ? ` · ${when}` : ""}. ${body}${unread ? `. ${t("alerts.unread")}` : ""}`}>
     <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {merchant ? <LetterTile {...tileFor({ merchant })} size={52} radius={26} fontSize={20} />
-        : <View style={styles.fortis}><FortisMark size={28} /></View>}
+        : <View style={styles.fortis}>{icon ? <Icon name={icon} size={24} color={colors.primary} /> : <FortisMark size={28} />}</View>}
       {unread ? <View style={styles.unread} /> : null}
     </View>
     <View style={styles.copy}>

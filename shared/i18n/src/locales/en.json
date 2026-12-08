@@ -270,6 +270,17 @@
     "emptyBody": "Insights appear once Fortis knows about at least one subscription.",
     "perMoCurrency": "{{currency}} / mo",
     "suggestions": "Suggestions",
+    "overlapTitle": "May be doing the same job",
+    "overlapJob": {
+      "MUSIC_STREAMING": "Music streaming",
+      "VIDEO_STREAMING": "Video streaming",
+      "CLOUD_STORAGE": "Cloud storage",
+      "AI_ASSISTANT": "AI assistant"
+    },
+    "overlapSameService": "Several {{name}} plans",
+    "overlapTogether": "Together {{amount}} / month",
+    "overlapAtLeast": "Together at least {{amount}} / month",
+    "overlapNote": "Only you know if each one is used, for example by family. Fortis never cancels anything.",
     "usageNotMeasured": "Usage isn’t measured yet: no device is connected.",
     "action": {
       "KEEP": "Keep",
@@ -817,7 +828,37 @@
     "start": "Check official price",
     "again": "Check again",
     "tooMany": "Too many checks in the last hour. Try again later.",
+    "changedUp": "The official price of {{plan}} went up: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
+    "changedDown": "The official price of {{plan}} went down: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
+    "vatStandard": "VAT ({{country}}): {{rate}}% (standard rate), from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
+    "vatDigital": "VAT on digital services ({{country}}): {{rate}}%, from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
     "startError": "The check couldn’t start. Try again."
+  },
+  "news": {
+    "title": "News",
+    "notChecked": "Fortis can look for recent news about {{provider}} on its own site and on established news sites.",
+    "checking": "Looking for recent news… this can take a minute.",
+    "waiting": "Today’s AI limit is reached. The search is queued and will run by itself when it resets; you can leave this screen.",
+    "notSupported": "News isn’t available for {{provider}} yet.",
+    "failed": "The last search didn’t finish. You can try again.",
+    "found": "Recent news about {{provider}}:",
+    "none": "No recent news found (searched {{date}}).",
+    "providersSite": "provider’s site",
+    "open": "Open “{{title}}” on {{site}}",
+    "contextOnly": "For context only: news isn’t an official price and doesn’t change your bill.",
+    "start": "Find news",
+    "again": "Search again",
+    "tooMany": "Too many searches in the last hour. Try again later.",
+    "startError": "The search couldn’t start. Try again.",
+    "topic": {
+      "PRICE": "Prices",
+      "PLANS": "Plans",
+      "FEATURES": "Features",
+      "ACCOUNT_SHARING": "Account sharing",
+      "AVAILABILITY": "Availability",
+      "OUTAGE_OR_SECURITY": "Outage or security",
+      "OTHER": "News"
+    }
   },
   "chat": {
     "title": "Ask Fori",

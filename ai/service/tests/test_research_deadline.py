@@ -94,8 +94,11 @@ def run(clock, budget, *, groq_seconds=0.0, search=None, fetch_seconds=0.0, groq
         clock.now += fetch_seconds
         return page
 
+    def sleep(seconds):  # a wait after a Groq 429 moves the fake clock, never the real one
+        clock.now += seconds
+
     result = lookup_prices("Netflix", "Standard", "MA", client=groq, tools=search, model="test-model", fetch=fetch,
-                           deadline=Deadline(budget, clock=clock))
+                           deadline=Deadline(budget, clock=clock), sleep=sleep)
     return result, groq, search, fetched
 
 
@@ -239,7 +242,7 @@ def test_a_provider_failure_with_time_left_keeps_its_own_code():
     rate_limited = Exception("rate limited")
     rate_limited.status_code = 429  # type: ignore[attr-defined]
     with pytest.raises(ResearchUnavailable) as raised:
-        run(clock, 120, groq=FakeGroq(clock, [rate_limited]))
+        run(clock, 120, groq=FakeGroq(clock, [rate_limited] * 4))  # still limited after every wait
     assert raised.value.code == "LLM_RATE_LIMITED"
     with pytest.raises(ResearchUnavailable) as raised:
         run(clock, 120, groq=FakeGroq(clock, [RuntimeError("boom")]))
@@ -328,3 +331,43 @@ def test_the_deadline_code_is_a_safe_backend_code():
     # The backend stores error codes matching [A-Z0-9_]{1,60} (V12/V13 constraints).
     import re
     assert re.fullmatch(r"[A-Z0-9_]{1,60}", deadline_module.DEADLINE_EXCEEDED)
+
+
+def test_a_short_rate_limit_in_the_search_step_is_waited_out_once():
+    # Live 2026-12-07: Groq answered 429 "try again in 1.34 s" to the search step of a VAT lookup.
+    clock = Clock()
+    rate_limited = Exception("rate limited")
+    rate_limited.status_code = 429  # type: ignore[attr-defined]
+    rate_limited.response = SimpleNamespace(headers={"retry-after": "2"})  # type: ignore[attr-defined]
+    result, groq, _, _ = run(clock, 120, groq=FakeGroq(clock, [rate_limited, *script()]))
+    assert result.status == "COMPLETED" and clock.now >= 2
+
+
+def test_a_long_tool_result_is_shortened_for_the_model_but_kept_whole_as_evidence():
+    from fortis_ai.agents import research
+    long = "x" * (research.MAX_TOOL_RESULT_CHARS + 500)
+    shortened = research._shortened({"role": "tool", "tool_call_id": "c1", "content": long})
+    assert len(shortened["content"]) < len(long) and shortened["content"].endswith("[shortened by Fortis]")
+    assert shortened["tool_call_id"] == "c1"
+    small = {"role": "tool", "tool_call_id": "c2", "content": "short"}
+    assert research._shortened(small) is small
+
+
+def test_search_results_together_stay_within_a_total_budget():
+    from fortis_ai.agents import research
+    assert research.MAX_TOOL_RESULT_CHARS < research.MAX_TOOL_CHARS_TOTAL
+    # Past the total, a result keeps only a short start.
+    late = research._shortened({"role": "tool", "content": "y" * 5000}, allowance=0)
+    assert len(late["content"]) <= research.MIN_TOOL_RESULT_CHARS + len("\n[shortened by Fortis]")
+
+
+def test_a_tool_call_on_the_last_round_keeps_the_evidence_already_found():
+    # Live 2026-12-07: Groq answered 400 "Tool choice is none, but model called a tool" on the last round.
+    from fortis_ai.agents import research
+    clock = Clock()
+    refused = Exception("Error code: 400 - Tool choice is none, but model called a tool")
+    refused.status_code = 400  # type: ignore[attr-defined]
+    rounds = [reply(tool_calls=[call(f"c{i}", "netflix prix site:netflix.com")]) for i in range(research.DEFAULT_MAX_TOOL_ROUNDS)]
+    answer = research.run_research("question", client=FakeGroq(clock, [*rounds, refused]), tools=FakeSearch(clock),
+                                   model="m")
+    assert answer.text == "" and answer.hit_round_limit and answer.evidence

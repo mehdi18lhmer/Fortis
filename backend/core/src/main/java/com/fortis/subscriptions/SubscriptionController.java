@@ -22,6 +22,7 @@ import com.fortis.users.UserRepository;
  *   GET /v1/subscriptions/{id}                    -> one card (404 if not this user's)
  *   GET /v1/subscriptions/{id}/evidence           -> its evidence, quotes only, never raw text
  *   GET /v1/subscriptions/{id}/value-assessment   -> newest assessment, label withheld if not approved
+ *   GET /v1/subscriptions/overlaps                -> subscriptions that may do the same job (Overlaps)
  *
  * There is NO "POST /v1/subscriptions": a subscription only comes from confirmed evidence (§11.1
  * "Do not let a public POST /v1/subscriptions silently masquerade as evidence-backed discovery").
@@ -53,6 +54,16 @@ public class SubscriptionController {
     public List<SubscriptionView> list() {
         UUID userId = currentUser.id();
         return queries.findAll(userId, today(userId));
+    }
+
+    /** What {@code GET /v1/subscriptions/overlaps} returns: the groups, and the category list they came from. */
+    public record OverlapsView(String mappingVersion, List<Overlaps.Overlap> overlaps) {
+    }
+
+    @GetMapping("/v1/subscriptions/overlaps")
+    public OverlapsView overlaps() {
+        UUID userId = currentUser.id();
+        return new OverlapsView(ServiceCategories.VERSION, Overlaps.find(queries.findAll(userId, today(userId))));
     }
 
     @GetMapping("/v1/subscriptions/{id}")

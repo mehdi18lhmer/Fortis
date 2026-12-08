@@ -119,14 +119,35 @@ def test_a_chat_step_sends_one_request_with_a_15_second_timeout(network):
     assert net.timeouts() == [{"connect": 15.0, "read": 15.0, "write": 15.0, "pool": 15.0}]
 
 
-@pytest.mark.parametrize("answer", [httpx.ReadTimeout, httpx.ConnectTimeout, httpx.Response(429, json={}),
-                                    httpx.Response(503, json={})])
+@pytest.mark.parametrize("answer", [httpx.ReadTimeout, httpx.ConnectTimeout, httpx.Response(503, json={})])
 def test_a_failed_chat_step_is_not_retried_and_keeps_its_error_code(network, answer):
     net = network(answer)
     with pytest.raises(chatbot.ChatUnavailable) as raised:
         chatbot.chat_step(QUESTION, (), [], SETTINGS)
     assert raised.value.code == "LLM_CALL_FAILED"  # unchanged: the backend shows its fallback answer
     assert len(net.requests) == 1
+
+
+def test_a_short_rate_limit_is_retried_once_after_groqs_retry_after(network, monkeypatch):
+    # Groq's per-minute token limit frees up within seconds: one wait (capped at 4 s) and one retry, never the
+    # SDK's retries (they stay off). A second 429 is LLM_RATE_LIMITED and the backend shows its fallback.
+    waits = []
+    monkeypatch.setattr(chatbot.time, "sleep", waits.append)
+    net = network(httpx.Response(429, headers={"retry-after": "2"}, json={}))
+    with pytest.raises(chatbot.ChatUnavailable) as raised:
+        chatbot.chat_step(QUESTION, (), [], SETTINGS)
+    assert raised.value.code == "LLM_RATE_LIMITED"
+    assert len(net.requests) == 2 and waits == [2.0]
+
+
+def test_a_long_rate_limit_is_not_waited_for(network, monkeypatch):
+    waits = []
+    monkeypatch.setattr(chatbot.time, "sleep", waits.append)
+    net = network(httpx.Response(429, headers={"retry-after": "40"}, json={}))
+    with pytest.raises(chatbot.ChatUnavailable) as raised:
+        chatbot.chat_step(QUESTION, (), [], SETTINGS)
+    assert raised.value.code == "LLM_RATE_LIMITED"
+    assert len(net.requests) == 1 and waits == []
 
 
 def test_the_chat_request_itself_is_unchanged(network):

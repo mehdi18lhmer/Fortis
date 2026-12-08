@@ -19,6 +19,10 @@ SEARCH_PROVIDERS = ("searxng", "exa")
 # for POST /v1/research/lookup (fortis.research.lookup-timeout, 150 s), with room for one step to overrun.
 DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS = 120.0
 RESEARCH_LOOKUP_DEADLINE_RANGE = (10.0, 140.0)
+# The VAT lookup (ADR 0017) runs at most monthly in the background and may read a tax code PDF (Morocco's: ~7 s to
+# download, ~8 s to read), so it gets a longer budget, below the backend's fortis.research.tax-lookup-timeout (240 s).
+DEFAULT_RESEARCH_TAX_DEADLINE_SECONDS = 200.0
+RESEARCH_TAX_DEADLINE_RANGE = (10.0, 230.0)
 
 # Defaults from ARCHITECTURE.md §2. Model IDs are configuration, never hard-coded elsewhere.
 _DEFAULT_MODELS = {
@@ -80,6 +84,7 @@ class Settings:
     search_provider: str = "searxng"
     searxng_url: str = DEFAULT_SEARXNG_URL
     research_lookup_deadline_seconds: float = DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS
+    research_tax_deadline_seconds: float = DEFAULT_RESEARCH_TAX_DEADLINE_SECONDS
 
     def model_for(self, role: str) -> str:
         return self.models[role]
@@ -110,18 +115,23 @@ def get_settings(*, load_dotenv: bool = True) -> Settings:
         search_provider=provider,
         searxng_url=os.environ.get("SEARXNG_URL") or DEFAULT_SEARXNG_URL,
         research_lookup_deadline_seconds=_lookup_deadline(os.environ.get("RESEARCH_LOOKUP_DEADLINE_SECONDS")),
+        research_tax_deadline_seconds=_lookup_deadline(os.environ.get("RESEARCH_TAX_DEADLINE_SECONDS"),
+                                                       "RESEARCH_TAX_DEADLINE_SECONDS", DEFAULT_RESEARCH_TAX_DEADLINE_SECONDS,
+                                                       RESEARCH_TAX_DEADLINE_RANGE),
     )
 
 
-def _lookup_deadline(raw: str | None) -> float:
-    """``RESEARCH_LOOKUP_DEADLINE_SECONDS``: unset = the default; otherwise a number within the allowed range."""
+def _lookup_deadline(raw: str | None, name: str = "RESEARCH_LOOKUP_DEADLINE_SECONDS",
+                     default: float = DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS,
+                     allowed: tuple[float, float] = RESEARCH_LOOKUP_DEADLINE_RANGE) -> float:
+    """A lookup's time budget from the environment: unset = the default; otherwise a number within the allowed range."""
     if raw is None or not raw.strip():
-        return DEFAULT_RESEARCH_LOOKUP_DEADLINE_SECONDS
-    low, high = RESEARCH_LOOKUP_DEADLINE_RANGE
+        return default
+    low, high = allowed
     try:
         value = float(raw)
     except ValueError:
         value = float("nan")
     if not low <= value <= high:  # also refuses nan and inf
-        raise ValueError(f"RESEARCH_LOOKUP_DEADLINE_SECONDS must be a number of seconds from {low:g} to {high:g}")
+        raise ValueError(f"{name} must be a number of seconds from {low:g} to {high:g}")
     return value
