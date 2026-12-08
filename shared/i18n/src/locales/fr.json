@@ -30,7 +30,9 @@
     "notNow": "Plus tard",
     "review": "Examiner",
     "choose": "Choisir",
-    "unavailableTitle": "Pas encore disponible"
+    "unavailableTitle": "Pas encore disponible",
+    "loading": "Chargement…",
+    "retry": "Réessayer"
   },
   "time": {
     "today": "aujourd’hui",
@@ -100,15 +102,20 @@
     "body": "Choisissez une source maintenant ou configurez-la plus tard.",
     "forward": {
       "title": "Transférer des reçus",
-      "body": "Envoyez vos e-mails de facturation à votre adresse Fortis."
+      "body": "Envoyez vos e-mails de facturation à votre adresse Fortis.",
+      "enable": "Activer",
+      "disable": "Désactiver",
+      "checking": "Vérification du transfert de reçus…",
+      "notConfigured": "Le transfert de reçus n’est pas encore configuré sur le serveur Fortis.",
+      "actionError": "Impossible de modifier le transfert de reçus. Vérifiez votre connexion et réessayez.",
+      "consentTitle": "Autoriser Fortis à lire les reçus transférés ?",
+      "consentBody": "Fortis lira uniquement les e-mails de facturation que vous transférez à votre adresse Fortis, pour trouver vos abonnements. Vous pouvez désactiver cela à tout moment.",
+      "disableTitle": "Désactiver le transfert de reçus ?",
+      "disableBody": "Votre adresse Fortis cessera de fonctionner et Fortis ne lira plus les e-mails transférés. Vous pouvez le réactiver à tout moment."
     },
     "gmail": {
       "title": "Gmail",
       "body": "Gérez l’autorisation de rechercher vos reçus d’abonnement."
-    },
-    "outlook": {
-      "title": "Outlook",
-      "body": "Gérez la recherche manuelle de reçus d’abonnement."
     },
     "outlook": {
       "title": "Outlook",

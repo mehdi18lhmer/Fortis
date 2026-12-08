@@ -30,7 +30,9 @@
     "notNow": "Not now",
     "review": "Review",
     "choose": "Choose",
-    "unavailableTitle": "Not available yet"
+    "unavailableTitle": "Not available yet",
+    "loading": "Loading…",
+    "retry": "Try again"
   },
   "time": {
     "today": "today",
@@ -100,15 +102,20 @@
     "body": "Choose a source now, or skip and set one up later.",
     "forward": {
       "title": "Forward receipts",
-      "body": "Send billing emails to your Fortis address."
+      "body": "Send billing emails to your Fortis address.",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "checking": "Checking receipt forwarding…",
+      "notConfigured": "Receipt forwarding isn’t set up on the Fortis server yet.",
+      "actionError": "Couldn’t update receipt forwarding. Check your connection and try again.",
+      "consentTitle": "Let Fortis read forwarded receipts?",
+      "consentBody": "Fortis will read only the billing emails you forward to your Fortis address, to find your subscriptions. You can turn this off at any time.",
+      "disableTitle": "Turn off receipt forwarding?",
+      "disableBody": "Your Fortis address will stop working and Fortis will stop reading forwarded emails. You can turn it on again at any time."
     },
     "gmail": {
       "title": "Gmail",
       "body": "Manage permission to find subscription receipts."
-    },
-    "outlook": {
-      "title": "Outlook",
-      "body": "Manage manual scanning for subscription receipts."
     },
     "outlook": {
       "title": "Outlook",
