@@ -2,8 +2,9 @@
 // footer buttons stay above the keyboard, labelled text fields, the consent checkbox, and the icon tiles.
 import { LinearGradient } from "expo-linear-gradient";
 import { forwardRef, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type StyleProp, type TextInputInstance, type TextInputProps, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTextDirection } from "../i18n";
 import { colors, fonts, gradients, PAGE_X, shadow } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Tap } from "./Tap";
@@ -65,10 +66,13 @@ interface TextFieldProps extends TextInputProps {
 }
 
 /** 50pt white input from the design. */
-export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField({ invalid, accessory, style, ...rest }, ref) {
+export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField({ invalid, accessory, style, ...rest }, ref) {
+  const textDirection = useTextDirection();
+  const latinInput = rest.secureTextEntry || rest.keyboardType === "email-address" || rest.keyboardType === "url"
+    || rest.keyboardType === "number-pad" || rest.keyboardType === "decimal-pad" || rest.keyboardType === "numeric";
   return (
     <View style={[styles.input, invalid && styles.inputInvalid]}>
-      <TextInput ref={ref} placeholderTextColor={colors.muted} style={[styles.inputText, style]} {...rest} />
+      <TextInput ref={ref} placeholderTextColor={colors.muted} style={[styles.inputText, latinInput ? { textAlign: "left", writingDirection: "ltr" } : textDirection, style]} {...rest} />
       {accessory}
     </View>
   );

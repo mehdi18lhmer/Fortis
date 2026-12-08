@@ -7,6 +7,13 @@
 
 export type SessionStatus = "loading" | "signedOut" | "signedIn";
 
+/** Private tabs must wait for restored credentials and fail closed on storage errors. */
+export function accountAccess(status: SessionStatus | "storageError"): "loading" | "allowed" | "signIn" | "retry" {
+  if (status === "loading") return "loading";
+  if (status === "storageError") return "retry";
+  return status === "signedIn" ? "allowed" : "signIn";
+}
+
 /** Right after a successful log-in (password, Google or the developer login). */
 export const AFTER_SIGN_IN = "/connect?from=signin" as const;
 

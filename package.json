@@ -1,19 +1,22 @@
 {
   "name": "fortis",
   "private": true,
-  "description": "Fortis — subscription intelligence app (not a bank). See ARCHITECTURE.md.",
+  "description": "Fortis \u2014 subscription intelligence app (not a bank). See ARCHITECTURE.md.",
   "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "turbo run dev",
-    "build": "turbo run build",
+    "build": "node scripts/build.mjs",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "infra:up": "docker compose --env-file .env -f infra/docker/docker-compose.yml up -d",
-    "infra:down": "docker compose --env-file .env -f infra/docker/docker-compose.yml down"
+    "infra:down": "docker compose --env-file .env -f infra/docker/docker-compose.yml down",
+    "dev:neon": "node scripts/backend.mjs neon",
+    "test:neon": "node --test scripts/backend.test.mjs",
+    "verify:neon": "node scripts/verify-neon.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -22,6 +25,13 @@
     "vitest": "^5.0.3"
   },
   "pnpm": {
+    "packageExtensions": {
+      "@daily-co/config-plugin-rn-daily-js@0.0.13": {
+        "dependencies": {
+          "@expo/plist": "^0.10.2"
+        }
+      }
+    },
     "onlyBuiltDependencies": [
       "esbuild"
     ],
@@ -39,5 +49,9 @@
         "@vapi-ai/react-native>@react-native-async-storage/async-storage": "2"
       }
     }
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20"
   }
 }

@@ -11,7 +11,7 @@ import { haptic } from "../src/components/Tap";
 import { T } from "../src/components/Text";
 import { IconButton, LinkButton, PrimaryButton, ScreenHeader } from "../src/components/ui";
 import { useSubscriptions } from "../src/features/subscriptions/store";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
 
 /** Picture of the Android setting the person is about to change. Not interactive. */
@@ -34,6 +34,7 @@ function SettingPreview() {
 }
 
 export default function AppUsage() {
+  useLanguage();
   const router = useRouter();
   const { setSource } = useSubscriptions();
 

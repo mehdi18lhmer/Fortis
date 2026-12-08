@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { colors, gradients, PAGE_X, radius, shadow } from "../theme";
+import type { BrandPath } from "../features/subscriptions/brandLogos";
 import { Icon, type IconName } from "./Icon";
 import { Tap, type HapticKind } from "./Tap";
 import { T } from "./Text";
@@ -79,11 +80,13 @@ export function StatusPill({ label, on }: { label: string; on: boolean }) {
 
 /** Rounded square with a merchant's initial. */
 /** A merchant tile: the brand logo when there is one, otherwise its letter(s). Spread a `tileFor()` result into it. */
-export function LetterTile({ letter, bg, fg = colors.white, logo, gradient, size = 44, radius: r = 14, fontSize = 17, style }: {
+export function LetterTile({ letter, bg, fg = colors.white, logo, logoPaths, logoViewBox, gradient, size = 44, radius: r = 14, fontSize = 17, style }: {
   letter: string;
   bg: string;
   fg?: string;
   logo?: string;
+  logoPaths?: readonly BrandPath[];
+  logoViewBox?: string;
   gradient?: readonly [string, string];
   size?: number;
   radius?: number;
@@ -93,9 +96,9 @@ export function LetterTile({ letter, bg, fg = colors.white, logo, gradient, size
   const box: ViewStyle = { width: size, height: size, borderRadius: r, alignItems: "center", justifyContent: "center", overflow: "hidden" };
   // White tiles need an edge to stand out on white cards.
   const edge = bg.toUpperCase() === "#FFFFFF" ? { borderWidth: 1, borderColor: colors.line } : null;
-  const mark = logo ? (
-    <Svg width={size * 0.62} height={size * 0.62} viewBox="0 0 24 24">
-      <Path d={logo} fill={fg} />
+  const mark = logo || logoPaths ? (
+    <Svg width={size * 0.62} height={size * 0.62} viewBox={logoViewBox ?? "0 0 24 24"}>
+      {logoPaths ? logoPaths.map((part, index) => <Path key={index} d={part.d} fill={part.fill} />) : <Path d={logo} fill={fg} />}
     </Svg>
   ) : (
     <T size={letter.length > 1 ? fontSize * 0.9 : fontSize} weight="bold" color={fg} tracking={letter.length > 1 ? -0.02 : undefined}>
@@ -127,13 +130,11 @@ export function PrimaryButton({ label, onPress, icon, disabled, style, size = "l
   accessibilityHint?: string;
 }) {
   return (
-    <Tap onPress={onPress} disabled={disabled} haptics={haptics} style={[styles.primaryShadow, style]} accessibilityLabel={label} accessibilityHint={accessibilityHint}>
-      <LinearGradient colors={gradients.primary} style={[styles.primaryButton, size === "md" && { height: 48 }]}>
-        <T size={16} weight="semibold" color={colors.white} numberOfLines={1}>
-          {label}
-        </T>
-        {icon ? <Icon name={icon} size={18} color={colors.white} /> : null}
-      </LinearGradient>
+    <Tap onPress={onPress} disabled={disabled} haptics={haptics} style={[styles.primaryButton, size === "md" && { height: 48 }, style]} accessibilityLabel={label} accessibilityHint={accessibilityHint}>
+      <T size={16} weight="semibold" color={colors.white} numberOfLines={1}>
+        {label}
+      </T>
+      {icon ? <Icon name={icon} size={18} color={colors.white} /> : null}
     </Tap>
   );
 }
@@ -333,15 +334,13 @@ const styles = StyleSheet.create({
   tag: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, height: 28, paddingHorizontal: 11, borderRadius: radius.sm },
   tagLarge: { height: 34, paddingHorizontal: 14 },
   statusPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.sm },
-  primaryShadow: { borderRadius: 27, boxShadow: shadow.primary },
-  primaryButton: { height: 54, borderRadius: 27, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 20 },
+  primaryButton: { height: 54, borderRadius: 27, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 20 },
   secondaryButton: {
     height: 54,
     borderRadius: 27,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
-    boxShadow: shadow.soft,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

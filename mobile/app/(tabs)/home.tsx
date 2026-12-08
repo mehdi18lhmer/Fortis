@@ -1,12 +1,12 @@
 // Home (design screen 5): deep sky with drifting clouds, monthly spend, the
 // subscription worth reviewing, and the next renewals.
 import * as Clipboard from "expo-clipboard";
-import { Image } from "expo-image";
+import { Image, type ImageProps } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Animated, Easing, ScrollView, StyleSheet, View, type ImageSourcePropType } from "react-native";
+import { ActivityIndicator, Alert, Animated, Easing, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApiSession } from "../../src/api/session";
 import { useRemote } from "../../src/api/useRemote";
@@ -27,7 +27,7 @@ import { firstName } from "../../src/features/account/validate";
 import { renewalDateLabel, renewsPhrase, tileFor } from "../../src/features/subscriptions/present";
 import { activeDays, byNextRenewal, HOME_CURRENCY, otherCurrencyCount, topReview, totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
-import { getLocale, t } from "../../src/i18n";
+import { getLocale, t, useLanguage } from "../../src/i18n";
 import { formatDay, formatMoney, formatWhen, splitAmount } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
@@ -35,7 +35,7 @@ const SKY_H = 430;
 const CLOUD_W = 780;
 
 /** One horizontally tiling cloud layer that drifts left forever. */
-function CloudLayer({ source, seconds }: { source: ImageSourcePropType; seconds: number }) {
+function CloudLayer({ source, seconds }: { source: ImageProps["source"]; seconds: number }) {
   const reduced = useReducedMotion();
   const x = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
@@ -449,6 +449,7 @@ function PhoneHome() {
 }
 
 export default function Home() {
+  useLanguage();
   const { status } = useApiSession();
   // Wait for the stored session to be read, so the phone-only Home never flashes before the account one.
   if (status === "loading") {

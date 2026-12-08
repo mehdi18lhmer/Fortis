@@ -1,6 +1,6 @@
 // Line icons — the exact 24×24 paths used in the design.
 import Svg, { Circle, Path, Rect } from "react-native-svg";
-import { isRtlLanguage } from "../i18n";
+import { isRtlLanguage, useLanguage } from "../i18n";
 import { colors } from "../theme";
 
 type Shape =
@@ -9,6 +9,7 @@ type Shape =
   | { rect: [x: number, y: number, w: number, h: number, rx: number] };
 
 const ICONS = {
+  settings: [{ d: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" }, { d: "m9 3 .7 2a8 8 0 0 1 4.6 0L15 3l3 1.7-.6 2a8 8 0 0 1 2.3 4l2.1.4v3.5l-2.1.4a8 8 0 0 1-2.3 4l.6 2-3 1.7-.7-2a8 8 0 0 1-4.6 0L9 22.7 6 21l.6-2a8 8 0 0 1-2.3-4l-2.1-.4v-3.5l2.1-.4a8 8 0 0 1 2.3-4l-.6-2L9 3z" }],
   bell: [{ d: "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" }, { d: "M10.3 21a1.94 1.94 0 0 0 3.4 0" }],
   check: [{ d: "m5 12 5 5 9-10" }],
   checkDouble: [{ d: "m2 12 5 5 9-10M12 16l1 1 9-10" }],
@@ -84,7 +85,8 @@ export interface IconProps {
 }
 
 export function Icon({ name, size = 20, color = colors.ink, strokeWidth = 2, fill = "none" }: IconProps) {
-  const flip = isRtlLanguage() && DIRECTIONAL.has(name);
+  const language = useLanguage();
+  const flip = isRtlLanguage(language) && DIRECTIONAL.has(name);
   return (
     <Svg
       width={size}

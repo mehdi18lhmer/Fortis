@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { AFTER_SIGN_IN, afterConnect, launchRoute } from "./flow";
+import { AFTER_SIGN_IN, accountAccess, afterConnect, launchRoute } from "./flow";
 
 describe("app flow: splash → log in → connect sources → Home", () => {
+  it("requires sign-in before opening Home or any private tab, including direct links", () => {
+    expect(accountAccess("signedOut")).toBe("signIn");
+    expect(accountAccess("signedIn")).toBe("allowed");
+  });
+
+  it("never treats pending or unreadable credentials as permission to enter Home", () => {
+    expect(accountAccess("loading")).toBe("loading");
+    expect(accountAccess("storageError")).toBe("retry");
+  });
   it("waits for the stored session before choosing a screen", () => {
     expect(launchRoute("loading")).toBeNull();
   });

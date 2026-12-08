@@ -296,8 +296,9 @@ function CallStatus({ label, active }: { label: string; active: boolean }) {
   </View>;
 }
 
-export function ForiCallStage({ state, speaking, caption, onEnd, onPrivacy, onMute, muted, captions, onCaptions }: {
+export function ForiCallStage({ state, speaking, caption, onEnd, onClose, onPrivacy, onMute, muted, captions, onCaptions }: {
   state: string; speaking: boolean; caption: string; onEnd: () => void; onPrivacy: () => void;
+  onClose?: () => void;
   onMute?: () => void; muted: boolean; captions: boolean; onCaptions: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -319,7 +320,12 @@ export function ForiCallStage({ state, speaking, caption, onEnd, onPrivacy, onMu
         <T size={20} weight="semibold" tracking={-0.02}>Fori</T>
         <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{live ? callClock(seconds) : " "}</T>
       </View>
-      <View style={styles.live}><View style={styles.liveDot} /><T size={12} weight="semibold" tracking={0.08} color={colors.primary}>{t("experience.voiceCall")}</T></View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={styles.live}><View style={styles.liveDot} /><T size={12} weight="semibold" tracking={0.08} color={colors.primary}>{t("experience.voiceCall")}</T></View>
+        {onClose ? <Tap onPress={onClose} accessibilityRole="button" accessibilityLabel={t("chat.menuClose")} style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.white }}>
+          <Icon name="close" size={22} />
+        </Tap> : null}
+      </View>
     </View>
     <View style={styles.callCard} onLayout={e => setCardWidth(e.nativeEvent.layout.width)}>
       <LinearGradient colors={["#FFFFFF", "#F6F9FF", "#EDF3FF"]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />

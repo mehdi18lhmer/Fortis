@@ -3,14 +3,14 @@ import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Alert, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../src/components/Icon";
 import { Logo } from "../../src/components/Logo";
 import { useTabBarSpace } from "../../src/components/TabBar";
 import { haptic, Tap } from "../../src/components/Tap";
 import { T } from "../../src/components/Text";
-import { Card, IconButton, ScreenHeader, SkyBackground, StatusPill, Tag, Toggle, TopScrim } from "../../src/components/ui";
+import { Card, IconButton, PrimaryButton, ScreenHeader, SecondaryButton, SkyBackground, StatusPill, Tag, Toggle, TopScrim } from "../../src/components/ui";
 import { useAccount, useDisplayUser } from "../../src/features/account/store";
 import { totalMonthly } from "../../src/features/subscriptions/selectors";
 import { useSubscriptions } from "../../src/features/subscriptions/store";
@@ -21,7 +21,7 @@ import { deleteMyData, exportMyData, fetchSubscriptions } from "../../src/featur
 import { formatDecimal } from "../../src/features/account-subscriptions/labels";
 import { VOICE_CONSENT } from "../../src/features/chat/voice";
 import { grantConsent, listConsents, revokeConsent } from "../../src/features/consents/api";
-import { getLocale, t } from "../../src/i18n";
+import { getLocale, t, useLanguage } from "../../src/i18n";
 import { formatMoney } from "../../src/lib/format";
 import { colors, gradients, PAGE_X, shadow } from "../../src/theme";
 
@@ -45,6 +45,7 @@ function Row({ label, children, last, onPress, danger, disabled }: { label: stri
 }
 
 export default function Profile() {
+  const language = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
@@ -53,8 +54,9 @@ export default function Profile() {
   const { signOut } = useAccount();
   // Any sign-in (Google, password or the developer login) can be signed out of: the app opens Home
   // whenever a session is stored (features/account/flow.ts), so this is the only way back to log in.
-  const { status, session } = useApiSession();
+  const { status, session, retryStorage } = useApiSession();
   const signedIn = status === "signedIn";
+  const signedOut = status === "signedOut";
   // Signed in: the numbers, the export and the deletion are about the Fortis ACCOUNT (backend), not
   // only what this phone stores.
   const remote = useRemote((signal) => fetchSubscriptions(session, signal), [session], signedIn);
@@ -161,9 +163,27 @@ export default function Profile() {
           <LinearGradient colors={gradients.avatar} style={styles.avatar}>
             <Icon name="user" size={34} color={colors.white} />
           </LinearGradient>
-          <T size={18} weight="semibold" style={{ marginTop: 6 }}>{user.name || (signedIn ? t("profile.devAccount") : "")}</T>
-          <T size={13} color={colors.muted}>{user.contact}</T>
-          <View style={styles.tags}>
+          {status === "loading" ? <View style={styles.accountStatus}>
+            <ActivityIndicator color={colors.primary} />
+            <T size={14} color={colors.muted}>{t("common.loading")}</T>
+          </View> : status === "storageError" ? <View style={styles.accountStatus}>
+            <T size={18} weight="semibold" align="center">{t("auth.storageErrorTitle")}</T>
+            <T size={14} color={colors.ink3} lh={1.5} align="center">{t("auth.storageReadError")}</T>
+            <PrimaryButton label={t("account.retry")} onPress={retryStorage} />
+          </View> : signedOut ? <View style={styles.accountStatus}>
+            <T size={20} weight="semibold" align="center">{t("profile.notSignedIn")}</T>
+            <T size={14} color={colors.ink3} lh={1.5} align="center">{t("profile.guestBody")}</T>
+            <View style={styles.accountActions}>
+              <PrimaryButton label={t("auth.logIn")} onPress={() => router.push("/sign-up?mode=login&from=profile")} />
+              <SecondaryButton label={t("auth.create")} onPress={() => router.push("/sign-up?mode=signup&from=profile")} />
+            </View>
+          </View> : <>
+            <T size={18} weight="semibold" style={{ marginTop: 6 }}>{user.name || user.contact || t(session?.kind === "oidc" ? "profile.accountName" : "profile.devAccount")}</T>
+            {user.contact ? <T size={13} color={colors.muted}>{user.contact}</T> : null}
+          </>}
+          {signedIn || (signedOut && subscriptions.length > 0) ? <>
+            {signedOut ? <T size={12} color={colors.muted}>{t("profile.onDevice")}</T> : null}
+            <View style={styles.tags}>
             {signedIn ? (
               account ? (
                 <>
@@ -179,10 +199,18 @@ export default function Profile() {
                 <Tag label={t("profile.perMonth", { amount: formatMoney({ amount: totalMonthly(subscriptions), currency: "MAD" }) })} />
               </>
             )}
-          </View>
+            </View>
+          </> : null}
         </View>
 
         <Card padding={0} style={styles.group}>
+          <Row label={t("profile.language")} onPress={() => router.push("/language")} last>
+            <T size={14} color={colors.muted}>{t(`language.names.${language}`)}</T>
+            <Icon name="chevronRight" size={18} color={colors.muted} />
+          </Row>
+        </Card>
+
+        {signedIn ? <Card padding={0} style={styles.group}>
           <T size={16} weight="semibold" style={styles.groupTitle} accessibilityRole="header">{t("profile.dataSources")}</T>
           <Row label={t("profile.forwarding")} onPress={manageSources}>
             <StatusPill label={sources.forwarding ? t("common.on") : t("common.off")} on={sources.forwarding} />
@@ -196,7 +224,7 @@ export default function Profile() {
           <Row label={t("connect.desktop.title")} last>
             <StatusPill label={t("common.soon")} on={false} />
           </Row>
-        </Card>
+        </Card> : null}
 
         <Card padding={0} style={styles.group}>
           <T size={16} weight="semibold" style={styles.groupTitle} accessibilityRole="header">{t("profile.privacy")}</T>
@@ -210,12 +238,12 @@ export default function Profile() {
           ) : null}
           <Row label={t("experience.privacyLink")} onPress={() => router.push("/privacy")}><Icon name="shield" size={18} color={colors.muted} /></Row>
           <Row label={t("experience.rateChat")} onPress={() => router.push("/fori-rating")}><Icon name="sparkle" size={18} color={colors.muted} /></Row>
-          <Row label={t("profile.download")} onPress={downloadData}>
+          {signedIn || signedOut ? <Row label={t("profile.download")} onPress={downloadData}>
             <Icon name="download" size={18} color={colors.muted} />
-          </Row>
-          <Row label={t("profile.delete")} onPress={confirmDelete} disabled={busy || signingOut} danger last>
+          </Row> : null}
+          {signedIn || signedOut ? <Row label={t("profile.delete")} onPress={confirmDelete} disabled={busy || signingOut} danger last>
             <Icon name="trash" size={18} color={colors.danger} />
-          </Row>
+          </Row> : null}
         </Card>
 
         {status === "signedIn" ? (
@@ -241,6 +269,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingHorizontal: PAGE_X, gap: 14 },
   identity: { alignItems: "center", gap: 4 },
+  accountStatus: { alignSelf: "stretch", alignItems: "stretch", gap: 10, marginTop: 12, paddingHorizontal: 8 },
+  accountActions: { gap: 10, marginTop: 8 },
   avatar: { width: 76, height: 76, borderRadius: 38, borderWidth: 3, borderColor: colors.white, alignItems: "center", justifyContent: "center", boxShadow: shadow.float },
   tags: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6, marginTop: 6 },
   group: { paddingVertical: 6, paddingHorizontal: 16 },

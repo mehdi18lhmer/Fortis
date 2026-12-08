@@ -35,7 +35,7 @@ import {
   type Vec3,
 } from "./poses";
 
-import { blinkScale, Spring } from "./motion";
+import { blinkScale, cheerMotion, foriRenderSize, greetingMotion, idleMotion, Spring } from "./motion";
 
 /* ───────────── springs ───────────── */
 
@@ -96,6 +96,8 @@ function radialTexture(): THREE.DataTexture {
     }
   }
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -170,7 +172,7 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
     // Glossy vinyl with Phong: a tight white specular highlight on a soft diffuse body. It reads like the
     // brief's clearcoat but compiles and renders far faster than MeshPhysicalMaterial (whose clearcoat
     // shaders froze the app for minutes on the iOS simulator and are heavy on mid-range Android).
-    const vinyl = { shininess: 90, specular: new THREE.Color("#5f7090") };
+    const vinyl = { shininess: 65, specular: new THREE.Color("#91ACD8") };
     const blob = radialTexture();
     return {
       body: makeBody(),
@@ -195,7 +197,7 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
       tongueMat: new THREE.MeshBasicMaterial({ color: FORI_COLORS.tongue }),
       blob,
       shadowMat: new THREE.MeshBasicMaterial({ color: "#0B1B3F", alphaMap: blob, transparent: true, opacity: 0.22, depthWrite: false }),
-      highlightMat: new THREE.MeshBasicMaterial({ color: FORI_COLORS.white, alphaMap: blob, transparent: true, opacity: 0.55, depthWrite: false }),
+      highlightMat: new THREE.MeshBasicMaterial({ color: FORI_COLORS.white, alphaMap: blob, transparent: true, opacity: 0.35, depthWrite: false }),
       unitPlane: new THREE.PlaneGeometry(1, 1),
       paperMat: new THREE.MeshPhongMaterial({ color: FORI_COLORS.paper, shininess: 10, specular: new THREE.Color("#222222") }),
       inkMat: new THREE.MeshBasicMaterial({ color: FORI_COLORS.ink }),
@@ -259,45 +261,48 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
     a.elapsed += dt;
     const t = a.elapsed;
     const TAU = Math.PI * 2;
+    const idle = idleMotion(t);
+    const greeting = greetingMotion(t, MOTION.waveSeconds);
 
     // Idle bob and sway.
     let y = Math.sin((t * TAU) / MOTION.bobSeconds) * MOTION.bobAmplitude;
     const sway = Math.sin((t * TAU) / (MOTION.bobSeconds * 1.6)) * THREE.MathUtils.degToRad(MOTION.swayDegrees);
 
-    // Cheer jump: up in a parabola, then a small squash on landing. Blended in/out by a spring.
+    // Smooth takeoff/landing and a soft, continuous squash; pose switches retain their spring blend.
     const jumpW = Math.max(0, a.jump.step(p.motion === "jump" ? 1 : 0, dt));
-    let sy = 1;
-    const phase = (t % MOTION.jumpSeconds) / MOTION.jumpSeconds;
-    let lift = 0;
-    if (phase < 0.75) {
-      const u = phase / 0.75;
-      lift = 4 * u * (1 - u) * MOTION.jumpHeight;
-    } else {
-      sy = 1 - 0.09 * Math.sin(((phase - 0.75) / 0.25) * Math.PI);
-    }
-    y += lift * jumpW;
-    sy = 1 + (sy - 1) * jumpW;
+    const cheer = cheerMotion(t / MOTION.jumpSeconds, MOTION.jumpHeight);
+    y += cheer.lift * jumpW;
+    const sy = (1 + (cheer.scaleY - 1) * jumpW) * (1 + idle.breath);
 
     if (P.root) {
       P.root.position.y = y;
       P.root.rotation.z = sway;
+      P.root.rotation.y = idle.yaw;
+      P.root.rotation.x = idle.pitch;
     }
-    if (P.squash) P.squash.scale.set(1 + (1 - sy) * 0.8, sy, 1);
+    if (P.squash) P.squash.scale.set(1 + (1 - sy) * 0.55, sy, 1);
     if (P.shadow) {
       const s = 1 - (y + MOTION.bobAmplitude) * 0.9;
       P.shadow.scale.set(1.7 * s, 0.32 * s, 1);
+      const shadow = P.shadow as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+      shadow.material.opacity = Math.max(0.1, 0.22 - Math.max(0, y) * 0.3);
     }
 
     // Hands (springs), with the wave rotation around the shoulder on top.
-    const hr = [a.handR[0].step(p.handR[0], dt), a.handR[1].step(p.handR[1], dt), a.handR[2].step(p.handR[2], dt)];
-    const hl = [a.handL[0].step(p.handL[0], dt), a.handL[1].step(p.handL[1], dt), a.handL[2].step(p.handL[2], dt)];
+    const wavePose = p.motion === "wave";
+    const right = wavePose ? POSES.wait.handR : p.handR;
+    const handIdle = p.props.length === 0 && !p.bigHands ? 1 : 0;
+    tmpA.set(
+      a.handR[0].step(wavePose ? THREE.MathUtils.lerp(right[0], p.handR[0], greeting.lift) : right[0], dt),
+      a.handR[1].step(wavePose ? THREE.MathUtils.lerp(right[1], p.handR[1], greeting.lift) : right[1], dt) + idle.handR * handIdle,
+      a.handR[2].step(wavePose ? THREE.MathUtils.lerp(right[2], p.handR[2], greeting.lift) : right[2], dt),
+    );
+    tmpB.set(a.handL[0].step(p.handL[0], dt), a.handL[1].step(p.handL[1], dt) + idle.handL * handIdle, a.handL[2].step(p.handL[2], dt));
     const waveW = a.wave.step(p.motion === "wave" ? 1 : 0, dt);
-    tmpA.set(hr[0]!, hr[1]!, hr[2]!);
     if (waveW > 0.001) {
-      const angle = Math.sin((t * TAU) / MOTION.waveSeconds) * THREE.MathUtils.degToRad(MOTION.waveDegrees) * waveW;
+      const angle = greeting.swing * THREE.MathUtils.degToRad(MOTION.waveDegrees) * waveW;
       tmpA.sub(shoulderR).applyAxisAngle(Z_AXIS, angle).add(shoulderR);
     }
-    tmpB.set(hl[0]!, hl[1]!, hl[2]!);
     if (P.armR) orientBetween(P.armR, shoulderR, tmpA, 1 + 2 * LIMB.arm);
     if (P.armL) orientBetween(P.armL, shoulderL, tmpB, 1 + 2 * LIMB.arm);
     const handScale = 1 + 0.25 * a.bigHands.step(p.bigHands ? 1 : 0, dt);
@@ -311,8 +316,8 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
     }
 
     // Eyes: gaze, blink every 3–5s, open ↔ happy (^ ^) cross-scale.
-    const gx = a.gaze[0].step(p.gaze[0], dt);
-    const gy = a.gaze[1].step(p.gaze[1], dt);
+    const gx = a.gaze[0].step(THREE.MathUtils.clamp(p.gaze[0] + idle.gazeX, -1, 1), dt);
+    const gy = a.gaze[1].step(THREE.MathUtils.clamp(p.gaze[1] + idle.gazeY, -1, 1), dt);
     if (t > a.nextBlink) {
       a.blinkUntil = t + MOTION.blinkMs / 1000;
       a.nextBlink = t + MOTION.blinkMinS + Math.random() * (MOTION.blinkMaxS - MOTION.blinkMinS);
@@ -456,9 +461,6 @@ function ForiModel({ poseRef }: { poseRef: MutableRefObject<ForiPose> }) {
 // R3F 9 only registers three's classes inside <Canvas>; a manual root has to do it.
 extend(THREE as unknown as Parameters<typeof extend>[0]);
 
-/** Highest pixel density the GL view renders at. */
-const MAX_DPR = 2;
-
 const CAMERA = { position: [0, 0.15, 6.6] as [number, number, number], fov: 30, near: 0.1, far: 50 };
 
 /** Reports any error thrown inside the GL scene so the caller can fall back to the SVG. */
@@ -488,10 +490,10 @@ export interface Fori3DProps {
 function ForiScene({ poseRef, onError }: { poseRef: MutableRefObject<ForiPose>; onError: (e: unknown) => void }) {
   return (
     <SceneBoundary onError={onError}>
-      {/* The brief's ratios (ambient 0.6 : key 1.2 : rim 0.6), scaled ×1.9 for three's physically based
-          light units so the palette blues read as designed. Key from the top-left, rim from behind. */}
-      <ambientLight intensity={1.15} />
-      <directionalLight position={[-3, 4, 5]} intensity={2.3} />
+      {/* Soft sky/ground fill, a top-left key and a rear rim give the blue body depth. */}
+      <ambientLight intensity={0.55} />
+      <hemisphereLight args={["#F5FAFF", "#2C4E88", 0.75]} />
+      <directionalLight position={[-3, 4, 5]} intensity={2.1} />
       <directionalLight position={[0.5, 2, -5]} intensity={1.15} />
       <ForiModel poseRef={poseRef} />
     </SceneBoundary>
@@ -519,6 +521,7 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
   if (error) throw error;
 
   const root = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
+  const lifecycle = useRef({ alive: true, generation: 0 });
   const viewSize = useRef({ width: 0, height: 0 });
   // Latest props for the GL callbacks and the frame loop, updated after each render.
   const poseRef = useRef(pose);
@@ -531,6 +534,8 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
   // Stable for the life of the view: giving GLView a new onContextCreate or style on a re-render left
   // frames going to a surface that was no longer shown.
   const onContextCreate = useCallback(async (gl: ExpoWebGLRenderingContext) => {
+    const generation = ++lifecycle.current.generation;
+    const ownsContext = () => lifecycle.current.alive && generation === lifecycle.current.generation;
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     // The minimal canvas three.js needs; expo-gl already provides the context.
@@ -544,8 +549,10 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
       removeEventListener: () => {},
       getContext: () => gl,
     } as unknown as HTMLCanvasElement;
+    let pendingRoot: ReconcilerRoot<HTMLCanvasElement> | undefined;
     try {
       const r = createRoot(canvas);
+      pendingRoot = r;
       viewSize.current = { width: width / PixelRatio.get(), height: height / PixelRatio.get() };
       await r.configure({
         ...rootSettings(viewSize.current, latest.current.active),
@@ -556,6 +563,7 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
           const render = state.gl.render.bind(state.gl);
           let first = true;
           state.gl.render = (s, c) => {
+            if (!ownsContext()) return;
             // Backpressure: expo-gl queues commands for its GL thread. If frames are queued faster than the GPU
             // draws them, the backlog grows, the screen shows ever-older frames and the next blocking GL call
             // freezes JS. A synchronous call (getError) waits for the previous frame to finish first, so a
@@ -573,10 +581,15 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
           };
         },
       });
+      if (!ownsContext()) {
+        r.unmount();
+        return;
+      }
       root.current = r;
       r.render(<ForiScene poseRef={poseRef} onError={setError} />);
     } catch (e) {
-      setError(e);
+      pendingRoot?.unmount();
+      if (ownsContext()) setError(e);
     }
   }, []);
 
@@ -585,13 +598,20 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
     if (viewSize.current.width > 0) root.current?.configure(rootSettings(viewSize.current, active));
   }, [active]);
 
-  useEffect(() => () => root.current?.unmount(), []);
+  useEffect(() => {
+    const contextLifecycle = lifecycle.current;
+    contextLifecycle.alive = true;
+    return () => {
+      contextLifecycle.alive = false;
+      contextLifecycle.generation++;
+      root.current?.unmount();
+      root.current = null;
+    };
+  }, []);
 
-  // Render at most 2× density: on 3× screens the GL view is laid out smaller and scaled up, which cuts the
-  // pixels to shade by ~55% (expo-gl itself always renders at the view's native density).
+  // Small figures use native density; large ones stay within a 640px GPU budget.
   const frame = useMemo(() => {
-    const k = Math.min(1, MAX_DPR / PixelRatio.get());
-    const inner = Math.round(size * k);
+    const inner = foriRenderSize(size, PixelRatio.get());
     return {
       outer: { width: size, height: size, alignItems: "center" as const, justifyContent: "center" as const },
       inner: { width: inner, height: inner, transform: [{ scale: size / inner }] },
@@ -600,7 +620,7 @@ export function Fori3D({ pose, size, active, onReady }: Fori3DProps) {
 
   return (
     <View style={frame.outer} pointerEvents="none">
-      <GLView style={frame.inner} onContextCreate={onContextCreate} />
+      <GLView style={frame.inner} onContextCreate={onContextCreate} msaaSamples={4} />
     </View>
   );
 }

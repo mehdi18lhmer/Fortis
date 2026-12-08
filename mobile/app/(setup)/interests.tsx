@@ -13,7 +13,7 @@ import { T } from "../../src/components/Text";
 import { PrimaryButton } from "../../src/components/ui";
 import { INTEREST_ICONS, INTERESTS, toggleInterest, type Interest } from "../../src/features/account/interests";
 import { useAccount } from "../../src/features/account/store";
-import { t } from "../../src/i18n";
+import { t, useLanguage } from "../../src/i18n";
 import { colors } from "../../src/theme";
 
 function Chip({ interest, on, onPress }: { interest: Interest; on: boolean; onPress: () => void }) {
@@ -46,6 +46,7 @@ const ROWS: Interest[][] = INTERESTS.reduce<Interest[][]>((rows, key, i) => {
 }, []);
 
 export default function InterestsStep() {
+  useLanguage();
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromDone = from === "done";
@@ -62,7 +63,7 @@ export default function InterestsStep() {
 
   return (
     <FormScreen footer={<PrimaryButton label={count > 0 ? t("interests.continue", { count }) : t("interests.skip")} onPress={next} />}>
-      <SetupHeader step={3} onBack={() => (router.canGoBack() ? router.back() : router.replace("/onboarding"))} />
+      <SetupHeader step={2} onBack={() => (router.canGoBack() ? router.back() : router.replace("/onboarding"))} />
 
       <View style={styles.foriRow}>
         <Fori pose="search" size={64} accessibilityLabel={t("interests.foriA11y")} />

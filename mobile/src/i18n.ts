@@ -1,52 +1,54 @@
 // Mobile i18n — Arabic (RTL), French, English (ARCHITECTURE.md §15 rule 12).
 //
-// The language starts from the device and can be changed at runtime (setup step 1, Settings). Screens that
+// The language starts from the device and can be changed at runtime in Profile settings. Screens that
 // can be on screen during a change call useLanguage() so they re-render; the root layout applies the
 // writing direction (`direction: rtl`) so Arabic flips the layout immediately, without a restart.
-import { defaultLanguage, isRtl, resources, type Language } from "@fortis/i18n";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isRtl, resources, type Language } from "@fortis/i18n";
 import { getLocales } from "expo-localization";
 import { useSyncExternalStore } from "react";
-import { I18nManager } from "react-native";
+import { I18nManager, type TextStyle } from "react-native";
+import { createLanguageStore } from "./features/preferences/language";
 
 export type { Language } from "@fortis/i18n";
 
-const deviceLanguage = getLocales()[0]?.languageCode as Language | undefined;
-let current: Language = deviceLanguage && deviceLanguage in resources ? deviceLanguage : defaultLanguage;
+const store = createLanguageStore(AsyncStorage, getLocales()[0]?.languageCode);
 
-// Native RTL follows the device language at launch. Runtime changes flip layout through the root view's
-// `direction` instead, so physical left/right never get swapped behind the app's back.
-I18nManager.allowRTL(true);
-I18nManager.forceRTL(isRtl(current));
-
-const listeners = new Set<() => void>();
+// Direction is explicit on the app/navigation roots, so Arabic works immediately. Native auto-swapping
+// would also mirror physical offsets and require a restart; don't mix it with our runtime direction.
+I18nManager.allowRTL(false);
+I18nManager.forceRTL(false);
 
 export function getLanguage(): Language {
-  return current;
+  return store.getLanguage();
 }
 
-export function isRtlLanguage(language: Language = current): boolean {
+export function isRtlLanguage(language: Language = getLanguage()): boolean {
   return isRtl(language);
 }
 
 /** BCP-47 tag for Intl formatting. Moroccan locales keep Latin digits. */
-export function getLocale(language: Language = current): string {
+export function getLocale(language: Language = getLanguage()): string {
   return ({ ar: "ar-MA", fr: "fr-MA", en: "en-US" } as const)[language];
 }
 
-export function setLanguage(language: Language): void {
-  if (language === current || !(language in resources)) return;
-  current = language;
-  listeners.forEach((listener) => listener());
-}
+export const setLanguage = store.setLanguage;
+export const initializeLanguage = store.initialize;
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+/** Used by the splash screen so the first visible screen uses the saved language. */
+export function useLanguageReady(): boolean {
+  return useSyncExternalStore(store.subscribe, store.isReady, store.isReady);
 }
 
 /** The current language; re-renders the caller when it changes. */
 export function useLanguage(): Language {
-  return useSyncExternalStore(subscribe, getLanguage, getLanguage);
+  return useSyncExternalStore(store.subscribe, getLanguage, getLanguage);
+}
+
+/** Text inputs need an explicit writing direction when native auto-RTL is disabled. */
+export function useTextDirection(): Pick<TextStyle, "textAlign" | "writingDirection"> {
+  const rtl = isRtlLanguage(useLanguage());
+  return { textAlign: rtl ? "right" : "left", writingDirection: rtl ? "rtl" : "ltr" };
 }
 
 type Params = Record<string, string | number>;
@@ -62,6 +64,7 @@ function lookup(lang: Language, key: string): string | undefined {
  * Missing keys fall back to English, then to the key itself, so a gap never shows a blank.
  */
 export function t(key: string, params?: Params): string {
+  const current = getLanguage();
   let resolved = key;
   if (params && typeof params.count === "number") {
     const suffix = params.count === 1 ? "_one" : "_other";
