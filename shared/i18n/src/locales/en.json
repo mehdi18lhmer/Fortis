@@ -30,7 +30,9 @@
     "notNow": "Not now",
     "review": "Review",
     "choose": "Choose",
-    "unavailableTitle": "Not available yet"
+    "unavailableTitle": "Not available yet",
+    "loading": "Loading…",
+    "retry": "Try again"
   },
   "time": {
     "today": "today",
@@ -100,15 +102,20 @@
     "body": "Choose a source now, or skip and set one up later.",
     "forward": {
       "title": "Forward receipts",
-      "body": "Send billing emails to your Fortis address."
+      "body": "Send billing emails to your Fortis address.",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "checking": "Checking receipt forwarding…",
+      "notConfigured": "Receipt forwarding isn’t set up on the Fortis server yet.",
+      "actionError": "Couldn’t update receipt forwarding. Check your connection and try again.",
+      "consentTitle": "Let Fortis read forwarded receipts?",
+      "consentBody": "Fortis will read only the billing emails you forward to your Fortis address, to find your subscriptions. You can turn this off at any time.",
+      "disableTitle": "Turn off receipt forwarding?",
+      "disableBody": "Your Fortis address will stop working and Fortis will stop reading forwarded emails. You can turn it on again at any time."
     },
     "gmail": {
       "title": "Gmail",
       "body": "Manage permission to find subscription receipts."
-    },
-    "outlook": {
-      "title": "Outlook",
-      "body": "Manage manual scanning for subscription receipts."
     },
     "outlook": {
       "title": "Outlook",
@@ -270,6 +277,17 @@
     "emptyBody": "Insights appear once Fortis knows about at least one subscription.",
     "perMoCurrency": "{{currency}} / mo",
     "suggestions": "Suggestions",
+    "overlapTitle": "May be doing the same job",
+    "overlapJob": {
+      "MUSIC_STREAMING": "Music streaming",
+      "VIDEO_STREAMING": "Video streaming",
+      "CLOUD_STORAGE": "Cloud storage",
+      "AI_ASSISTANT": "AI assistant"
+    },
+    "overlapSameService": "Several {{name}} plans",
+    "overlapTogether": "Together {{amount}} / month",
+    "overlapAtLeast": "Together at least {{amount}} / month",
+    "overlapNote": "Only you know if each one is used, for example by family. Fortis never cancels anything.",
     "usageNotMeasured": "Usage isn’t measured yet: no device is connected.",
     "action": {
       "KEEP": "Keep",
@@ -280,6 +298,9 @@
     }
   },
   "alerts": {
+    "notificationsTitle": "Notifications",
+    "settings": "Notification settings",
+    "mostRecent": "Most recent",
     "title": "Alerts",
     "markAll": "Mark all read",
     "unread": "Unread",
@@ -327,6 +348,10 @@
     "confirm": "Confirm plan"
   },
   "profile": {
+    "notSignedIn": "Not signed in",
+    "guestBody": "Sign in or create an account to connect your email and manage your subscriptions in Fortis.",
+    "accountName": "Fortis account",
+    "onDevice": "On this device",
     "title": "Profile",
     "subsCount_one": "{{count}} subscription",
     "subsCount_other": "{{count}} subscriptions",
@@ -538,7 +563,9 @@
   },
   "language": {
     "title": "Marhba! Welcome to Fortis",
-    "body": "Choose your language. You can change it later in Settings.",
+    "settingsTitle": "Choose your language",
+    "saveError": "Couldn’t save your language. Tap your choice again to retry.",
+    "body": "Choose your language. You can change it later in Profile.",
     "names": {
       "en": "English",
       "fr": "French",
@@ -808,7 +835,37 @@
     "start": "Check official price",
     "again": "Check again",
     "tooMany": "Too many checks in the last hour. Try again later.",
+    "changedUp": "The official price of {{plan}} went up: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
+    "changedDown": "The official price of {{plan}} went down: {{before}} → {{after}} (checked {{date}}; before: {{previous}}). Your next bill will show whether it applies to you.",
+    "vatStandard": "VAT ({{country}}): {{rate}}% (standard rate), from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
+    "vatDigital": "VAT on digital services ({{country}}): {{rate}}%, from {{site}}, checked {{date}}. For context only: Fortis does not work out the VAT inside your price.",
     "startError": "The check couldn’t start. Try again."
+  },
+  "news": {
+    "title": "News",
+    "notChecked": "Fortis can look for recent news about {{provider}} on its own site and on established news sites.",
+    "checking": "Looking for recent news… this can take a minute.",
+    "waiting": "Today’s AI limit is reached. The search is queued and will run by itself when it resets; you can leave this screen.",
+    "notSupported": "News isn’t available for {{provider}} yet.",
+    "failed": "The last search didn’t finish. You can try again.",
+    "found": "Recent news about {{provider}}:",
+    "none": "No recent news found (searched {{date}}).",
+    "providersSite": "provider’s site",
+    "open": "Open “{{title}}” on {{site}}",
+    "contextOnly": "For context only: news isn’t an official price and doesn’t change your bill.",
+    "start": "Find news",
+    "again": "Search again",
+    "tooMany": "Too many searches in the last hour. Try again later.",
+    "startError": "The search couldn’t start. Try again.",
+    "topic": {
+      "PRICE": "Prices",
+      "PLANS": "Plans",
+      "FEATURES": "Features",
+      "ACCOUNT_SHARING": "Account sharing",
+      "AVAILABILITY": "Availability",
+      "OUTAGE_OR_SECURITY": "Outage or security",
+      "OTHER": "News"
+    }
   },
   "chat": {
     "title": "Ask Fori",
@@ -857,7 +914,8 @@
       "done": "Official prices for {{provider}} checked.",
       "failed": "The price check for {{provider}} didn't finish. Please try again later.",
       "rateLimited": "Too many price checks in the last hour. Please try again later.",
-      "followUp": "What are the official prices for {{provider}}?"
+      "followUp": "What are the official prices for {{provider}}?",
+      "agent": "Research agent"
     },
     "call": {
       "start": "Call Fori",
@@ -876,17 +934,27 @@
       "rateLimited": "You've started a lot of calls this hour. Please try again later.",
       "micDenied": "Fortis needs the microphone for a call. You can allow it in Settings.",
       "failed": "The call didn't work this time. You can type your question."
-    }
+    },
+    "status": {
+      "ready": "Here to help",
+      "reading": "Reading your data",
+      "checking": "Checking official prices"
+    },
+    "menu": "Chat options",
+    "menuClose": "Close chat"
   },
   "experience": {
     "welcomeEyebrow": "YOUR SUBSCRIPTIONS, SIMPLIFIED",
-    "welcomeTitle": "Meet Fori.\nA little clarity, every day.",
+    "welcomeTitle": "Meet Fori.\nA little *clarity*,\nevery day.",
     "welcomeBody": "Ask about your subscriptions, understand your spending, or talk things through. I’m here to help you see the whole picture.",
     "letsChat": "Let’s chat",
     "youDecide": "Helpful answers. Your decisions.",
     "waitTitle": "Fori is on it…",
     "waitBody": "A little patience. A clearer picture.",
     "voiceCall": "VOICE CALL",
+    "callListening": "Fori is listening",
+    "talkVoice": "Talk with Fori",
+    "talkVoiceHint": "Voice to voice, like a phone call",
     "voicePrivacy": "Your microphone is used only during this call.",
     "captionHint": "Live captions appear here as you speak.",
     "captions": "Show live captions",
@@ -916,12 +984,13 @@
     "ratingSaveError": "Your rating could not be saved. Please try again.",
     "done": "Done",
     "saveRating": "Save my rating",
-    "authTitle": "Less guessing.\nMore clarity.",
+    "authTitle": "Less guessing.\n*More* clarity.",
     "authBody": "Your subscriptions, brought together. With a little help from Fori.",
     "authEmail": "Continue with email",
     "authSignIn": "Already have an account? Sign in",
     "authForm": "Log in or sign up",
     "privacyLink": "Privacy & your data",
-    "rateChat": "Rate your chat"
+    "rateChat": "Rate your chat",
+    "privacyEyebrow": "PRIVACY"
   }
 }

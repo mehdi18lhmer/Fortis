@@ -11,7 +11,13 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "ma.fortis.app",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "ExpoLocalization_supportsRTL": true
+      }
     },
     "android": {
       "package": "ma.fortis.app",
@@ -21,6 +27,17 @@
       },
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "permissions": [
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.INTERNET",
+        "android.permission.WAKE_LOCK",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
       ]
     },
     "plugins": [
@@ -51,11 +68,16 @@
       ]
     ],
     "extra": {
-      "supportsRTL": true
+      "supportsRTL": true,
+      "router": {},
+      "eas": {
+        "projectId": "1216079b-7e44-429a-b79f-a7bb4ffe877e"
+      }
     },
     "icon": "./assets/images/icon.png",
     "web": {
       "favicon": "./assets/images/favicon.png"
-    }
+    },
+    "owner": "fortissss"
   }
 }

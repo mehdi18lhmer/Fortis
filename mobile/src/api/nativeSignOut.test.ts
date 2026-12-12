@@ -8,6 +8,9 @@ const fixture = vi.hoisted(() => ({
   status: "signedIn",
   effects: [] as (() => void | (() => void))[],
   signOut: vi.fn<() => Promise<void>>(),
+  retryStorage: vi.fn(),
+  displayName: "Fortis User",
+  contact: "",
   getItemAsync: vi.fn<(key: string) => Promise<string | null>>(),
   deleteItemAsync: vi.fn<(key: string) => Promise<void>>(),
   deleteAll: vi.fn(),
@@ -26,7 +29,7 @@ vi.mock("react", async (getOriginal) => ({
   },
   useRef: (initial: unknown) => ({ current: initial === null ? fixture.session : initial }),
   // The profile screen reads the API session from context (main's signed-in account view).
-  useContext: () => ({ status: fixture.status, session: fixture.session, signOut: fixture.signOut }),
+  useContext: () => ({ status: fixture.status, session: fixture.session, signOut: fixture.signOut, retryStorage: fixture.retryStorage }),
   useEffect: (effect: () => void | (() => void)) => fixture.effects.push(effect),
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
@@ -50,6 +53,7 @@ vi.mock("react-native", () => ({
   Platform: { OS: "android" },
   Alert: { alert: fixture.alert },
   View: "View",
+  ActivityIndicator: "ActivityIndicator",
   ScrollView: "ScrollView",
   StyleSheet: { create: (styles: unknown) => styles },
 }));
@@ -62,10 +66,11 @@ vi.mock("../components/Text", () => ({ T: "Text" }));
 vi.mock("../components/ui", () => ({
   Card: "Card", IconButton: "IconButton", ScreenHeader: "ScreenHeader", SkyBackground: "SkyBackground",
   StatusPill: "StatusPill", Tag: "Tag", Toggle: "Toggle", TopScrim: "TopScrim",
+  PrimaryButton: "PrimaryButton", SecondaryButton: "SecondaryButton",
 }));
 vi.mock("../features/account/store", () => ({
   useAccount: () => ({ account: fixture.session, signOut: fixture.signOut }),
-  useDisplayUser: () => ({ name: "Fortis User", contact: "" }),
+  useDisplayUser: () => ({ name: fixture.displayName, contact: fixture.contact }),
 }));
 vi.mock("../features/subscriptions/selectors", () => ({ totalMonthly: () => 0 }));
 vi.mock("../features/subscriptions/store", () => ({
@@ -75,7 +80,7 @@ vi.mock("../features/subscriptions/store", () => ({
     deleteAll: fixture.deleteAll,
   }),
 }));
-vi.mock("../i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
+vi.mock("../i18n", () => ({ t: (key: string) => key, getLocale: () => "en", useLanguage: () => "en" }));
 vi.mock("../lib/format", () => ({ formatMoney: () => "" }));
 vi.mock("../theme", () => ({ colors: {}, gradients: {}, PAGE_X: 0, shadow: {} }));
 
@@ -97,6 +102,12 @@ function findPress(node: ReactNode, label: string): (() => void) | undefined {
   }
 }
 
+function profileText(node: ReactNode): string[] {
+  if (typeof node === "string") return [node];
+  if (!isValidElement<{ children?: ReactNode; label?: string }>(node)) return [];
+  return [...(node.props.label ? [node.props.label] : []), ...Children.toArray(node.props.children).flatMap(profileText)];
+}
+
 async function pressProfile(label: string) {
   const { default: Profile } = await import("../../app/(tabs)/profile");
   const press = findPress(Profile(), label);
@@ -109,6 +120,8 @@ describe("native session deletion", () => {
     vi.resetAllMocks();
     vi.stubGlobal("__DEV__", false);
     fixture.status = "signedIn";
+    fixture.displayName = "Fortis User";
+    fixture.contact = "";
     fixture.effects.length = 0;
     fixture.session = {
       kind: "oidc", baseUrl: "https://api.fortis.example", userId: "fortis-user",
@@ -123,6 +136,57 @@ describe("native session deletion", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("gives a signed-out profile working login and account-creation actions instead of an empty identity", async () => {
+    fixture.status = "signedOut";
+    fixture.session = null;
+    const { default: Profile } = await import("../../app/(tabs)/profile");
+    const tree = Profile();
+    expect(profileText(tree)).toContain("profile.notSignedIn");
+    expect(profileText(tree)).not.toContain("Fortis User");
+    expect(profileText(tree)).not.toContain("profile.dataSources");
+    expect(profileText(tree)).not.toContain("profile.subsCount");
+    const logIn = findPress(tree, "auth.logIn");
+    const createAccount = findPress(tree, "auth.create");
+    expect(logIn).toBeTypeOf("function");
+    expect(createAccount).toBeTypeOf("function");
+    logIn!();
+    expect(fixture.router.push).toHaveBeenLastCalledWith("/sign-up?mode=login&from=profile");
+    createAccount!();
+    expect(fixture.router.push).toHaveBeenLastCalledWith("/sign-up?mode=signup&from=profile");
+  });
+
+  it("waits for stored credentials before offering guest actions", async () => {
+    fixture.status = "loading";
+    const { default: Profile } = await import("../../app/(tabs)/profile");
+    const tree = Profile();
+    expect(profileText(tree)).toContain("common.loading");
+    expect(profileText(tree)).not.toContain("profile.notSignedIn");
+    expect(findPress(tree, "auth.logIn")).toBeUndefined();
+    expect(findPress(tree, "profile.delete")).toBeUndefined();
+  });
+
+  it("shows a retry when credential storage fails rather than claiming the account is signed out", async () => {
+    fixture.status = "storageError";
+    const { default: Profile } = await import("../../app/(tabs)/profile");
+    const tree = Profile();
+    expect(profileText(tree)).toContain("auth.storageErrorTitle");
+    expect(profileText(tree)).not.toContain("profile.notSignedIn");
+    expect(findPress(tree, "auth.logIn")).toBeUndefined();
+    const retry = findPress(tree, "account.retry");
+    expect(retry).toBeTypeOf("function");
+    retry!();
+    expect(fixture.retryStorage).toHaveBeenCalledOnce();
+  });
+
+  it("labels a signed-in OIDC account with missing display claims as a Fortis account", async () => {
+    fixture.displayName = "";
+    const { default: Profile } = await import("../../app/(tabs)/profile");
+    const tree = Profile();
+    expect(profileText(tree)).toContain("profile.accountName");
+    expect(profileText(tree)).not.toContain("profile.devAccount");
+    expect(findPress(tree, "auth.logIn")).toBeUndefined();
   });
 
   it("rejects sign-out and retains the active session when SecureStore deletion fails", async () => {

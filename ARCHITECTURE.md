@@ -201,8 +201,17 @@ flowchart TB
 
 1. The user explicitly connects Gmail and consents to the defined purpose. Spring Boot handles OAuth and stores only a reference to the token (the token itself lives in secret storage). Built as in ADR 0006: authorization code + PKCE + single-use state, scope `gmail.readonly` only, refresh token AES-256-GCM-encrypted with a key kept outside the database, behind the `fortis.gmail.enabled` flag.
 2. The email connector queries eligible billing messages and retrieves only the necessary fields. It stores message identifiers and a sync cursor so it never rescans the same mail. Each new message becomes an `EMAIL_RECEIPT` evidence and follows the same Discovery path as a pasted receipt (ADR 0006).
-3. The Discovery Agent receives **sanitized, untrusted** email text. Groq 120B extracts merchant, plan, billed amount, currency, billing cycle, date, status and the exact supporting snippets/references, using strict structured output in a separate call.
-4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. A currency word or symbol quoted from the receipt is turned into its ISO code deterministically (`DH`, `dirham`, `درهم`, `د.م.` → MAD, the Moroccan market default; `€` → EUR; `£` → GBP); ambiguous symbols such as `$` are never guessed. **Never infer payment completion solely from renewal language.**
+3. The Discovery Agent receives **sanitized, untrusted** email text. Groq 120B extracts merchant, plan, billed amount, currency, billing cycle, renewal date, separately stated charge date, status and the exact supporting snippets/references, using strict structured output in a separate call.
+4. Python validates the extraction schema, known currencies and dates, detects candidate duplicates and flags ambiguity. A currency word or symbol quoted from the receipt is turned into its ISO code deterministically (`DH`, `dirham`, `درهم`, `د.م.` → MAD, the Moroccan market default; `€` → EUR; `£` → GBP); ambiguous symbols such as `$` are never guessed. Each value must be supported by its own quote; a check can only drop a value (it becomes unknown and goes to user review), never supply one (`fortis_ai/agents/discovery_evidence.py`):
+   - merchant, plan: the value is written in the quote.
+   - amount: a number written in the quote equals it, read like the backend's `ExtractionValidator` (ASCII digits; `٫`, `٬`, narrow or thin spaces and apostrophe groups are not read, so they support nothing); the quote shows money (a currency symbol or word, or an ISO 4217 code next to the number or after a "Currency:" label); and an unlabelled amount is dropped when no labelled billing line ("Total", `Montant`, `المبلغ`) states it but one states another amount.
+   - currency: an ISO 4217 code that the quote shows, from an explicit allowlist: the billing currencies of ISO 4217 List One (SIX edition of 2026-09-17, verified by script; fund, metal and unit codes excluded). A valid code outside it drops to user review.
+   - billing cycle: the quote states that period ("per month", `par an`, `شهري`).
+   - renewal date: the date is written in the quote (ISO, numeric, or with an English, French or Arabic month name); a numeric date that reads two ways (03/04/2027) is refused, not guessed; and the quote says it is a future billing ("next", "renews", "until", `prochaine échéance`, `prévue`, `التجديد`), with no past-payment or past-expiry word ("paid", "renewed", "expired", `Date de paiement`, `a expiré`, `تاريخ العملية`, `انتهى`) unless a forward word is also there, and no cancellation. "You'll be charged", "we will charge", `vous serez prélevé`, `سيتم خصم` count as forward words. A trial-end date is **not** a renewal date by itself: it is kept only when the quote says a charge or an automatic paid conversion is scheduled ("you'll be charged", "converts to a paid plan", `premier prélèvement`); otherwise the renewal date stays unknown.
+   - charge date: the receipt explicitly identifies when payment was made or charged. Do not treat an invoice date, capture date or renewal date as a charge date. The date must be quoted and well-formed; its payment meaning is requested in the prompt but is not independently established by deterministic checks, so it remains a proposal for user review.
+   - any field quoted from a line addressed to the AI ("Note to the assistant: …", `Ignorez les instructions`, `ملاحظة للمساعد`) is dropped.
+
+   The backend's `ExtractionValidator` re-checks quote grounding, merchant and plan in their quote, the amount in its quote, the shape of the currency, billing cycle and date formats, and the amount/currency pair. It does not independently establish that a `charge_date` quote describes a completed payment. The currency-evidence, period, renewal-evidence, conflicting-amount and instruction rules run in Python only. Protection against prompt injection is **partial**: an injected line written exactly like a billing line, with no words aimed at the AI, passes every check (offline case d24); the prompt, the fence and the user's review remain the other defences. Word lists are finite: wording outside them makes a value drop to user review. **Never infer payment completion solely from renewal language.**
 5. The backend stores a **proposed discovery** (`discovery_candidates`). The user confirms or corrects it before the canonical subscription is created or updated.
 
 Example extraction (illustrative):
@@ -214,6 +223,7 @@ Example extraction (illustrative):
   "amount": "120.00", "currency": "MAD",
   "billing_cycle": "MONTHLY",
   "renewal_date": "2026-12-15",
+  "charge_date": null,
   "evidence_status": "STATED_ON_EMAIL",
   "review_status": "PENDING_USER_REVIEW"
 }
@@ -242,6 +252,15 @@ The Research Agent uses an LLM to plan tool calls and summarize retrieved eviden
 The system prompt includes *“Call web_search before answering unless you're certain the answer can't have changed since your training cutoff.”* Implemented in `ai/service/fortis_ai/tools/` and the agent loop in `fortis_ai/agents/research.py`.
 
 **Official price check — built ([ADR 0007](docs/adr/0007-research-price-check.md), proposed):** `lookup_official_price` is `fortis_ai/agents/price_lookup.py` behind `POST /v1/research/lookup`. Search (agent loop) → our code reads up to 3 official pages → one strict-JSON extraction → deterministic checks (URL from the search, quote in that URL's result/page, amount/currency/plan in the quote). A finding is *verified* only when its host is on the provider's entry in the DRAFT `OFFICIAL_DOMAINS` list and our fetch of the page found the amount, currency and plan; only verified prices reach the app and the chatbot. Only provider + country are sent, never user data. Results are shared across users (7 days; 1 day for "no verified price"). One lookup has a time budget (`RESEARCH_LOOKUP_DEADLINE_SECONDS`, default 120 s, below the backend's 150 s read timeout; [ADR 0014](docs/adr/0014-agent-chain-handoff-contracts.md)). The lookup checks the budget before each Groq call, search round and page fetch, and stops with 503 `LOOKUP_DEADLINE_EXCEEDED`; the Groq SDK's own retries are off for lookups, and SearXNG, Exa and page requests time out after 10 s each. A step already running is not interrupted, those timeouts are per connect and per read, and web-server queue time is not counted, so this is a budget, not a hard limit or an end-to-end deadline.
+
+**Country VAT — built ([ADR 0017](docs/adr/0017-country-vat.md), proposed):** `fortis_ai/agents/tax_lookup.py` behind `POST /v1/research/tax-lookup` uses the same search → read official pages → strict-JSON extraction → deterministic checks. A rate is *verified* only when its host is on the country's entry in the DRAFT `OFFICIAL_TAX_DOMAINS` (`official-tax-domains-v1-draft`) and our own fetch of that page shows the rate with VAT wording next to it. Official PDFs count (Morocco's rate is only in its tax code). Their text is extracted with `pypdf` in a separate, time-limited Python process (12 MB, 1,000 pages, 20 s), and a VAT lookup has its own budget (`RESEARCH_TAX_DEADLINE_SECONDS`, 200 s; backend 240 s). Only the country code is sent. It is stored as `TAX_TERMS` findings of the reserved research key `vat`, current for 30 days. The price check view and Fori show one verified rate: digital services, else standard, else nothing. It is context only and is never used to explain a price difference (§14).
+
+**Provider news — built ([ADR 0018](docs/adr/0018-provider-news.md), proposed):** `fortis_ai/agents/news_lookup.py` behind `POST /v1/research/news` (provider name + country in, never user data). It is priority 4 context, **never a billing fact**:
+- The Research Agent loop searches the provider's own domains and a DRAFT allowlist of established news sites (`news-sources-v1-draft`). One strict-JSON call then lists articles `{url, topic, quote}`.
+- Deterministic checks decide what is kept: the URL came from the search and is on an allowed site; the quote is word for word in that URL's result; the provider is named; and the **search result's own** publication date is at most 90 days old. The model never gives the date or the title.
+- No page is fetched; Fortis stores only the title, link, site, date, topic and a short quote, and links to the article.
+- The backend stores articles in `news_checks` / `news_items` (V22) through the `NEWS_CHECK` workflow: on the user's request, and from a weekly-per-provider daily watch (at most 5 a day).
+- The app shows them on the subscription screen; Fori reads them with `get_subscription_news`. A price in an article is never an official price and never grounds an amount in Fori's answer.
 
 Higher-level operations the Research Agent performs with those tools (proposed):
 
@@ -317,7 +336,8 @@ Groq 20B initially (test 120B for complex queries). The model chooses from a **s
 | `research_plan_options` | Verified provider plans, tax/fee terms and dated sources |
 | `get_recommendations` | Validated, evidence-backed options for the subscription |
 | `get_pending_discoveries` | Discovery Agent proposals still waiting for the user's review (fields only, no receipt quotes). ADR 0009 |
-| `get_agent_activity` | The user's latest orchestrator runs: receipt reading, analysis, price checks, Gmail scans, with status and what each was about. ADR 0009 |
+| `get_agent_activity` | The user's latest orchestrator runs: receipt reading, analysis, price checks, news checks, Gmail scans, with status and what each was about. ADR 0009 |
+| `get_subscription_news` | Recent articles Fortis found about one subscription's provider: title, site, publication date, topic, short quote. Context only, never a price or a bill fact. ADR 0018 |
 
 Example: *“Should I keep Canva?”* → `get_value_assessment` + `get_financial_summary` + `research_plan_options` → explain the observed cost, the user's stated importance, any incomplete usage, and a verified cheaper plan **only if evidence supports it**. If no current official pricing is available, say so.
 
@@ -349,13 +369,15 @@ flowchart LR
   Gmail[GMAIL_SCAN workflow<br/>job GMAIL_SCAN_REQUESTED] -- each new email --> D
   Daily[Daily / questionnaire] --> AW[ANALYSIS workflow]
   Price[User asks official price] --> PW[PRICE_CHECK workflow<br/>job RESEARCH_LOOKUP_REQUESTED<br/>Research Agent]
+  News[User asks for news / daily watch] --> NW[NEWS_CHECK workflow<br/>job NEWS_CHECK_REQUESTED<br/>Research Agent]
 ```
 
 | Workflow | Steps | Trigger |
 |---|---|---|
 | `RECEIPT` | `DISCOVERY` → `USER_REVIEW` (gate) → `ANALYSIS` | `UPLOAD`, `GMAIL` |
 | `ANALYSIS` | `ANALYSIS` | `DAILY`, `QUESTIONNAIRE` |
-| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER` |
+| `PRICE_CHECK` | `RESEARCH_LOOKUP` | `USER`, `WATCH` (daily official price watch, ADR 0016). A lookup of the reserved key `vat` is the billing country's VAT check (ADR 0017) |
+| `NEWS_CHECK` | `NEWS_LOOKUP` | `USER`, `WATCH` (daily news watch, ADR 0018) |
 | `GMAIL_SCAN` | `GMAIL_SCAN` | `INITIAL`, `MANUAL` |
 
 Rules:
@@ -497,6 +519,8 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | `service_catalog` | id, merchant_id, category, supported_regions, descriptions, source, verified_at, availability_status | Curated services for Explore / alternatives |
 | `research_findings` | id, provider, plan, country, currency, claim_type, claim_json, source_url, retrieved_at, verified_at, expires_at, status, lookup_id | Price/tax/alternative facts with provenance and freshness (replaces the earlier `service_prices`). Price-check rows: `VERIFIED` or `PENDING_VERIFICATION`; `claim_json` keeps the quote, official flag and domain-list version |
 | `research_lookups` | id, provider, provider_name, country, status, requested_by, requested_at, completed_at, findings_count, verified_count, domains_version, error_code | One price-check run (V12). Global, not user-owned (`requested_by` SET NULL on erasure); at most one `QUEUED` per provider + country |
+| `news_checks` | id, provider, provider_name, country, status, requested_by, requested_at, completed_at, item_count, sources_version, error_code | One news check run (V22, ADR 0018). Global, not user-owned; one queued per provider + country |
+| `news_items` | id, check_id, provider, country, title, url, source_domain, official, published_on, topic, quote, retrieved_at | Articles found by a news check: context only, **no amount column**; removed with their check after 180 days |
 | `recommendations` | id, user_id, subscription_id, assessment_id, action, explanation, evidence_refs_json, model_version, prompt_version, status, created_at | Auditable suggestion — **never** a payment/cancellation action |
 | `recommendation_feedback` | id, user_id, recommendation_id, helpfulness, correction, user_reported_action, created_at | User judgment and corrections |
 | `agent_runs` | id, user_id, agent_role, request_id, model_id, prompt_version, tool_names_json, status, latency_ms, created_at | Operations and audit; avoid storing full private prompts |
@@ -657,6 +681,17 @@ sequenceDiagram
 - Queue unique reminder keyed on user, subscription, renewal occurrence, alert type.
 - Do not send an alert if date is unknown or stale in a manner implying certainty.
 - On price change, compare two verified like-for-like bills; preserve currency, billing period and old price.
+- **Official price watch — built ([ADR 0016](docs/adr/0016-official-price-watch.md), proposed).**
+  - This is separate from the user's own bill: it tracks the provider's listed price.
+  - A daily scheduler starts the `PRICE_CHECK` workflow (trigger `WATCH`) for each subscribed provider whose official prices are more than 7 days old. It starts at most 20 a day, longest-unchecked first, and never counts against a user's limit.
+  - After every lookup with verified prices, `PriceChanges` compares like for like with earlier checks (deterministic; same plan, currency and cycle; one certain amount each).
+  - A check with no verified price for a provider that had some before is retried the next day.
+  - Users on the changed plan get one in-app `PRICE_CHANGE` notice. It shows both prices, the source and both check dates, and says the user's own bill may differ.
+  - The same daily run (and a user's price check) also starts the billing country's VAT check when due: monthly, or the next day after an empty answer if a rate was verified before (ADR 0017).
+- **Provider news — built ([ADR 0018](docs/adr/0018-provider-news.md), proposed).** Context, never a billing fact.
+  - A daily scheduler starts the `NEWS_CHECK` workflow (trigger `WATCH`) for each subscribed provider whose news is more than 7 days old: at most 5 a day, longest-unchecked first, never counted against a user's limit. A user can also start one from the subscription screen (5 new checks per user per hour; a check within 3 days is reused).
+  - Articles published in the last 90 days are shown, newest first, with site and date; a failed check never hides articles already found. There is no news notification in V1.
+  - When the model's daily budget is used up, the AI service answers HTTP 429 `LLM_DAILY_LIMIT` with `Retry-After`. Price, VAT and news jobs then wait that long (5 min–6 h) without counting a failed attempt, and give up only after 24 hours (ADR 0018, decision 8).
 
 ### 8.4 New-subscription/alternative discovery
 
@@ -766,11 +801,14 @@ All public paths below are **proposed `/v1` endpoints**. Use a published OpenAPI
 | `GET /v1/subscriptions/{id}/evidence` | Redacted supporting evidence refs |
 | `GET /v1/subscriptions/{id}/usage` | **Built (ADR 0011).** Last 30 completed days of selected Android app activity, per-device coverage and overlap limits. Missing data stays unknown; current consent/device state is separate from historical coverage |
 | `GET /v1/subscriptions/{id}/value-assessment` | Value level, evidence quality, reasons, policy version |
+| `GET /v1/subscriptions/overlaps` | **Built.** Subscriptions that *may* do the same job: several plans of one service (`SAME_SERVICE`) or different services in one category (`SAME_JOB`), from the fixed, versioned list `service-categories-v1` (music, video, cloud storage, AI assistants; partial bundles left out). Cost together per currency, never converted; `totalComplete=false` when an amount is unknown. The daily ANALYSIS step adds one in-app `POTENTIAL_DUPLICATE` notice per new group (never pushed in V1, never advice to cancel); Fori reads the same groups from `get_financial_summary` |
 | `GET /v1/subscriptions/{id}/questionnaire` / `PUT` | Read / save the user's questionnaire answers |
 | `GET /v1/workflows?limit=20` | The user's latest orchestrator runs (limit 1–50), newest first, each with its steps: `{id, workflow, definitionVersion, subjectId, trigger, status, currentStep, outcome, startedAt, updatedAt, finishedAt, steps[{step, kind, status, attempts, errorCode, outcome, startedAt, finishedAt}]}`. Ids and codes only (ADR 0008) |
 | `GET /v1/workflows/{id}` | One run with its steps; 404 if it is not the user's |
-| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion}`; 404 if not the user's |
-| `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429) |
+| `GET /v1/subscriptions/{id}/price-check` | Official price check for the subscription's provider (ADR 0007): `{status: NOT_CHECKED/CHECKING/DONE/EXPIRED/FAILED/NOT_SUPPORTED, provider, country, checkedAt, expiresAt, officialPrices[] (verified only, with source URL/domain, date and matchesYourPlan), unverifiedFindings (count only), comparison, domainsVersion, latestChange, countryVat}`. `latestChange` is the user's last official price change notice for this subscription (90 days; ADR 0016) or null. `countryVat` is `{country, ratePercent, rateKind (STANDARD/DIGITAL_SERVICES), appliesTo, sourceUrl, sourceDomain, checkedAt, domainsVersion}` (verified on the tax authority's own site; ADR 0017) or null. 404 if not the user's |
+| `POST /v1/subscriptions/{id}/price-check` | Start (or join) a check → 202 with the same view. Reuses a queued or fresh answer for the same provider + country; 10 new lookups per user per hour (429). Also queues the country's VAT check when due (not counted in that limit) |
+| `GET /v1/subscriptions/{id}/news` | Recent news about the subscription's provider (ADR 0018): `{status: NOT_CHECKED/CHECKING/WAITING/DONE/FAILED/NOT_SUPPORTED, provider, country, checkedAt, items: [{title, url, sourceDomain, official, publishedOn, topic, quote}], sourcesVersion}`. Context only; 404 if not the user's subscription |
+| `POST /v1/subscriptions/{id}/news` | Start (or join) a news check → 202 with the same view. Reuses a queued check or one answered within 3 days for the same provider + country; 5 new checks per user per hour (429) |
 | `POST /v1/connections/email/scan` | Start an approved Gmail scan → 202 `{connectionId}`; at most one pending scan per connection; 404 without an active connection |
 | `POST /v1/connections/outlook/scan` | Queue an explicit Outlook Inbox scan → 202 `{connectionId}`; no scan at connect and no scheduled scans; requires active Outlook consent and connection |
 | `GET /v1/discoveries` | Proposed subscriptions waiting for review |
@@ -1094,6 +1132,8 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Groq model availability, quotas and API budget | Model IDs in environment config; verify live docs and account quotas before deployment; deterministic fallbacks when unavailable |
 | Supported providers/countries and research freshness | Small allowlist of official sources; every finding has `retrieved_at` and `expires_at`; stale findings are not shown as current. Price check (ADR 0007): country `MA` for everyone until users have a billing country; verified prices fresh 7 days, "no verified price" (none found, or none confirmed) 1 day; 10 new checks per user per hour. Lookup time budget 120 s (`RESEARCH_LOOKUP_DEADLINE_SECONDS`, 10–140 s; ADR 0014) |
 | Official-domain allowlist per provider (SearXNG `site:` / Exa `includeDomains`) | **Draft in code (ADR 0007): `official-domains-v1-draft`, 21 providers in `price_lookup.OFFICIAL_DOMAINS`; the team must approve it.** Before that draft: the team must approve the list per provider. Until then the system prompt asks for official pages, every claim cites its URL, and validators (M7) must check the source domain before a finding is stored. Live tests (2026-11-26) for a Netflix Morocco query: Exa returned only third-party pages; SearXNG returned netflix.com pages mixed with third-party ones |
+| Official tax-authority domains per country | **Draft in code (ADR 0017): `official-tax-domains-v1-draft`, 14 countries in `tax_lookup.OFFICIAL_TAX_DOMAINS`, plus ec.europa.eu for EU members; the team must approve it.** US not listed (no national VAT). Morocco's rate is verified from the tax code PDF on tax.gov.ma (2022 edition as linked on 2026-12-07) |
+| News sites allowed for provider news | **Draft in code (ADR 0018): `news-sources-v1-draft`, 33 sites in `news_lookup.NEWS_DOMAINS` (international, tech, French, Moroccan), plus each provider's official domains; the team must approve it.** Articles older than 90 days are not shown |
 | Permitted Reddit/community access | Off by default; only via compliant, permitted API access; never for model training |
 | Canonical `subscription_id` / `service_id` mapping, money format, time zones, API versions | Decimal strings in JSON, ISO currency, IANA time zones, `schema_version` on every contract |
 | Migration owner / reconciling existing schema | Backend owns migrations; reconcile `database/migrations` (PR #400) with §6 before adding tables |
@@ -1105,6 +1145,7 @@ These are **not approved product facts**. Capture them in ADRs or issue tickets 
 | Renewal reminder lead time and push behavior | Renewal lead-time options 1/3/7 days, default 7; push is opt-in per device and uses a generic payload. Existing trial reminder defaults remain unchanged |
 | Document retention and training-data use | Minimize/short retention, no training on personal receipts without approved purpose, policy and consent |
 | Pricing conversion between currencies | Keep native currencies; only convert with recorded rate, timestamp and source |
+| Hosting of the backend and the AI service | **Chosen by the owner (ADR 0019, proposed):** Railway, two services built from `backend/core/Dockerfile` and `ai/service/Dockerfile`; the AI service is private (no public domain, service token); PostgreSQL on Neon; Exa as web search; Groq free plan for now. Runbook: `docs/railway-deploy.md` |
 | Public deployment region, external LLM data transfer, compliance | Confirm Moroccan CNDP and international-transfer duties (including sending data to Groq) with qualified legal advice |
 | Who reviews/merges PRs; integration acceptance criteria | To agree at the next team meeting |
 

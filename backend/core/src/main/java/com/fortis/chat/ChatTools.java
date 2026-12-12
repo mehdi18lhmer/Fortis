@@ -46,6 +46,10 @@ import com.fortis.users.UserRepository;
  * reading, analysis, price checks, Gmail scans). Both only read.
  *
  * get_usage_summary returns deterministic observed activity and coverage for an owned subscription.
+ *
+ * get_subscription_news gives the recent articles Fortis found about one subscription's provider (ADR 0018): title,
+ * site, publication date, topic and a short quote. Context only, never a price or a fact about the user's bill. It
+ * only reads stored checks: a chat question never starts a search.
  */
 @Component
 public class ChatTools {
@@ -59,10 +63,12 @@ public class ChatTools {
     public static final String RESEARCH_PLAN_OPTIONS = "research_plan_options";
     public static final String GET_PENDING_DISCOVERIES = "get_pending_discoveries";
     public static final String GET_AGENT_ACTIVITY = "get_agent_activity";
+    public static final String GET_SUBSCRIPTION_NEWS = "get_subscription_news";
 
     /** The allowlist sent to the AI service as allowed_tools. */
     public static final List<String> NAMES = List.of(GET_SUBSCRIPTIONS, GET_RENEWAL_CANDIDATES, GET_VALUE_ASSESSMENT,
-            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY, GET_USAGE_SUMMARY);
+            GET_RECOMMENDATIONS, GET_FINANCIAL_SUMMARY, RESEARCH_PLAN_OPTIONS, GET_PENDING_DISCOVERIES, GET_AGENT_ACTIVITY, GET_USAGE_SUMMARY,
+            GET_SUBSCRIPTION_NEWS);
 
     /** States that no longer cost anything: left out of the totals. */
     private static final Set<String> ENDED = Set.of("CANCELLED_CONFIRMED", "EXPIRED");
@@ -80,11 +86,14 @@ public class ChatTools {
     private final com.fortis.discovery.DiscoveryReviewService discoveries;
     private final AgentActivityRepository activity;
     private final com.fortis.usage.UsageService usage;
+    private final com.fortis.research.NewsService news;
 
     public ChatTools(SubscriptionQueryRepository subscriptions, ValueAssessmentRepository assessments,
             PolicyApprovals approvals, RecommendationQueryRepository recommendations, UserRepository users,
             Clock clock, com.fortis.research.ResearchService research,
-            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity, com.fortis.usage.UsageService usage) {
+            com.fortis.discovery.DiscoveryReviewService discoveries, AgentActivityRepository activity, com.fortis.usage.UsageService usage,
+            com.fortis.research.NewsService news) {
+        this.news = news;
         this.usage = usage;
         this.research = research;
         this.discoveries = discoveries;
@@ -101,7 +110,8 @@ public class ChatTools {
     public Map<String, Object> run(UUID userId, String name, Map<String, Object> arguments) {
         Map<String, Object> args = arguments == null ? Map.of() : arguments;
         return switch (name) {
-            case GET_SUBSCRIPTIONS -> Map.of("subscriptions", all(userId).stream().map(ChatTools::card).toList());
+            case GET_SUBSCRIPTIONS -> Map.of("subscriptions", byMonthlyCost(all(userId)).stream().map(ChatTools::card).toList(),
+                    "order", "Most expensive per month first (monthly equivalent, per currency); unknown amounts last.");
             case GET_RENEWAL_CANDIDATES -> renewals(userId, args.get("within_days"));
             case GET_VALUE_ASSESSMENT -> valueAssessment(userId, args.get("subscription_id"));
             case GET_RECOMMENDATIONS -> Map.of("recommendations",
@@ -111,6 +121,7 @@ public class ChatTools {
             case GET_PENDING_DISCOVERIES -> pendingDiscoveries(userId);
             case GET_AGENT_ACTIVITY -> agentActivity(userId);
             case GET_USAGE_SUMMARY -> usageSummary(userId,args);
+            case GET_SUBSCRIPTION_NEWS -> subscriptionNews(userId, args.get("subscription_id"));
             default -> error("UNKNOWN_TOOL");
         };
     }
@@ -150,17 +161,40 @@ public class ChatTools {
     }
 
     /**
+     * Subscriptions ordered from the highest monthly equivalent to the lowest (amounts compared exactly with
+     * BigDecimal; currencies are never compared with each other, they are grouped by currency name). Unknown
+     * amounts come last. The model must never rank prices itself: seen live (2026-12-07), asked "which is the
+     * most expensive?", it picked a yearly plan (1299.00 MAD/year = 108.25/month) over a 110.00 MAD monthly one.
+     */
+    static List<SubscriptionView> byMonthlyCost(List<SubscriptionView> subs) {
+        Comparator<SubscriptionView> order = Comparator
+                .comparing((SubscriptionView s) -> monthlyOf(s) == null)
+                .thenComparing(s -> s.monthlyEquivalent() == null || s.monthlyEquivalent().currency() == null
+                        ? "" : s.monthlyEquivalent().currency())
+                .thenComparing(ChatTools::monthlyOf, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(s -> s.merchant() == null ? "" : s.merchant());
+        return subs.stream().sorted(order).toList();
+    }
+
+    private static BigDecimal monthlyOf(SubscriptionView s) {
+        return s.monthlyEquivalent() == null || s.monthlyEquivalent().currency() == null
+                ? null : decimal(s.monthlyEquivalent().amount());
+    }
+
+    /**
      * Monthly and yearly totals of the active subscriptions, ONE TOTAL PER CURRENCY (never converted or
      * mixed), added exactly with BigDecimal from the Financial Analyzer's monthly equivalents. A
      * subscription without a monthly equivalent (unknown amount or cycle) is listed as not counted, so
-     * the answer can say the total is incomplete.
+     * the answer can say the total is incomplete. Each currency also lists its subscriptions from the
+     * highest monthly cost to the lowest, so "most / least expensive" is read, never computed.
      */
     static Map<String, Object> financialSummary(List<SubscriptionView> subs) {
         Map<String, BigDecimal> monthly = new TreeMap<>();
         Map<String, Integer> counts = new TreeMap<>();
+        Map<String, List<Map<String, Object>>> ranked = new TreeMap<>();
         List<String> notCounted = new java.util.ArrayList<>();
         int active = 0;
-        for (SubscriptionView s : subs) {
+        for (SubscriptionView s : byMonthlyCost(subs)) {
             if (ENDED.contains(s.state())) {
                 continue;
             }
@@ -172,17 +206,37 @@ public class ChatTools {
             }
             monthly.merge(s.monthlyEquivalent().currency(), amount, BigDecimal::add);
             counts.merge(s.monthlyEquivalent().currency(), 1, Integer::sum);
+            ranked.computeIfAbsent(s.monthlyEquivalent().currency(), c -> new java.util.ArrayList<>())
+                    .add(map("merchant", s.merchant(), "plan", s.plan(), "monthly", money(amount),
+                            "price", s.price() == null ? null : map("amount", s.price().amount(),
+                                    "billingCycle", s.price().billingCycle())));
         }
         List<Map<String, Object>> totals = monthly.entrySet().stream()
                 .map(e -> map("currency", e.getKey(),
                         "monthly", money(e.getValue()),
                         "yearly", money(e.getValue().multiply(BigDecimal.valueOf(12))),
-                        "subscriptions", counts.get(e.getKey())))
+                        "subscriptions", counts.get(e.getKey()),
+                        "byMonthlyCost", ranked.get(e.getKey())))
+                .toList();
+        List<Map<String, Object>> overlaps = com.fortis.subscriptions.Overlaps.find(subs).stream()
+                .map(o -> map("kind", o.kind(), "job", o.job(),
+                        "subscriptions", o.members().stream()
+                                .map(m -> map("merchant", m.merchant(), "plan", m.plan(), "monthly", m.monthly(),
+                                        "currency", m.currency()))
+                                .toList(),
+                        "monthlyTogether", o.monthlyTotals(),
+                        "togetherIsComplete", o.totalComplete()))
                 .toList();
         return map("activeSubscriptions", active,
                 "totalsByCurrency", totals,
                 "notCounted", notCounted,
-                "note", "Totals are per currency and never converted. notCounted have no known monthly amount.");
+                "overlaps", overlaps,
+                "overlapNote", "overlaps lists subscriptions that may do the same job (Fortis's fixed list of "
+                        + com.fortis.subscriptions.ServiceCategories.VERSION + "), or several plans of one service. "
+                        + "It is only possible: Fortis cannot see who uses each one, only the user knows. Empty = none found among known services.",
+                "note", "Totals are per currency and never converted. notCounted have no known monthly amount. "
+                        + "byMonthlyCost lists each currency's subscriptions from the highest monthly cost to the lowest: "
+                        + "the first is the most expensive per month. A yearly price is one payment a year, not a monthly cost.");
     }
 
     private static BigDecimal decimal(String amount) {
@@ -237,7 +291,56 @@ public class ChatTools {
                         "source", p.sourceDomain(), "isUsersPlan", p.matchesYourPlan())).toList(),
                 "comparison", c == null ? null : map("result", c.result(), "usersAmount", c.yourAmount(),
                         "officialAmount", c.officialAmount(), "difference", c.difference()),
-                "note", noteFor(check.status(), check.officialPrices().isEmpty()));
+                "latestOfficialPriceChange", check.latestChange() == null ? null : map("plan", check.latestChange().plan(),
+                        "currency", check.latestChange().currency(), "billingCycle", check.latestChange().billingCycle(),
+                        "before", check.latestChange().oldAmount(), "after", check.latestChange().newAmount(),
+                        "source", host(check.latestChange().sourceUrl()),
+                        "previousCheck", str(check.latestChange().previousCheckedAt()),
+                        "changeSeenAt", str(check.latestChange().checkedAt())),
+                "countryVat", check.countryVat() == null ? null : map("country", check.countryVat().country(),
+                        "ratePercent", check.countryVat().ratePercent(), "rateKind", check.countryVat().rateKind(),
+                        "source", check.countryVat().sourceDomain(), "checkedAt", str(check.countryVat().checkedAt())),
+                "note", noteFor(check.status(), check.officialPrices().isEmpty())
+                        + " latestOfficialPriceChange: the official price of the user's plan changed between two Fortis "
+                        + "checks of the provider's site (null = no change seen in 90 days). It is the provider's listed "
+                        + "price, not the user's bill: say their next bill will show whether it applies to them."
+                        + " countryVat: the VAT rate of the billing country, read by Fortis on the tax authority's own site "
+                        + "(rateKind DIGITAL_SERVICES = the rate for electronic services, STANDARD = the standard rate). "
+                        + "null = Fortis has no verified rate: say so, never give a rate from memory. It is context only: "
+                        + "never work out how much VAT is inside a price and never say a difference is due to VAT.");
+    }
+
+    private Map<String, Object> subscriptionNews(UUID userId, Object subscriptionId) {
+        Optional<UUID> id = uuid(subscriptionId);
+        if (id.isEmpty()) {
+            return error("subscription_id must be an id from get_subscriptions");
+        }
+        com.fortis.research.NewsView view;
+        try {
+            view = news.view(userId, id.get());
+        } catch (com.fortis.subscriptions.SubscriptionNotFoundException e) {
+            return error("NOT_FOUND");
+        }
+        return map("subscriptionId", id.get().toString(), "provider", view.provider(), "country", view.country(),
+                "checkStatus", view.status(), "checkedAt", str(view.checkedAt()),
+                "articles", view.items().stream().map(i -> map("title", i.title(), "source", i.sourceDomain(),
+                        "providersOwnSite", i.official(), "publishedOn", i.publishedOn(), "topic", i.topic(),
+                        "quote", i.quote())).toList(),
+                "note", "Articles Fortis found about the provider, published in the last 90 days, newest first. For each "
+                        + "one you mention give the source site and the publication date, and say what the article says, "
+                        + "not more. News is context only: it is not an official price, not the user's bill and not a "
+                        + "reason to cancel. Never take an amount from an article. An empty list means Fortis found no "
+                        + "recent news; if checkStatus is NOT_CHECKED or FAILED say the user can check news on the "
+                        + "subscription's screen. WAITING means the search is queued until Fortis's daily AI limit "
+                        + "resets and will run by itself; say so.");
+    }
+
+    private static String host(String url) {
+        try {
+            return url == null ? null : java.net.URI.create(url).getHost();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** Fields the Discovery Agent read from a receipt; never the receipt's quotes (they are not needed to answer). */
@@ -266,7 +369,7 @@ public class ChatTools {
         return map("runs", runs,
                 "note", "Newest first. RECEIPT: the Discovery Agent reads a receipt, then the user reviews it, then the "
                         + "analyzers run. ANALYSIS: costs, renewals and the value policy. PRICE_CHECK: the Research Agent "
-                        + "checks official prices. GMAIL_SCAN: Gmail is searched for receipts. WAITING_FOR_USER means the "
+                        + "checks official prices. NEWS_CHECK: the Research Agent looks for recent news about a provider. GMAIL_SCAN: Gmail is searched for receipts. WAITING_FOR_USER means the "
                         + "user has something to review.");
     }
 

@@ -1,3 +1,4 @@
+import { MicrosoftLogo } from "../src/components/MicrosoftLogo";
 // Connect sources. Three ways in (features/account/flow.ts):
 //   • creating an account: Setup 4 of 4, Continue leads to "You're all set";
 //   • right after logging in (?from=signin): Continue or Skip lead to Home;
@@ -19,7 +20,7 @@ import { useApiSession } from "../src/api/session";
 import { disableForwarding, enableForwarding } from "../src/features/connections/forwardingApi";
 import { grantForwardingConsent, listConsents } from "../src/features/consents/api";
 import { useSubscriptions } from "../src/features/subscriptions/store";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 import { colors, PAGE_X, radius, shadow } from "../src/theme";
 
 function SourceRow({ icon, logo, title, body, action, disabled }: { icon: IconName; logo?: ReactNode; title: string; body: string; action: ReactNode; disabled?: boolean }) {
@@ -38,6 +39,7 @@ function SourceRow({ icon, logo, title, body, action, disabled }: { icon: IconNa
 }
 
 export default function Connect() {
+  useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -165,7 +167,7 @@ export default function Connect() {
           // Just logged in: no setup steps, and no way back to the log-in screen.
           <ScreenHeader title={t("connect.title")} />
         ) : (
-          <SetupHeader step={4} onBack={back} />
+          <SetupHeader step={3} onBack={back} />
         )}
 
         <View style={styles.intro}>
@@ -204,6 +206,7 @@ export default function Connect() {
           />
           <SourceRow
             icon="mail"
+            logo={<MicrosoftLogo />}
             title={t("connect.outlook.title")}
             body={t("connect.outlook.body")}
             action={<SmallButton label={t("outlook.manage")} variant="outline" onPress={() => router.push("/connect-outlook")} />}

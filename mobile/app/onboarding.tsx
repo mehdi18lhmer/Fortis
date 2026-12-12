@@ -4,15 +4,15 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
-import { Animated, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Animated, StyleSheet, useWindowDimensions, View, type FlatListInstance, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Logo } from "../src/components/Logo";
 import { KenBurns, Pop } from "../src/components/Motion";
 import { Tap } from "../src/components/Tap";
 import { T } from "../src/components/Text";
-import { LetterTile, LinkButton, PrimaryButton, Tag } from "../src/components/ui";
+import { LetterTile, LinkButton, PrimaryButton } from "../src/components/ui";
 import { tileFor } from "../src/features/subscriptions/present";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 import { colors, shadow } from "../src/theme";
 
 const ART_W = 390;
@@ -24,15 +24,15 @@ const COPY_RESERVE = 204;
 
 /** App logos on the last page, on the 390×480 artboard. */
 const APP_SPOTS: { merchant: string; name?: string; x: number; y: number; size: number }[] = [
-  { merchant: "Netflix", x: 290, y: 80, size: 62 },
-  { merchant: "YouTube", x: 300, y: 176, size: 54 },
-  { merchant: "PlayStation", x: 142, y: 262, size: 50 },
-  { merchant: "Figma", x: 232, y: 270, size: 52 },
-  { merchant: "Spotify", x: 58, y: 296, size: 56 },
-  { merchant: "Duolingo", x: 308, y: 290, size: 58 },
-  { merchant: "Adobe", name: "Adobe Photoshop", x: 146, y: 360, size: 70 },
-  { merchant: "Notion", x: 44, y: 392, size: 52 },
-  { merchant: "Deezer", x: 252, y: 380, size: 56 },
+  { merchant: "Netflix", x: 58, y: 74, size: 70 },
+  { merchant: "YouTube", x: 266, y: 90, size: 56 },
+  { merchant: "PlayStation", x: 166, y: 138, size: 58 },
+  { merchant: "Figma", x: 38, y: 222, size: 56 },
+  { merchant: "Spotify", x: 152, y: 254, size: 76 },
+  { merchant: "Duolingo", x: 288, y: 222, size: 58 },
+  { merchant: "Adobe", name: "Adobe Photoshop", x: 50, y: 354, size: 64 },
+  { merchant: "Notion", x: 174, y: 386, size: 52 },
+  { merchant: "Deezer", x: 276, y: 354, size: 60 },
 ];
 
 /** The photo pages and how each photo is framed. */
@@ -66,12 +66,13 @@ function Artboard({ children, width, height, background }: { children?: ReactNod
 
 /** A floating illustration piece: pops in, then bobs. */
 export default function Onboarding() {
+  useLanguage();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
   const scrollX = useState(() => new Animated.Value(0))[0];
-  const pager = useRef<Animated.FlatList<(typeof PAGES)[number]>>(null);
+  const pager = useRef<FlatListInstance>(null);
 
 
   // The pager's real height, measured; the first guess only matters for one frame.
@@ -84,7 +85,7 @@ export default function Onboarding() {
   };
 
   const goTo = (index: number) => pager.current?.scrollToIndex({ index, animated: true });
-  const finish = () => router.push("/language");
+  const finish = () => router.push("/sign-up");
 
   const onMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(e.nativeEvent.contentOffset.x / width);
@@ -114,7 +115,7 @@ export default function Onboarding() {
                   />
                 </KenBurns>
               </View>
-              <LinearGradient colors={["rgba(255,255,255,0)", colors.white]} style={styles.photoFade} pointerEvents="none" />
+              <LinearGradient colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.2)", colors.white]} locations={[0, 0.6, 1]} style={styles.photoFade} pointerEvents="none" />
             </>
           }
         />
@@ -122,32 +123,19 @@ export default function Onboarding() {
     }
     return (
       <Artboard width={width} height={artHeight}>
-        <View style={[styles.floatCard, styles.spot, { left: 34, top: 92, width: 228, padding: 16, gap: 10, borderRadius: 22 }]}>
-          <View style={styles.cardHead}>
-            <LetterTile {...tileFor({ merchant: "Canva" })} size={24} radius={7} fontSize={11} />
-            <T size={12} color={colors.muted}>{t("onboarding.float.last30", { name: "Canva" })}</T>
-          </View>
-          <View style={styles.miniBars}>
-            {Array.from({ length: 14 }, (_, i) => (
-              <View
-                key={i}
-                style={[styles.miniBar, { height: `${i === 2 ? 70 : i === 9 ? 100 : 12}%`, backgroundColor: i === 2 || i === 9 ? colors.primary : colors.barIdle }]}
-              />
-            ))}
-          </View>
-          <Tag tone="primary" label={t("review.suggested")} />
-        </View>
-        {/* Real app logos, laid out still (no motion) around the usage card. */}
-        {APP_SPOTS.map((spot) => (
-          <LetterTile
+        {/* Real app logos, evenly spread through the artwork without a usage card. */}
+        {APP_SPOTS.map((spot) => {
+          const size = spot.size * 1.25;
+          const inset = (size - spot.size) / 2;
+          return <LetterTile
             key={spot.merchant}
             {...tileFor({ merchant: spot.merchant, name: spot.name })}
-            size={spot.size}
-            radius={Math.round(spot.size * 0.3)}
-            fontSize={Math.round(spot.size * 0.37)}
-            style={[styles.appTile, styles.spot, { left: spot.x, top: spot.y }]}
-          />
-        ))}
+            size={size}
+            radius={Math.round(size * 0.3)}
+            fontSize={Math.round(size * 0.37)}
+            style={[styles.appTile, styles.spot, { left: spot.x - inset, top: spot.y - inset }]}
+          />;
+        })}
       </Artboard>
     );
   };
@@ -179,9 +167,9 @@ export default function Onboarding() {
               <T size={30} weight="bold" lh={1.15} tracking={-0.02} align="center" accessibilityRole="header">
                 {t(`onboarding.${item}.title`)}
               </T>
-              <T size={15} lh={1.5} color={colors.ink3} align="center">
+              {item !== "recommend" ? <T size={15} lh={1.5} color={colors.ink3} align="center">
                 {t(`onboarding.${item}.body`)}
-              </T>
+              </T> : null}
             </Pop>
           </View>
         )}
@@ -231,13 +219,9 @@ export default function Onboarding() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
-  photoFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 140 },
-  floatCard: { backgroundColor: colors.white, paddingVertical: 12, paddingHorizontal: 14, gap: 2, boxShadow: shadow.float },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  photoFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
   appTile: { boxShadow: shadow.float },
   spot: { position: "absolute" },
-  miniBars: { height: 44, flexDirection: "row", alignItems: "flex-end", gap: 4 },
-  miniBar: { flex: 1, borderRadius: 3 },
   copy: { paddingTop: 4, paddingHorizontal: 30, gap: 10, alignItems: "center" },
   logo: { marginBottom: 2 },
   footer: { paddingTop: 22, gap: 24, backgroundColor: colors.white },

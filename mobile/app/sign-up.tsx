@@ -1,9 +1,8 @@
+import { GoogleLogo } from "../src/components/GoogleLogo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Alert, LayoutAnimation, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ForiWaiting, RoundButton } from "../src/components/fori/experience";
+import { Alert, LayoutAnimation, StyleSheet, View, type TextInputInstance } from "react-native";
+import { ForiHero, ForiWaiting, HeroButton, HeroLink } from "../src/components/fori/experience";
 import { Fori } from "../src/components/fori/Fori";
 import { Checkbox, Field, FormScreen, OrDivider, TextField } from "../src/components/forms";
 import { SetupHeader } from "../src/components/setup";
@@ -14,21 +13,21 @@ import { AFTER_SIGN_IN } from "../src/features/account/flow";
 import { useEmailPasswordSignIn } from "../src/features/account/emailPassword";
 import { useGoogleSignIn } from "../src/features/account/google";
 import { emailAuthErrors } from "../src/features/account/validate";
-import { t } from "../src/i18n";
+import { t, useLanguage } from "../src/i18n";
 import { colors } from "../src/theme";
 
 type Mode = "signup" | "login";
 
 export default function SignUp() {
+  useLanguage();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string; from?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === "login" ? "login" : "signup");
   const [formVisible, setFormVisible] = useState(params.mode === "login");
   const [email, setEmail] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const emailRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInputInstance>(null);
 
   const signup = mode === "signup";
   const emailAuth = useEmailPasswordSignIn(mode, email);
@@ -92,23 +91,16 @@ export default function SignUp() {
     }
   };
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace("/onboarding"));
+  const back = () => params.from === "required" ? router.replace("/onboarding")
+    : (router.canGoBack() ? router.back() : router.replace("/onboarding"));
 
   if (googleSignIn.busy || emailAuth.busy) return <ForiWaiting />;
-  if (!formVisible) return <LinearGradient colors={[colors.white, colors.primarySoft, colors.primaryPale]} style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}>
-    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><T size={20} weight="bold" color={colors.primary}>fortis</T><RoundButton icon="close" label={t("common.close")} onPress={back} /></View>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 22, paddingVertical: 24 }}>
-      <Fori pose="wave" size={190} accessibilityLabel={t("fori.a11y.wave")} />
-      <T size={43} weight="bold" tracking={-0.04} align="center" accessibilityRole="header">{t("experience.authTitle")}</T>
-      <T size={16} lh={1.6} color={colors.ink3} align="center">{t("experience.authBody")}</T>
-    </ScrollView>
-    <View style={{ gap: 14 }}>
-      <PrimaryButton label={t("auth.google")} onPress={google} disabled={googleSignIn.preparing} />
-      <SecondaryButton label={t("experience.authEmail")} onPress={() => setFormVisible(true)} />
-      <Tap onPress={() => switchMode("login")} accessibilityRole="button" style={{ padding: 12 }}><T size={14} align="center" weight="medium" color={colors.primary}>{t("experience.authSignIn")}</T></Tap>
-      <Tap onPress={() => router.push("/privacy")} accessibilityRole="link"><T size={12} align="center" color={colors.muted}>{t("experience.privacyLink")}</T></Tap>
-    </View>
-  </LinearGradient>;
+  if (!formVisible) return <ForiHero title={t("experience.authTitle")} body={t("experience.authBody")} onClose={back}>
+    <HeroButton icon={<GoogleLogo />} label={t("auth.google")} onPress={google} disabled={googleSignIn.preparing} />
+    <HeroButton variant="glass" label={t("experience.authEmail")} onPress={() => setFormVisible(true)} />
+    <HeroLink label={t("experience.authSignIn")} onPress={() => switchMode("login")} />
+    <HeroLink size={12} label={t("experience.privacyLink")} onPress={() => router.push("/privacy")} />
+  </ForiHero>;
 
   return (
     <FormScreen
@@ -116,13 +108,13 @@ export default function SignUp() {
         <>
           <PrimaryButton label={signup ? t("auth.create") : t("auth.logIn")} onPress={submitEmail} disabled={emailAuth.preparing} haptics="none" />
           <OrDivider label={t("auth.or")} />
-          <SecondaryButton label={t("auth.google")} onPress={google}
+          <SecondaryButton logo={<GoogleLogo />} label={t("auth.google")} onPress={google}
             disabled={googleSignIn.busy || googleSignIn.preparing} />
         </>
       }
     >
       {signup ? (
-        <SetupHeader step={2} onBack={back} />
+        <SetupHeader step={1} onBack={back} />
       ) : (
         <View style={styles.top}>
           <IconButton icon="arrowLeft" label={t("common.back")} onPress={back} />

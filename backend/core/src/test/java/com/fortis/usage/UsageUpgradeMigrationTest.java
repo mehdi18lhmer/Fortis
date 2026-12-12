@@ -10,9 +10,9 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** Upgrade populated pre-voice and already-deployed usage databases without editing old migrations. */
+/** Upgrade populated pre-voice, deployed V18, and intermediate usage databases without editing old migrations. */
 class UsageUpgradeMigrationTest {
-    @ParameterizedTest @ValueSource(ints={13,15,16})
+    @ParameterizedTest @ValueSource(ints={13,15,16,18})
     void upgradesExistingDataAndAllowsSeveralAppsForOneSubscription(int baseline) {
         try(var postgres=new PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))) {
             postgres.start();

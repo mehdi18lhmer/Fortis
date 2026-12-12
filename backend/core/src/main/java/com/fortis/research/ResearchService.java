@@ -29,6 +29,7 @@ import com.fortis.subscriptions.SubscriptionNotFoundException;
  *   request   queues a lookup unless one is queued or a fresh answer exists (prices are shared by every
  *             user of that provider: a second user never triggers a second search). New lookups are
  *             rate-limited per user. Only the provider name and the country are sent to the AI service.
+ *             It also queues the country's VAT check when due (VatChecks, ADR 0017).
  */
 @Service
 public class ResearchService {
@@ -36,20 +37,28 @@ public class ResearchService {
     /** Same characters the AI service accepts for a provider name (price_lookup.validate_request). */
     private static final Pattern PROVIDER_NAME = Pattern.compile("^[\\p{L}\\p{N}_ .+&'’-]{1,60}$");
 
+    /** How long the last official price change stays on the price check. */
+    static final Duration CHANGE_SHOWN_FOR = Duration.ofDays(90);
+
     private final ResearchRepository repository;
+    private final com.fortis.notifications.NotificationRepository notifications;
     private final Workflows workflows;
     private final Clock clock;
     private final String country;
     private final Duration freshness;
     private final Duration noFindingsFreshness;
     private final int maxRequestsPerHour;
+    private final VatChecks vat;
 
-    public ResearchService(ResearchRepository repository, Workflows workflows, Clock clock,
+    public ResearchService(ResearchRepository repository, com.fortis.notifications.NotificationRepository notifications,
+            Workflows workflows, Clock clock, VatChecks vat,
             @Value("${fortis.research.country:MA}") String country,
             @Value("${fortis.research.freshness:P7D}") Duration freshness,
             @Value("${fortis.research.no-findings-freshness:P1D}") Duration noFindingsFreshness,
             @Value("${fortis.research.max-requests-per-hour:10}") int maxRequestsPerHour) {
         this.noFindingsFreshness = noFindingsFreshness;
+        this.vat = vat;
+        this.notifications = notifications;
         this.repository = repository;
         this.workflows = workflows;
         this.clock = clock;
@@ -68,37 +77,48 @@ public class ResearchService {
         return "NO_FINDINGS".equals(lookup.status()) || lookup.verifiedCount() == 0 ? noFindingsFreshness : freshness;
     }
 
+    /** A name the AI service accepts as a provider. */
+    static boolean sendable(String merchant) {
+        return merchant != null && PROVIDER_NAME.matcher(merchant.strip()).matches();
+    }
+
     private boolean fresh(ResearchRepository.Lookup lookup, Instant now) {
         return lookup.completedAt() != null && lookup.completedAt().plus(keep(lookup)).isAfter(now);
     }
 
-    /** "Disney+" -> "disney", "YouTube Premium" -> "youtubepremium" (the same key the AI service uses). */
+    /**
+     * "Disney+" -> "disney", "YouTube Premium" -> "youtubepremium" (the same key the AI service uses). Empty for a name
+     * that reduces to the reserved VAT key ({@link VatChecks#KEY}): no merchant may read or start the country's VAT
+     * check as if it were its price check.
+     */
     static String providerKey(String name) {
         String plain = Normalizer.normalize(name.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
         String key = plain.replaceAll("[^a-z0-9]", "");
-        return key.length() > 60 ? key.substring(0, 60) : key;
+        key = key.length() > 60 ? key.substring(0, 60) : key;
+        return VatChecks.KEY.equals(key) ? "" : key;
     }
 
     @Transactional(readOnly = true)
     public PriceCheckView view(UUID userId, UUID subscriptionId) {
         ResearchRepository.SubscriptionFacts sub = repository.subscription(userId, subscriptionId)
                 .orElseThrow(SubscriptionNotFoundException::new);
-        return view(sub);
+        return view(userId, subscriptionId, sub);
     }
 
     @Transactional
     public PriceCheckView request(UUID userId, UUID subscriptionId) {
         ResearchRepository.SubscriptionFacts sub = repository.subscription(userId, subscriptionId)
                 .orElseThrow(SubscriptionNotFoundException::new);
+        vat.startIfDue(userId, "USER"); // the country's VAT rate, shown next to the prices (ADR 0017)
         String key = providerKey(sub.merchant());
-        if (key.isEmpty() || !PROVIDER_NAME.matcher(sub.merchant().strip()).matches()) {
-            return view(sub); // NOT_SUPPORTED: nothing to send
+        if (key.isEmpty() || !sendable(sub.merchant())) {
+            return view(userId, subscriptionId, sub); // NOT_SUPPORTED: nothing to send
         }
         Instant now = clock.instant();
         Optional<ResearchRepository.Lookup> latest = repository.latest(key, country);
         boolean answeredRecently = latest.filter(l -> !l.queued() && !"FAILED".equals(l.status()) && fresh(l, now)).isPresent();
         if (latest.filter(ResearchRepository.Lookup::queued).isPresent() || answeredRecently) {
-            return view(sub);
+            return view(userId, subscriptionId, sub);
         }
         if (repository.requestsSince(userId, now.minus(Duration.ofHours(1))) >= maxRequestsPerHour) {
             throw new PriceCheckRateLimitedException();
@@ -106,14 +126,15 @@ public class ResearchService {
         repository.insertQueued(key, sub.merchant().strip(), country, userId, now).ifPresent(id ->
                 workflows.start(Workflow.PRICE_CHECK, userId, id, "USER", new OutboxEvent.New("research-lookup:" + id, OutboxEvent.EventTypes.RESEARCH_LOOKUP_REQUESTED, id,
                         Map.of("lookupId", id.toString()))));
-        return view(sub);
+        return view(userId, subscriptionId, sub);
     }
 
-    private PriceCheckView view(ResearchRepository.SubscriptionFacts sub) {
+    private PriceCheckView view(UUID userId, UUID subscriptionId, ResearchRepository.SubscriptionFacts sub) {
         String key = providerKey(sub.merchant());
         Instant now = clock.instant();
         if (key.isEmpty()) {
-            return new PriceCheckView("NOT_SUPPORTED", sub.merchant(), country, null, null, List.of(), 0, null, null);
+            return new PriceCheckView("NOT_SUPPORTED", sub.merchant(), country, null, null, List.of(), 0, null, null, null,
+                    vat.current());
         }
         Optional<ResearchRepository.Lookup> latest = repository.latest(key, country);
         Optional<ResearchRepository.Lookup> answered = repository.latestAnswered(key, country).filter(l -> fresh(l, now));
@@ -145,6 +166,15 @@ public class ResearchService {
                 answered.map(ResearchRepository.Lookup::completedAt).orElse(null),
                 answered.map(l -> l.completedAt().plus(keep(l))).orElse(null),
                 marked, answered.map(l -> repository.unverifiedCount(l.id())).orElse(0), comparison,
-                answered.map(ResearchRepository.Lookup::domainsVersion).orElse(null));
+                answered.map(ResearchRepository.Lookup::domainsVersion).orElse(null),
+                latestChange(userId, subscriptionId, now), vat.current());
+    }
+
+    private PriceCheckView.OfficialChange latestChange(UUID userId, UUID subscriptionId, Instant now) {
+        return notifications.latestPriceChange(userId, subscriptionId, now.minus(CHANGE_SHOWN_FOR))
+                .map(f -> new PriceCheckView.OfficialChange(f.get("plan"), f.get("currency"), f.get("billing_cycle"),
+                        f.get("old_amount"), f.get("new_amount"), f.get("source_url"),
+                        Instant.parse(f.get("previous_checked_at")), Instant.parse(f.get("checked_at"))))
+                .orElse(null);
     }
 }

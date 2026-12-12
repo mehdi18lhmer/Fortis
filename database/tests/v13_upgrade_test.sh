@@ -35,7 +35,7 @@ VALUES ('legacy-snake-owner','ANALYSIS_REQUESTED','00000000-0000-4000-8000-00000
         '{"user_id":"00000000-0000-4000-8000-000000000091"}');
 SQL
 
-for migration in V19__privacy_and_provenance.sql V20__delivery_charges_identity_and_retention.sql V21__preserve_chat_retention_deadlines.sql; do
+for migration in V19__privacy_and_provenance.sql V20__delivery_charges_identity_and_retention.sql V21__preserve_chat_retention_deadlines.sql V22__provider_news.sql; do
     echo "Applying $migration"
     psql "${psql_args[@]}" -q -1 -f "$root/database/migrations/$migration"
 done
@@ -56,6 +56,15 @@ DO $$ BEGIN
                       AND c.retention_until=s.retention_until AND c.retention_until='2020-01-13T00:00:00Z') THEN
         RAISE EXCEPTION 'FAIL: V13 changed a valid earlier session deadline';
     END IF;
-    RAISE NOTICE 'PASS: V13 preserves or immediately enforces legacy chat retention deadlines';
+    IF to_regclass('public.news_checks') IS NULL OR to_regclass('public.news_items') IS NULL
+       OR NOT EXISTS (
+           SELECT 1 FROM pg_constraint
+            WHERE conrelid='public.workflow_runs'::regclass
+              AND conname='workflow_runs_workflow_valid'
+              AND pg_get_constraintdef(oid) LIKE '%NEWS_CHECK%'
+       ) THEN
+        RAISE EXCEPTION 'FAIL: V22 provider news schema or workflow type is missing after the V18 upgrade';
+    END IF;
+    RAISE NOTICE 'PASS: V13 retention repair and V22 schema apply after the V18 history';
 END $$;
 SQL

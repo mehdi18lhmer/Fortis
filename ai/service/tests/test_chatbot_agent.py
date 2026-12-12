@@ -348,3 +348,239 @@ def test_decimal_price_cannot_ground_a_different_integer_price():
     grouped = _round("get_subscriptions", {"amount": "1299.00", "currency": "MAD"})
     assert ungrounded_amounts("It costs 1,299 MAD.", (grouped,)) == []
     assert ungrounded_amounts("It costs 1 299 MAD.", (grouped,)) == []
+
+
+# ---- Groq's per-minute limit (HTTP 429): one short wait and one retry, then the backend's fallback ----
+
+class RateLimited(Exception):
+    """Shaped like openai.RateLimitError: a status code and the response headers."""
+
+    def __init__(self, retry_after: str | None = "2"):
+        super().__init__("429 rate limit")
+        self.status_code = 429
+        self.response = SimpleNamespace(headers={} if retry_after is None else {"retry-after": retry_after})
+
+
+class SequenceGroq(FakeGroq):
+    """Raises or answers in turn: one item per call."""
+
+    def __init__(self, *outcomes):
+        super().__init__()
+        self.outcomes = list(outcomes)
+
+    def _create(self, **request):
+        self.requests.append(request)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def test_a_short_rate_limit_waits_then_retries_once():
+    waits = []
+    groq = SequenceGroq(RateLimited("2"), reply(tool_calls=[tool_call("get_subscriptions")]))
+    result = respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert result.status == "TOOL_CALLS"
+    assert waits == [2.0]
+    assert len(groq.requests) == 2 and groq.requests[0] == groq.requests[1]  # the same request, sent again
+
+
+def test_a_rate_limit_without_retry_after_waits_a_moment():
+    waits = []
+    groq = SequenceGroq(RateLimited(None), reply("Synthetic answer without amounts."))
+    assert respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append).status == "ANSWER"
+    assert waits == [1.0]
+
+
+def test_a_long_rate_limit_does_not_wait_past_the_backends_budget():
+    waits = []
+    groq = SequenceGroq(RateLimited("30"))
+    with pytest.raises(ChatUnavailable) as raised:
+        respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert raised.value.code == "LLM_RATE_LIMITED"
+    assert waits == [] and len(groq.requests) == 1
+
+
+def test_a_second_rate_limit_gives_up_after_one_retry():
+    waits = []
+    groq = SequenceGroq(RateLimited("1"), RateLimited("1"))
+    with pytest.raises(ChatUnavailable) as raised:
+        respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert raised.value.code == "LLM_RATE_LIMITED"
+    assert waits == [1.0] and len(groq.requests) == 2
+
+
+def test_other_errors_are_not_retried():
+    waits = []
+    groq = SequenceGroq(TimeoutError("slow"))
+    with pytest.raises(ChatUnavailable) as raised:
+        respond(QUESTION, (), ALL_TOOLS, client=groq, model="m", sleep=waits.append)
+    assert raised.value.code == "LLM_CALL_FAILED"
+    assert waits == [] and len(groq.requests) == 1
+
+
+def test_the_prompt_says_to_rank_costs_with_by_monthly_cost():
+    assert "byMonthlyCost" in SYSTEM_PROMPT
+    assert "Never rank or compare amounts yourself" in SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("answer", [
+    "Spotify and Deezer overlap: both are music streaming.",
+    "Spotify and Deezer do the same job.",
+    "You have a duplicate Netflix plan.",
+    "Spotify et Deezer font doublon.",
+    "Spotify et Deezer ont le même rôle.",
+    "سبوتيفاي وديزر لهما نفس الدور",
+])
+def test_an_overlap_needs_the_overlaps_from_the_financial_summary(answer):
+    # Which services do the same job comes from Fortis's fixed category list, never from the model.
+    assert ungrounded_topics(answer, (SUBS,)) == ["OVERLAP"]
+    summary = _round("get_financial_summary", {"totalsByCurrency": [], "overlaps": [], "overlapNote": "…"})
+    assert ungrounded_topics(answer, (SUBS, summary)) == []
+    failed = _round("get_financial_summary", {"error": "UNAVAILABLE"})
+    assert ungrounded_topics(answer, (SUBS, failed)) == ["OVERLAP"]
+
+
+def test_ordinary_answers_are_not_taken_for_overlap_claims():
+    assert ungrounded_topics("You pay 59.99 MAD a month for Spotify.", (SUBS,)) == []
+    assert ungrounded_topics("Netflix renews on 2026-12-21.", (SUBS,)) == []
+
+
+def test_the_prompt_explains_overlaps_without_advice_to_cancel():
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "overlaps in get_financial_summary" in SYSTEM_PROMPT
+    assert "Never tell the user to cancel one" in SYSTEM_PROMPT
+    assert "only the user knows whether each one is used" in SYSTEM_PROMPT and "Fortis cannot see that" in SYSTEM_PROMPT
+
+
+_CHANGE = {"plan": "Standard", "currency": "MAD", "billingCycle": "MONTHLY", "before": "65", "after": "75",
+           "source": "www.netflix.com", "previousCheck": "2026-11-30T05:00:00Z", "changeSeenAt": "2026-12-07T05:00:00Z"}
+
+
+@pytest.mark.parametrize("answer", [
+    "Netflix's price went up from 65 to 75 MAD.",
+    "The official price has increased to 75 MAD.",
+    "Netflix raised its price last week.",
+    "There was a price increase on Standard.",
+    "Le prix de Netflix a augmenté.",
+    "Il y a eu une hausse de prix.",
+    "ارتفع السعر إلى 75 درهم",
+])
+def test_a_price_change_needs_the_change_from_the_research_result(answer):
+    # A change is only one the Research Agent saw between two checks of the official site, never from memory.
+    assert ungrounded_topics(answer.replace("official ", ""), (SUBS,)) == ["PRICE_CHANGE"]
+    old_result = _round("research_plan_options", {"verifiedOfficialPrices": []})  # no change field: cannot say
+    assert "PRICE_CHANGE" in ungrounded_topics(answer, (SUBS, old_result))
+    changed = _round("research_plan_options", {"verifiedOfficialPrices": [], "latestOfficialPriceChange": _CHANGE})
+    assert ungrounded_topics(answer, (SUBS, changed)) == []
+
+
+def test_ordinary_answers_are_not_taken_for_price_change_claims():
+    assert ungrounded_topics("You pay 65 MAD a month for Netflix.", (SUBS,)) == []
+    assert ungrounded_topics("Netflix renews on 2026-12-21 at the same price as your last bill.", (SUBS,)) == []
+    assert ungrounded_topics("Vous payez 65 MAD par mois.", (SUBS,)) == []
+
+
+def test_the_prompt_says_a_price_change_is_the_listed_price_not_the_bill():
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "latestOfficialPriceChange in research_plan_options" in SYSTEM_PROMPT
+    assert "next bill will show whether it applies to them" in SYSTEM_PROMPT
+    assert "never say the price did not change" in SYSTEM_PROMPT
+
+
+def test_saying_no_change_was_seen_is_grounded_by_a_null_change():
+    # Live 2026-12-07: "Did Spotify raise its price?" with latestOfficialPriceChange = null was refused.
+    no_change = _round("research_plan_options", {"verifiedOfficialPrices": [], "latestOfficialPriceChange": None})
+    answer = "Fortis has not seen Spotify's official price change: the price has not changed between its checks."
+    assert ungrounded_topics(answer, (SUBS, no_change)) == []
+
+
+def test_the_prompt_never_lets_the_users_own_price_pass_as_the_official_one():
+    # Live 2026-12-07: Fori called the user's 59.99 MAD "still listed" when only another plan had a verified price.
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "Only verifiedOfficialPrices are official or listed prices" in SYSTEM_PROMPT
+    assert "never an official, listed or current price" in SYSTEM_PROMPT
+    assert "If no verified price has isUsersPlan true" in SYSTEM_PROMPT
+
+
+_VAT = {"country": "MA", "ratePercent": "20", "rateKind": "STANDARD", "source": "www.tax.gov.ma",
+        "checkedAt": "2026-12-07T05:00:00Z"}
+
+
+def _plan_options(vat) -> ToolRound:
+    return _round("research_plan_options", {"verifiedOfficialPrices": [], "latestOfficialPriceChange": None,
+                                            "countryVat": vat})
+
+
+@pytest.mark.parametrize("answer", [
+    "VAT in Morocco is 20% (standard rate, tax.gov.ma, checked 2026-12-07).",
+    "La TVA au Maroc est de 20 % (taux normal).",
+    "الضريبة على القيمة المضافة في المغرب 20٪.",
+])
+def test_a_vat_rate_needs_the_country_vat_from_the_research_result(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["VAT"]
+    old_result = _round("research_plan_options", {"verifiedOfficialPrices": []})  # no countryVat field
+    assert ungrounded_topics(answer, (SUBS, old_result)) == ["VAT"]
+    assert ungrounded_topics(answer, (SUBS, _plan_options(_VAT))) == []
+
+
+def test_a_vat_rate_the_tool_did_not_give_is_refused():
+    # From memory, or a rate for something else: only the rate Fortis read on the tax authority's site.
+    assert ungrounded_topics("VAT in Morocco is 14% on this.", (SUBS, _plan_options(_VAT))) == ["VAT"]
+    assert ungrounded_topics("Fortis has no verified rate, but VAT is usually 20%.", (SUBS, _plan_options(None))) == ["VAT"]
+    # Saying there is no verified rate is fine; so is a percentage in another sentence.
+    assert ungrounded_topics("Fortis has no verified VAT rate for Morocco yet.", (SUBS, _plan_options(None))) == []
+    assert ungrounded_topics("VAT is 20.0 %. You use it 50% of days.", (SUBS, _plan_options(_VAT))) == []
+
+
+def test_ordinary_answers_are_not_taken_for_vat_claims():
+    assert ungrounded_topics("Your Netflix plan is Standard, 80 MAD a month.", (SUBS,)) == []
+    assert ungrounded_topics("Activate the private mode first.", (SUBS,)) == []
+
+
+def test_the_prompt_keeps_vat_as_context_only():
+    from fortis_ai.agents.chatbot import SYSTEM_PROMPT
+    assert "countryVat in research_plan_options" in SYSTEM_PROMPT
+    assert "never say a price difference is due to VAT" in SYSTEM_PROMPT
+    assert "never give a rate from memory" in SYSTEM_PROMPT
+
+
+# ---- News (get_subscription_news, ADR 0018). Articles below are SYNTHETIC. ----
+
+NEWS = _round("get_subscription_news", {"checkStatus": "DONE", "articles": [
+    {"title": "Netflix raises prices in several markets", "source": "www.reuters.com", "providersOwnSite": False,
+     "publishedOn": "2026-11-20", "topic": "PRICE", "quote": "Netflix raised subscription prices to 75 MAD on Thursday."},
+]})
+NO_NEWS = _round("get_subscription_news", {"checkStatus": "DONE", "articles": []})
+
+
+@pytest.mark.parametrize("answer", [
+    "In the news: Netflix is adding a new plan.",
+    "Les actualités de Netflix : un nouveau forfait.",
+    "آخر أخبار نتفليكس: خطة جديدة.",
+    "Netflix announced that it is adding a new plan.",
+    "Le Monde rapporte que Netflix ajoute un forfait.",
+])
+def test_news_needs_the_news_tool(answer):
+    assert ungrounded_topics(answer, (SUBS,)) == ["NEWS"]
+    assert ungrounded_topics(answer, (SUBS, NO_NEWS)) == []
+    assert ungrounded_topics(answer, (SUBS, _round("get_subscription_news", {"error": "NOT_FOUND"}))) == ["NEWS"]
+
+
+def test_good_news_is_a_figure_of_speech():
+    assert ungrounded_topics("Good news: Spotify renews on 2026-12-21.", (SUBS,)) == []
+
+
+def test_price_news_may_be_reported_but_its_amount_is_never_a_fact():
+    reported = "Reuters (2026-11-20) reports that Netflix raised its prices in several markets."
+    assert ungrounded_topics(reported, (SUBS,)) == ["PRICE_CHANGE", "NEWS"]
+    assert ungrounded_topics(reported, (SUBS, NEWS)) == []
+    assert ungrounded_topics(reported, (SUBS, NO_NEWS)) == ["PRICE_CHANGE"]  # no price article: still needs research
+    # The amount in the article's quote does not ground an amount in the answer (§3.2: news is never a billing fact).
+    assert ungrounded_amounts("Reuters says Netflix now costs 75 MAD.", (SUBS, NEWS)) == ["75"]
+
+
+def test_fori_is_told_news_is_context_only():
+    assert "get_subscription_news" in TOOLS
+    assert "News comes only from get_subscription_news" in SYSTEM_PROMPT
+    assert "never take a price" in SYSTEM_PROMPT and "never call it official" in SYSTEM_PROMPT

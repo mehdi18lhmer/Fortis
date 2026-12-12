@@ -12,7 +12,7 @@ import { getLocale, t } from "../../i18n";
 import { colors } from "../../theme";
 import { day } from "../account-subscriptions/AccountSubscriptionCard";
 import { ErrorBox } from "../account-subscriptions/AccountSection";
-import { canStart, comparisonText, fetchPriceCheck, officialPriceText, requestPriceCheck, statusText } from "./api";
+import { canStart, changeText, comparisonText, fetchPriceCheck, officialPriceText, requestPriceCheck, statusText, vatText } from "./api";
 
 const POLL_MS = 4_000;
 const POLL_LIMIT_MS = 3 * 60_000; // a lookup takes ~10-70 s; stop polling after 3 minutes
@@ -56,6 +56,8 @@ export function PriceCheckCard({ session, subscriptionId }: { session: ApiSessio
 
   const locale = getLocale();
   const comparison = check ? comparisonText(check, t, locale) : null;
+  const change = check ? changeText(check, t, locale, day) : null;
+  const vat = check ? vatText(check, t, locale, day) : null;
 
   return (
     <Card>
@@ -69,6 +71,12 @@ export function PriceCheckCard({ session, subscriptionId }: { session: ApiSessio
               {checking ? <ActivityIndicator size="small" color={colors.primary} /> : null}
               <T size={13} color={colors.ink2} style={{ flex: 1 }} accessibilityLiveRegion="polite">{statusText(check, t)}</T>
             </View>
+
+            {change ? (
+              <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10 }} accessibilityLiveRegion="polite">
+                <T size={13} color={colors.ink}>{change}</T>
+              </View>
+            ) : null}
 
             {check.officialPrices.map((p) => (
               <View key={`${p.plan}-${p.amount}-${p.billingCycle}`} style={{ gap: 2 }}>
@@ -94,6 +102,15 @@ export function PriceCheckCard({ session, subscriptionId }: { session: ApiSessio
             ) : null}
 
             {comparison ? <T size={13} color={colors.ink}>{comparison}</T> : null}
+            {vat && check.countryVat ? (
+              <Tap
+                onPress={() => void WebBrowser.openBrowserAsync(check.countryVat!.sourceUrl)}
+                accessibilityRole="link"
+                accessibilityLabel={t("priceCheck.openSource", { site: check.countryVat.sourceDomain })}
+              >
+                <T size={12} color={colors.ink2}>{vat}</T>
+              </Tap>
+            ) : null}
             {check.unverifiedFindings > 0 ? (
               <T size={12} color={colors.muted}>{t("priceCheck.unverified", { count: check.unverifiedFindings })}</T>
             ) : null}

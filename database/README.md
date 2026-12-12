@@ -34,6 +34,7 @@ The schema targets PostgreSQL 17, matching `infra/docker/docker-compose.yml`. It
 | V19 | Gmail consent binding, relational citations, additive retained chat content, owned outbox rows |
 | V20 | Receipt payment-date extraction support, case-insensitive email uniqueness, notification attempt metadata, terminal outbox retention indexes, shared `updated_at` triggers |
 | V21 | Correct chat-content retention deadlines and enforce reminder-to-owned-outbox event links |
+| V22 | Provider news tables and `NEWS_CHECK` workflow support |
 
 For a disposable fresh database, apply every file in version order. The test runner below does this and refuses a nonempty public schema. **The Spring Boot backend applies these migrations with Flyway when it starts** (`backend/core/pom.xml` copies this directory into the jar as `classpath:db/migration`), so the local Docker database starts empty and gets its schema on the first backend run. The backend's Testcontainers tests apply the same files to a throw-away PostgreSQL 17 on every test run.
 
@@ -46,7 +47,7 @@ createdb fortis_test
 PGDATABASE=fortis_test bash database/tests/run_tests.sh
 ```
 
-Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in version order in a transaction, loads the synthetic seed twice, checks every current table and unchanged fixture values, and runs rollback-only ownership/traceability/V13 assertions. `database/tests/v13_upgrade_test.sh` uses a separate fresh disposable database to insert legacy chat messages before V19 and verify the V21 retention repair. Use a new empty database for another full run.
+Normal libpq settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE` or `PGPASSWORD`) select the server and credentials. Use local secret storage; do not commit credentials. The runner does not create/drop databases or erase schemas. It applies each migration in version order in a transaction, loads the synthetic seed twice, checks every current table and unchanged fixture values, and runs rollback-only ownership/traceability/V13 assertions. `database/tests/v13_upgrade_test.sh` uses a separate fresh disposable database, applies the canonical V1–V18 history, inserts legacy chat messages, then applies V19–V22 and verifies the V21 retention repair and V22 provider-news schema. Use a new empty database for another full run.
 
 The suite covers cross-user approval/recommendation/run references, mismatched subscriptions and analysis snapshots, approval timestamps, abstention, duplicate evidence/messages/candidates/reminders/outbox keys, payload versions, NaN prices, unknown versus measured-zero usage, seed reruns, proposal states, Gmail consent/revocation, normalized citation deduplication, case-insensitive email uniqueness, `updated_at`, and source/subscription/account deletion. Backend integration tests cover delivery retries, charge persistence, cleanup, email identity, timestamps and account deletion. Tests check the expected constraint where needed so an unrelated fixture error cannot count as a pass.
 

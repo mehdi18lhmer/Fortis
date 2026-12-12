@@ -89,21 +89,11 @@ callback URL with Google.
 Email/password uses Auth0 Universal Login and the tenant's database connection.
 Enable that connection for the Native app and enable its email-verification
 flow. Register `ma.fortis.app://sign-up` as an allowed application callback
-URL. Configure the tenant's verification email and deploy this Post Login
-Action:
+URL. Configure the tenant's verification email and deploy the Post Login
+Action in [`infra/auth0/post-login-action.js`](infra/auth0/post-login-action.js).
 
-```js
-exports.onExecutePostLogin = async (event, api) => {
-  const strategy = event.connection.strategy;
-  const emailVerified = event.user.email_verified === true;
-  if (strategy === "auth0" && !emailVerified) {
-    api.access.deny("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.");
-    return;
-  }
-  api.accessToken.setCustomClaim("https://fortis.app/connection_strategy", strategy);
-  api.accessToken.setCustomClaim("https://fortis.app/email_verified", emailVerified);
-};
-```
+**`infra/auth0/setup-tenant.mjs` does all of the Auth0 steps in this section in one run** (API, Native app,
+connections, Action and its binding); see [`infra/auth0/README.md`](infra/auth0/README.md).
 
 The Action must run for both supported login connections. The backend accepts
 only the `auth0` and `google-oauth2` strategies and rejects tokens without these

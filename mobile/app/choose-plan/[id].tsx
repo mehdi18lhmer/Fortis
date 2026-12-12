@@ -11,11 +11,12 @@ import { LetterTile, PrimaryButton } from "../../src/components/ui";
 import type { PlanOption } from "@fortis/contracts";
 import { tileFor } from "../../src/features/subscriptions/present";
 import { useSubscription, useSubscriptions } from "../../src/features/subscriptions/store";
-import { t } from "../../src/i18n";
+import { t, useLanguage } from "../../src/i18n";
 import { cycleLabel, formatMoney } from "../../src/lib/format";
 import { colors, PAGE_X, radius } from "../../src/theme";
 
 export default function ChoosePlan() {
+  useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();

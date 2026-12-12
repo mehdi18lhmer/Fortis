@@ -3,12 +3,13 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
   Inter_700Bold,
+  Inter_700Bold_Italic,
   useFonts,
 } from "@expo-google-fonts/inter";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ApiSessionProvider } from "../src/api/session";
 import { LaunchIntro } from "../src/components/LaunchIntro";
@@ -16,7 +17,7 @@ import { AccountProvider } from "../src/features/account/store";
 import { OutlookLoginPrompt } from "../src/features/connections/OutlookLoginPrompt";
 import { PushNotificationRouter } from "../src/features/notifications/PushNotificationRouter";
 import { SubscriptionsProvider } from "../src/features/subscriptions/store";
-import { isRtlLanguage, useLanguage } from "../src/i18n";
+import { initializeLanguage, isRtlLanguage, useLanguage, useLanguageReady } from "../src/i18n";
 import { colors } from "../src/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -29,12 +30,15 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    Inter_700Bold_Italic,
   });
-  const ready = fontsLoaded || fontError !== null;
+  const languageReady = useLanguageReady();
+  useEffect(() => { void initializeLanguage(); }, []);
+  const ready = (fontsLoaded || fontError !== null) && languageReady;
   // The animated logo plays once per launch, over the app as it loads underneath.
   const [intro, setIntro] = useState(true);
   const endIntro = useCallback(() => setIntro(false), []);
-  // Changing the language (setup step 1) flips the whole layout at once for Arabic.
+  // Changing the language in Profile settings flips the whole layout at once for Arabic.
   const language = useLanguage();
 
   // Keep the splash screen up until Inter is ready, so text never reflows. LaunchIntro hides it once it is
@@ -52,7 +56,7 @@ export default function RootLayout() {
             <Stack
               screenOptions={{
                 headerShown: false,
-                contentStyle: { backgroundColor: colors.canvas },
+                contentStyle: { backgroundColor: colors.canvas, direction: isRtlLanguage(language) ? "rtl" : "ltr" },
               }}
             >
               <Stack.Screen name="index" />
@@ -63,7 +67,7 @@ export default function RootLayout() {
                   contentStyle: { backgroundColor: colors.white },
                 }}
               />
-              <Stack.Screen name="(setup)/language" options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="language" options={{ animation: "slide_from_right" }} />
               <Stack.Screen
                 name="sign-up"
                 options={{ animation: "slide_from_right" }}
@@ -78,6 +82,9 @@ export default function RootLayout() {
               <Stack.Screen name="subscription/[id]" />
               <Stack.Screen name="account-subscription/[id]" />
               <Stack.Screen name="chat" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+              {/* Calm one-question screens slide up as a card over the screen below (rating, privacy). */}
+              <Stack.Screen name="fori-rating" options={{ presentation: "modal" }} />
+              <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
               <Stack.Screen
                 name="add-receipt"
                 options={{

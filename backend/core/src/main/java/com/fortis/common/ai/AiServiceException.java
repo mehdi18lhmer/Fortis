@@ -10,10 +10,17 @@ package com.fortis.common.ai;
 public class AiServiceException extends RuntimeException {
 
     private final String code;
+    private final java.time.Duration retryAfter;
 
     public AiServiceException(String code, Throwable cause) {
+        this(code, cause, null);
+    }
+
+    /** @param retryAfter how long the AI service asked us to wait (its Retry-After header), or null */
+    public AiServiceException(String code, Throwable cause, java.time.Duration retryAfter) {
         super("AI service unavailable: " + code, cause);
         this.code = code;
+        this.retryAfter = retryAfter;
     }
 
     public AiServiceException(String code) {
@@ -22,5 +29,10 @@ public class AiServiceException extends RuntimeException {
 
     public String code() {
         return code;
+    }
+
+    /** The AI service's Retry-After (e.g. the model provider's daily limit is used up), or null. */
+    public java.time.Duration retryAfter() {
+        return retryAfter;
     }
 }

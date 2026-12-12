@@ -10,15 +10,15 @@ export function useTabBarSpace(): number {
   return 70 + Math.max(insets.bottom, 12) + 24;
 }
 
-export function TabBar({ state, navigation }: BottomTabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return <View pointerEvents="box-none" style={[styles.host, { bottom: Math.max(insets.bottom, 12) }]}>
     <GlassDock selected={state.routes[state.index]?.name} onSelect={name => {
       const route = state.routes.find(candidate => candidate.name === name);
       if (route) {
-        const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-        if (!event.defaultPrevented) navigation.navigate(route.name, route.params);
+        const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+        if (!event.defaultPrevented) navigateToTab(route.key);
       } else {
         const item = DOCK_ITEMS.find(candidate => candidate.name === name);
         if (item) router.push(item.route);

@@ -22,11 +22,14 @@ public enum Workflow {
             Step.gate("USER_REVIEW"),
             Step.job("ANALYSIS", OutboxEvent.EventTypes.ANALYSIS_REQUESTED)),
 
-    /** Deterministic analysis + value assessment + reminders for one user (daily, questionnaire). */
+    /** Deterministic analysis + value assessment + reminders + overlap notices for one user (daily, questionnaire). */
     ANALYSIS(Step.job("ANALYSIS", OutboxEvent.EventTypes.ANALYSIS_REQUESTED)),
 
     /** Official price lookup by the Research Agent (ADR 0007). */
     PRICE_CHECK(Step.job("RESEARCH_LOOKUP", OutboxEvent.EventTypes.RESEARCH_LOOKUP_REQUESTED)),
+
+    /** Recent news about one provider, by the Research Agent (ADR 0018). Context only, never billing facts. */
+    NEWS_CHECK(Step.job("NEWS_LOOKUP", OutboxEvent.EventTypes.NEWS_CHECK_REQUESTED)),
 
     /** One Gmail scan; every new receipt it finds starts its own RECEIPT run (ADR 0006). */
     GMAIL_SCAN(Step.job("GMAIL_SCAN", OutboxEvent.EventTypes.GMAIL_SCAN_REQUESTED));

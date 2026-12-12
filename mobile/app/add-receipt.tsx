@@ -19,7 +19,7 @@ import { consentNeed } from "../src/features/account-subscriptions/consent";
 import { newIdempotencyKey } from "../src/features/account-subscriptions/review";
 import { isComplete, parseReceipt, type ReceiptDraft } from "../src/features/subscriptions/receipt";
 import { useSubscriptions } from "../src/features/subscriptions/store";
-import { t } from "../src/i18n";
+import { t, useTextDirection } from "../src/i18n";
 import { cycleLabel, formatFullDate, formatMoney } from "../src/lib/format";
 import { colors, fonts, PAGE_X, radius } from "../src/theme";
 
@@ -85,6 +85,7 @@ function FoundRow({ label, value, editing, input, last, onPress }: {
 }
 
 function FieldInput({ value, onChangeText, placeholder, keyboardType }: { value: string; onChangeText: (v: string) => void; placeholder: string; keyboardType?: "decimal-pad" | "default" }) {
+  const textDirection = useTextDirection();
   return (
     <TextInput
       value={value}
@@ -95,13 +96,14 @@ function FieldInput({ value, onChangeText, placeholder, keyboardType }: { value:
       autoCorrect={false}
       selectTextOnFocus
       returnKeyType="done"
-      style={styles.fieldInput}
+      style={[styles.fieldInput, keyboardType === "decimal-pad" ? { textAlign: "left", writingDirection: "ltr" } : textDirection]}
       accessibilityLabel={placeholder}
     />
   );
 }
 
 export default function AddReceipt() {
+  const textDirection = useTextDirection();
   const router = useRouter();
   const { forwardingAddress } = useDisplayUser();
   const { forwardingAvailable, forwardingEnabled } = useAccount();
@@ -262,7 +264,7 @@ export default function AddReceipt() {
                 placeholderTextColor={colors.muted}
                 accessibilityLabelledBy="receipt-label"
                 accessibilityLabel={t("receipt.textLabel")}
-                style={styles.textarea}
+                style={[styles.textarea, textDirection]}
               />
             </Card>
 

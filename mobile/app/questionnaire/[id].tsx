@@ -14,7 +14,7 @@ import { FilterChips, IconButton, PrimaryButton, ScreenHeader } from "../../src/
 import { errorMessage, ErrorBox } from "../../src/features/account-subscriptions/AccountSection";
 import { fetchQuestionnaire, saveQuestionnaire } from "../../src/features/account-subscriptions/api";
 import { answersBody, coreAnswered } from "../../src/features/account-subscriptions/review";
-import { t, useLanguage } from "../../src/i18n";
+import { t, useLanguage, useTextDirection } from "../../src/i18n";
 import { colors, fonts, radius } from "../../src/theme";
 
 type Options<K extends string> = readonly K[];
@@ -89,6 +89,7 @@ function QuestionnaireForm({ subscriptionId, initial, header, onSaved }: {
   header: React.ReactNode;
   onSaved: () => void;
 }) {
+  const textDirection = useTextDirection();
   const { session } = useApiSession();
   const [answers, setAnswers] = useState<ApiQuestionnaireAnswers>(initial);
   const [busy, setBusy] = useState(false);
@@ -147,7 +148,7 @@ function QuestionnaireForm({ subscriptionId, initial, header, onSaved }: {
           textAlignVertical="top"
           accessibilityLabel={t("account.questionnaire.notes")}
           placeholderTextColor={colors.muted}
-          style={styles.notes}
+          style={[styles.notes, textDirection]}
         />
       </Field>
     </FormScreen>

@@ -8,10 +8,10 @@ import { colors, shadow } from "../theme";
 import { T } from "./Text";
 import { IconButton } from "./ui";
 
-/** Number of steps in account setup: language, sign up, interests, connect. */
-export const SETUP_STEPS = 4;
+/** Number of steps in account setup: sign up, interests, connect. */
+export const SETUP_STEPS = 3;
 
-/** Four short pills: blue = done or current, white = still to come. */
+/** Short pills: blue = done or current, white = still to come. */
 export function StepBar({ step, total = SETUP_STEPS }: { step: number; total?: number }) {
   return (
     <View

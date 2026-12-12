@@ -214,6 +214,32 @@ public class JdbcOutbox implements Outbox {
         return false;
     }
 
+    /**
+     * The work could not run yet because a shared budget is used up (the model provider's daily limit), not because it
+     * failed: try again at {@code retryAt} WITHOUT counting an attempt. Retrying within minutes would only fail again,
+     * and counting each wait as an attempt would give up on work that is fine. Bounded by age instead: an event older
+     * than {@code giveUpAfter} is given up, so it can never wait forever.
+     *
+     * @return true if the event is now given up
+     */
+    public boolean postpone(OutboxEvent event, String code, Instant retryAt, Duration giveUpAfter) {
+        int updated = jdbc.sql("""
+                        UPDATE outbox_events
+                           SET error_status = :error, available_at = :retryAt
+                         WHERE id = :id AND created_at > :oldest
+                        """)
+                .param("error", code)
+                .param("retryAt", retryAt.atOffset(ZoneOffset.UTC))
+                .param("oldest", clock.instant().minus(giveUpAfter).atOffset(ZoneOffset.UTC))
+                .param("id", event.id())
+                .update();
+        if (updated == 0) {
+            giveUp(event.id(), code);
+            return true;
+        }
+        return false;
+    }
+
     private OutboxEvent mapRow(ResultSet rs, int rowNum) throws SQLException {
         return new OutboxEvent(
                 rs.getObject("id", UUID.class),

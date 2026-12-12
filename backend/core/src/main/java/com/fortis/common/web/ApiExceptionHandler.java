@@ -118,6 +118,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** 429 — too many chat questions, price checks or voice calls in the last hour (each costs AI calls). */
     @ExceptionHandler({ChatRateLimitedException.class, com.fortis.research.PriceCheckRateLimitedException.class,
+            com.fortis.research.NewsCheckRateLimitedException.class,
             com.fortis.voice.VoiceExceptions.VoiceRateLimited.class})
     ProblemDetail handleRateLimited(RuntimeException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());

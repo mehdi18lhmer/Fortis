@@ -46,6 +46,15 @@ public class AiServiceHttp {
      *
      * @throws AiServiceException AI_NOT_CONFIGURED, AI_HTTP_&lt;status&gt;, AI_UNREACHABLE or AI_BAD_RESPONSE
      */
+    /** Retry-After in whole seconds (the only form the AI service sends), or null. */
+    static java.time.Duration retryAfter(RestClientResponseException e) {
+        String value = e.getResponseHeaders() == null ? null : e.getResponseHeaders().getFirst("Retry-After");
+        if (value == null || !value.strip().matches("\\d{1,9}")) {
+            return null;
+        }
+        return java.time.Duration.ofSeconds(Long.parseLong(value.strip()));
+    }
+
     public <T> T post(String path, Object body, Class<T> type) {
         if (!configured) {
             throw new AiServiceException("AI_NOT_CONFIGURED");
@@ -59,8 +68,8 @@ public class AiServiceHttp {
                     .retrieve() // a 4xx/5xx answer becomes a RestClientResponseException
                     .body(type);
         } catch (RestClientResponseException e) {
-            // Keep only the status code; the body could echo parts of the request.
-            throw new AiServiceException("AI_HTTP_" + e.getStatusCode().value(), e);
+            // Keep only the status code (and a Retry-After header); the body could echo parts of the request.
+            throw new AiServiceException("AI_HTTP_" + e.getStatusCode().value(), e, retryAfter(e));
         } catch (ResourceAccessException e) {
             throw new AiServiceException("AI_UNREACHABLE", e); // down, refused, timeout
         } catch (RestClientException e) {

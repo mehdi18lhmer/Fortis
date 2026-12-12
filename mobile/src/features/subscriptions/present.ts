@@ -3,7 +3,7 @@ import type { Subscription, SubscriptionCategory, UsageSurface } from "@fortis/c
 import { t } from "../../i18n";
 import { cycleLabel, daysUntil, formatDay, formatMoney, formatWhen } from "../../lib/format";
 import { colors } from "../../theme";
-import { BRAND_LOGOS } from "./brandLogos";
+import { BRAND_LOGOS, type BrandPath } from "./brandLogos";
 import { activeDays, recommendationFor } from "./selectors";
 
 export interface Tile {
@@ -12,6 +12,8 @@ export interface Tile {
   fg: string;
   /** Brand logo path (24×24) drawn instead of the letter. */
   logo?: string;
+  logoPaths?: readonly BrandPath[];
+  logoViewBox?: string;
   /** Two-stop diagonal background, used instead of `bg`. */
   gradient?: readonly [string, string];
 }
@@ -33,12 +35,19 @@ const PALETTE: Omit<Tile, "letter">[] = [
   { bg: colors.navy, fg: colors.white },
 ];
 
+const BRAND_ALIASES: Record<string, string> = {
+    googleone: "google", googleworkspace: "google", googledrive: "google",
+    applemusic: "apple", appletv: "apple", appletvplus: "apple", appleone: "apple",
+    microsoft365: "microsoft", office365: "microsoft", xboxgamepass: "microsoft",
+    gmail: "gmail", youtubepremium: "youtube",
+  };
+
 /** The tile that stands for a merchant: its real logo when we have one, otherwise a lettered tile. */
 export function tileFor(sub: Pick<Subscription, "merchant"> & { name?: string }): Tile {
   const key = sub.merchant.toLowerCase().replace(/[^a-z0-9]/g, "");
   const letter = sub.merchant.charAt(0).toUpperCase() || "?";
-  const logo = BRAND_LOGOS[key];
-  if (logo) return { letter, bg: logo.bg, fg: logo.fg, logo: logo.path };
+  const logo = BRAND_LOGOS[BRAND_ALIASES[key] ?? key];
+  if (logo) return { letter, bg: logo.bg, fg: logo.fg, logo: logo.path, logoPaths: logo.paths, logoViewBox: logo.viewBox };
   const brand = BRAND_TILES[key];
   if (brand) return brand(sub);
   const hash = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);

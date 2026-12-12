@@ -30,7 +30,9 @@
     "notNow": "Plus tard",
     "review": "Examiner",
     "choose": "Choisir",
-    "unavailableTitle": "Pas encore disponible"
+    "unavailableTitle": "Pas encore disponible",
+    "loading": "Chargement…",
+    "retry": "Réessayer"
   },
   "time": {
     "today": "aujourd’hui",
@@ -100,15 +102,20 @@
     "body": "Choisissez une source maintenant ou configurez-la plus tard.",
     "forward": {
       "title": "Transférer des reçus",
-      "body": "Envoyez vos e-mails de facturation à votre adresse Fortis."
+      "body": "Envoyez vos e-mails de facturation à votre adresse Fortis.",
+      "enable": "Activer",
+      "disable": "Désactiver",
+      "checking": "Vérification du transfert de reçus…",
+      "notConfigured": "Le transfert de reçus n’est pas encore configuré sur le serveur Fortis.",
+      "actionError": "Impossible de modifier le transfert de reçus. Vérifiez votre connexion et réessayez.",
+      "consentTitle": "Autoriser Fortis à lire les reçus transférés ?",
+      "consentBody": "Fortis lira uniquement les e-mails de facturation que vous transférez à votre adresse Fortis, pour trouver vos abonnements. Vous pouvez désactiver cela à tout moment.",
+      "disableTitle": "Désactiver le transfert de reçus ?",
+      "disableBody": "Votre adresse Fortis cessera de fonctionner et Fortis ne lira plus les e-mails transférés. Vous pouvez le réactiver à tout moment."
     },
     "gmail": {
       "title": "Gmail",
       "body": "Gérez l’autorisation de rechercher vos reçus d’abonnement."
-    },
-    "outlook": {
-      "title": "Outlook",
-      "body": "Gérez la recherche manuelle de reçus d’abonnement."
     },
     "outlook": {
       "title": "Outlook",
@@ -270,6 +277,17 @@
     "emptyBody": "Les analyses apparaissent dès que Fortis connaît au moins un abonnement.",
     "perMoCurrency": "{{currency}} / mois",
     "suggestions": "Suggestions",
+    "overlapTitle": "Peut-être le même usage",
+    "overlapJob": {
+      "MUSIC_STREAMING": "Streaming musical",
+      "VIDEO_STREAMING": "Streaming vidéo",
+      "CLOUD_STORAGE": "Stockage en ligne",
+      "AI_ASSISTANT": "Assistant IA"
+    },
+    "overlapSameService": "Plusieurs abonnements {{name}}",
+    "overlapTogether": "Ensemble {{amount}} / mois",
+    "overlapAtLeast": "Ensemble au moins {{amount}} / mois",
+    "overlapNote": "Vous seul savez si chacun est utilisé, par exemple par la famille. Fortis n'annule jamais rien.",
     "usageNotMeasured": "L’usage n’est pas encore mesuré : aucun appareil connecté.",
     "action": {
       "KEEP": "À garder",
@@ -280,6 +298,9 @@
     }
   },
   "alerts": {
+    "notificationsTitle": "Notifications",
+    "settings": "Réglages des notifications",
+    "mostRecent": "Les plus récentes",
     "title": "Alertes",
     "markAll": "Tout marquer comme lu",
     "unread": "Non lu",
@@ -327,6 +348,10 @@
     "confirm": "Confirmer l’offre"
   },
   "profile": {
+    "notSignedIn": "Vous n’êtes pas connecté",
+    "guestBody": "Connectez-vous ou créez un compte pour connecter votre messagerie et gérer vos abonnements dans Fortis.",
+    "accountName": "Compte Fortis",
+    "onDevice": "Sur cet appareil",
     "title": "Profil",
     "subsCount_one": "{{count}} abonnement",
     "subsCount_other": "{{count}} abonnements",
@@ -538,7 +563,9 @@
   },
   "language": {
     "title": "Marhba ! Bienvenue sur Fortis",
-    "body": "Choisissez votre langue. Vous pourrez la changer plus tard dans les Réglages.",
+    "settingsTitle": "Choisissez votre langue",
+    "saveError": "Impossible d’enregistrer votre langue. Touchez à nouveau votre choix pour réessayer.",
+    "body": "Choisissez votre langue. Vous pourrez la modifier dans votre profil.",
     "names": {
       "en": "Anglais",
       "fr": "Français",
@@ -808,7 +835,37 @@
     "start": "Vérifier le prix officiel",
     "again": "Vérifier à nouveau",
     "tooMany": "Trop de vérifications cette heure-ci. Réessayez plus tard.",
+    "changedUp": "Le prix officiel de {{plan}} a augmenté : {{before}} → {{after}} (vérifié le {{date}} ; avant : {{previous}}). Votre prochaine facture montrera s’il s’applique à vous.",
+    "changedDown": "Le prix officiel de {{plan}} a baissé : {{before}} → {{after}} (vérifié le {{date}} ; avant : {{previous}}). Votre prochaine facture montrera s’il s’applique à vous.",
+    "vatStandard": "TVA ({{country}}) : {{rate}} % (taux normal), source {{site}}, vérifiée le {{date}}. À titre indicatif : Fortis ne calcule pas la TVA comprise dans votre prix.",
+    "vatDigital": "TVA sur les services numériques ({{country}}) : {{rate}} %, source {{site}}, vérifiée le {{date}}. À titre indicatif : Fortis ne calcule pas la TVA comprise dans votre prix.",
     "startError": "La vérification n’a pas pu démarrer. Réessayez."
+  },
+  "news": {
+    "title": "Actualités",
+    "notChecked": "Fortis peut chercher les actualités récentes de {{provider}} sur son propre site et sur des sites d’information reconnus.",
+    "checking": "Recherche des actualités récentes… cela peut prendre une minute.",
+    "waiting": "La limite quotidienne de l’IA est atteinte. La recherche est en file d’attente et se lancera d’elle-même à sa réinitialisation ; vous pouvez quitter cet écran.",
+    "notSupported": "Les actualités ne sont pas encore disponibles pour {{provider}}.",
+    "failed": "La dernière recherche n’a pas abouti. Vous pouvez réessayer.",
+    "found": "Actualités récentes de {{provider}} :",
+    "none": "Aucune actualité récente trouvée (recherche du {{date}}).",
+    "providersSite": "site du fournisseur",
+    "open": "Ouvrir « {{title}} » sur {{site}}",
+    "contextOnly": "Pour information seulement : une actualité n’est pas un prix officiel et ne change pas votre facture.",
+    "start": "Chercher les actualités",
+    "again": "Chercher à nouveau",
+    "tooMany": "Trop de recherches au cours de la dernière heure. Réessayez plus tard.",
+    "startError": "La recherche n’a pas pu démarrer. Réessayez.",
+    "topic": {
+      "PRICE": "Prix",
+      "PLANS": "Forfaits",
+      "FEATURES": "Fonctionnalités",
+      "ACCOUNT_SHARING": "Partage de compte",
+      "AVAILABILITY": "Disponibilité",
+      "OUTAGE_OR_SECURITY": "Panne ou sécurité",
+      "OTHER": "Actualité"
+    }
   },
   "chat": {
     "title": "Demander à Fori",
@@ -857,7 +914,8 @@
       "done": "Prix officiels de {{provider}} vérifiés.",
       "failed": "La vérification des prix de {{provider}} n'a pas abouti. Réessayez plus tard.",
       "rateLimited": "Trop de vérifications de prix en une heure. Réessayez plus tard.",
-      "followUp": "Quels sont les prix officiels de {{provider}} ?"
+      "followUp": "Quels sont les prix officiels de {{provider}} ?",
+      "agent": "Agent de recherche"
     },
     "call": {
       "start": "Appeler Fori",
@@ -876,17 +934,27 @@
       "rateLimited": "Vous avez lancé beaucoup d'appels cette heure-ci. Réessayez plus tard.",
       "micDenied": "Fortis a besoin du micro pour un appel. Vous pouvez l'autoriser dans les Réglages.",
       "failed": "L'appel n'a pas fonctionné cette fois. Vous pouvez écrire votre question."
-    }
+    },
+    "status": {
+      "ready": "Prêt à vous aider",
+      "reading": "Lecture de vos données",
+      "checking": "Vérification des prix officiels"
+    },
+    "menu": "Options du chat",
+    "menuClose": "Fermer le chat"
   },
   "experience": {
     "welcomeEyebrow": "VOS ABONNEMENTS, SIMPLEMENT",
-    "welcomeTitle": "Voici Fori.\nUn peu plus de clarté.",
+    "welcomeTitle": "Voici Fori.\nUn peu plus de *clarté*.",
     "welcomeBody": "Posez vos questions sur vos abonnements et vos dépenses, par écrit ou de vive voix.",
     "letsChat": "Discutons",
     "youDecide": "Des réponses utiles. Vos décisions.",
     "waitTitle": "Fori s’en occupe…",
     "waitBody": "Un peu de patience. Plus de clarté.",
     "voiceCall": "APPEL VOCAL",
+    "callListening": "Fori vous écoute",
+    "talkVoice": "Parler avec Fori",
+    "talkVoiceHint": "De vive voix, comme un appel",
     "voicePrivacy": "Le microphone est utilisé uniquement pendant cet appel.",
     "captionHint": "Les sous-titres apparaissent ici pendant la conversation.",
     "captions": "Afficher les sous-titres",
@@ -916,12 +984,13 @@
     "ratingSaveError": "Impossible d’enregistrer votre avis. Réessayez.",
     "done": "Terminé",
     "saveRating": "Enregistrer mon avis",
-    "authTitle": "Moins de doutes.\nPlus de clarté.",
+    "authTitle": "Moins de doutes.\n*Plus* de clarté.",
     "authBody": "Vos abonnements réunis, avec un peu d’aide de Fori.",
     "authEmail": "Continuer par e-mail",
     "authSignIn": "Déjà un compte ? Se connecter",
     "authForm": "Connexion ou inscription",
     "privacyLink": "Confidentialité et données",
-    "rateChat": "Évaluer la conversation"
+    "rateChat": "Évaluer la conversation",
+    "privacyEyebrow": "CONFIDENTIALITÉ"
   }
 }
