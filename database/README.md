@@ -4,7 +4,7 @@ PostgreSQL is Fortis's canonical store behind Spring Boot. Python receives autho
 
 ## Migration boundary: fresh database
 
-**V1–V7 on this branch replace the initial schema and are intended for a fresh database.** They have different contents/checksums from the earlier six-file MLP baseline. Do not apply this directory over a database containing that earlier schema, and do not repair Flyway checksums to make it appear upgraded. A persistent old-schema database needs its own reviewed migration and data-conversion plan. No such conversion is supplied here.
+V1–V7 replace the initial schema and are intended for a fresh database. V1–V18 are the preserved canonical lineage. Do not repair Flyway checksums to make a different schema appear upgraded.
 
 `V8__ownership_and_traceability.sql` adds integrity and audit links to the replacement V1–V7 schema without changing those files further. It does not convert the old MLP schema. It validates existing rows: orphaned, cross-user, NULL or ambiguous approval targets, missing legacy decision timestamps, duplicate discoveries, or invalid money require reconciliation before V8. Recognized legacy approval targets are copied to typed links; legacy agent implementation versions are explicitly marked `legacy-unrecorded`. New runs must supply an `agent_version`.
 
@@ -130,6 +130,15 @@ The seed uses `ON CONFLICT DO NOTHING`. Rerunning avoids duplicates and leaves e
 
 ## Existing deployments and merge lineage
 
-Versions V1–V18 retain the exact canonical `main` files. This PR's old, competing V11–V13 additions are now V19–V21. These new migrations are intended for fresh databases or upgrades from the canonical lineage; a database that applied the feature branch's earlier V11–V13 must not run an automatic checksum repair or baseline. Back up and reconcile its history/schema under a separate reviewed conversion.
+Versions V1–V18 retain the canonical lineage; V19–V22 are the current continuation. Deployment behavior differs by history:
+
+| Database state | Expected behavior |
+|---|---|
+| Fresh empty database | Spring Flyway applies V1–V22 in order. |
+| Exact canonical V1–V18 | Normal Flyway startup applies V19–V22. |
+| Exact released competing V1–V13 history | Take a verified backup, run the explicit preflight and reviewed converter in [compatibility instructions](compatibility/README.md), then deploy. Converter preserves original history in an audit record and runs canonical migrations. |
+| Partial, unknown, modified, or otherwise mismatched history/schema | Stop. Normal Flyway and converter reject it; manually reconcile with a database owner and reviewed plan. Never use `repair` or delete migration rows to bypass validation. |
+
+The converter is deliberately not a Flyway migration: it recognizes only one exact history and schema fingerprint and asks for the exact database name. Its transaction checks and reconciles the known schema differences, snapshots original legacy history, and only then remaps the three verified integrity history records to V19–V21. Read its backup, invocation, verification, and recovery steps before use. Never target a shared or production database during tests.
 
 Preflight stops for duplicate normalized emails, active Gmail connections without a matching Gmail discovery consent, conflicting outbox owner aliases, and invalid reminder-to-event links. Resolve those records explicitly before deployment; no user data or history is silently discarded. Usage event uniqueness remains user-wide as required by the existing ingestion contract. Existing chat reads/writes remain compatible with the inline column; database triggers mirror its retained content, and cleanup clears both copies. Chat session defaults remain 30 days and existing shorter deadlines are preserved. The current notification delivery worker remains the sole reminder consumer. POST privacy deletion retains explicit confirmation; DELETE /v1/me is an authenticated idempotent alias.

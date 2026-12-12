@@ -39,6 +39,8 @@ The app (EAS environment variables): `EXPO_PUBLIC_API_URL=https://<backend domai
 
 ## Check after a deploy
 
+Before deploying a release that changes the database, identify the existing database's Flyway history and follow [the database upgrade instructions](../database/compatibility/README.md). Fresh and canonical V1–V18 databases can use normal application startup. The exact competing V1–V13 history must be backed up and explicitly converted during a maintenance window before the backend deploy. Unknown or partial histories require manual review; do not allow startup or `flyway repair` to guess.
+
 ```sh
 curl -s https://<backend domain>/actuator/health      # {"status":"UP",...}
 ```
