@@ -57,7 +57,7 @@ final class DiscoveryFixtures {
 
     /** Marks every waiting outbox event done, so a test only processes its OWN events. */
     static void drainOutbox(JdbcClient jdbc) {
-        jdbc.sql("UPDATE outbox_events SET processed_at = now() WHERE processed_at IS NULL").update();
+        jdbc.sql("UPDATE outbox_events SET processed_at = now(), claim_token = NULL WHERE processed_at IS NULL").update();
     }
 
     /** Saves a receipt for the user, lets the worker run with the given agent answer, returns the evidence id. */

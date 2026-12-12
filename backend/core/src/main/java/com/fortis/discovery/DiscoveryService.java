@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fortis.consent.ConsentGate;
+import com.fortis.common.outbox.JdbcOutbox;
+import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.ingestion.EvidenceRepository;
 import com.fortis.ingestion.ReceiptService;
 import com.fortis.ingestion.ReceiptStatus;
@@ -33,10 +35,11 @@ public class DiscoveryService {
     private final AgentRunRepository agentRuns;
     private final TransactionTemplate transaction;
     private final ConsentGate consents;
+    private final JdbcOutbox outbox;
 
     public DiscoveryService(DiscoveryClient client, ExtractionValidator validator, EvidenceRepository evidence,
             DiscoveryCandidateRepository candidates, AgentRunRepository agentRuns, TransactionTemplate transaction,
-            ConsentGate consents) {
+            ConsentGate consents, JdbcOutbox outbox) {
         this.client = client;
         this.validator = validator;
         this.evidence = evidence;
@@ -44,6 +47,7 @@ public class DiscoveryService {
         this.agentRuns = agentRuns;
         this.transaction = transaction;
         this.consents = consents;
+        this.outbox = outbox;
     }
 
     /** What happened to one receipt (handy for logs and tests). */
@@ -56,6 +60,8 @@ public class DiscoveryService {
         ALREADY_DONE,
         /** The receipt text no longer exists (deleted/redacted): nothing to read. */
         NO_TEXT,
+        /** The lease expired or another worker already reclaimed this event. */
+        CLAIM_LOST,
         /**
          * The user revoked the consent after sending the receipt: the text is NOT sent to the AI
          * and the receipt is marked INVALID ("could not be processed"). §8.1 "revoked consent =>
@@ -72,13 +78,18 @@ public class DiscoveryService {
     static final String FORWARDED_EMAIL_SOURCE = "EMAIL_FORWARDING";
 
     public Outcome process(UUID userId, UUID evidenceId) {
+        return process(userId, evidenceId, null);
+    }
+
+    /** Processes a claimed receipt and commits its result only while completing that same claim. */
+    public Outcome process(UUID userId, UUID evidenceId, OutboxEvent claim) {
         // Idempotent: the outbox may deliver the same event twice (e.g. after a crash).
         if (candidates.existsForEvidence(userId, evidenceId)) {
-            return Outcome.ALREADY_DONE;
+            return completeWithoutWrites(claim, Outcome.ALREADY_DONE);
         }
         Optional<String> text = evidence.findText(userId, evidenceId);
         if (text.isEmpty()) {
-            return Outcome.NO_TEXT;
+            return completeWithoutWrites(claim, Outcome.NO_TEXT);
         }
         // Consent again, right before the text leaves for the AI: the user may have revoked it
         // since the receipt was saved. Each source has its own consent: an email from Gmail needs
@@ -93,11 +104,11 @@ public class DiscoveryService {
                 ? consents.isActive(userId, consentSource, ReceiptService.CONSENT_PURPOSE)
                 : consents.isActiveForProvider(userId, consentSource, ReceiptService.CONSENT_PURPOSE, provider);
         if (!consentActive) {
-            transaction.executeWithoutResult(tx -> {
+            boolean committed = completeClaim(claim, () -> {
                 evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, null);
                 evidence.markMessageOutcome(userId, evidenceId, "FAILED");
             });
-            return Outcome.CONSENT_MISSING;
+            return committed ? Outcome.CONSENT_MISSING : Outcome.CLAIM_LOST;
         }
 
         String requestId = UUID.randomUUID().toString();
@@ -105,13 +116,13 @@ public class DiscoveryService {
                 fromEmail ? EMAIL_SOURCE : "PASTED_TEXT", text.get()));
 
         if (ExtractionResponse.ABSTAINED.equals(response.status())) {
-            transaction.executeWithoutResult(tx -> {
+            boolean committed = completeClaim(claim, () -> {
                 agentRuns.insertDiscoveryRun(userId, requestId, response.agent(), "ABSTAINED",
                         safeReason(response.abstentionReason()), evidenceId);
                 evidence.markStatus(userId, evidenceId, ReceiptStatus.INVALID, version(response));
                 evidence.markMessageOutcome(userId, evidenceId, "NOT_BILLING");
             });
-            return Outcome.ABSTAINED;
+            return committed ? Outcome.ABSTAINED : Outcome.CLAIM_LOST;
         }
         if (!ExtractionResponse.COMPLETED.equals(response.status())) {
             throw new DiscoveryUnavailableException("AI_UNKNOWN_STATUS");
@@ -124,14 +135,29 @@ public class DiscoveryService {
                 ? ReceiptStatus.NEEDS_REVIEW
                 : ReceiptStatus.EXTRACTED;
 
-        transaction.executeWithoutResult(tx -> {
+        boolean committed = completeClaim(claim, () -> {
             UUID runId = agentRuns.insertDiscoveryRun(userId, requestId, response.agent(), "SUCCEEDED", null, evidenceId);
             candidates.insert(userId, evidenceId, checked, version(response),
                     response.agent() == null ? null : response.agent().modelId(), runId);
             evidence.markStatus(userId, evidenceId, newStatus, version(response));
             evidence.markMessageOutcome(userId, evidenceId, "CANDIDATE_CREATED");
         });
-        return Outcome.CANDIDATE_CREATED;
+        return committed ? Outcome.CANDIDATE_CREATED : Outcome.CLAIM_LOST;
+    }
+
+    private Outcome completeWithoutWrites(OutboxEvent claim, Outcome outcome) {
+        return claim == null || outbox.markProcessed(claim) ? outcome : Outcome.CLAIM_LOST;
+    }
+
+    private boolean completeClaim(OutboxEvent claim, Runnable writes) {
+        Boolean committed = transaction.execute(tx -> {
+            if (claim != null && !outbox.markProcessed(claim)) {
+                return false;
+            }
+            writes.run();
+            return true;
+        });
+        return Boolean.TRUE.equals(committed);
     }
 
     private static String version(ExtractionResponse response) {

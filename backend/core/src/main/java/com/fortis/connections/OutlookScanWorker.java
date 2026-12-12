@@ -50,7 +50,9 @@ public class OutlookScanWorker {
             UUID userId = UUID.fromString(String.valueOf(event.payload().get("userId")));
             UUID connectionId = UUID.fromString(String.valueOf(event.payload().get("connectionId")));
             OutlookScanService.Outcome outcome = scans.scan(userId, connectionId, "MANUAL");
-            outbox.markProcessed(event.id());
+            if (!outbox.markProcessed(event)) {
+                return;
+            }
             log.info("outlook scan event={} connection={} outcome={}", event.id(), connectionId, outcome);
         } catch (OutlookScanService.ScanUnavailable e) {
             retry(event, e.code(), e.retryAfter());
@@ -63,7 +65,9 @@ public class OutlookScanWorker {
     private void retry(OutboxEvent event, String code, Duration retryAfter) {
         int attempt = event.retryCount() + 1;
         if (attempt >= MAX_ATTEMPTS) {
-            outbox.giveUp(event.id(), code);
+            if (!outbox.giveUp(event, code)) {
+                return;
+            }
             log.warn("outlook scan event={} attempt {} failed with {} (gave up)", event.id(), attempt, code);
             return;
         }
@@ -71,7 +75,9 @@ public class OutlookScanWorker {
         if (retryAfter != null && retryAfter.compareTo(backoff) > 0) {
             backoff = retryAfter;
         }
-        outbox.markFailed(event.id(), code, clock.instant().plus(backoff));
+        if (!outbox.markFailed(event, code, clock.instant().plus(backoff))) {
+            return;
+        }
         log.warn("outlook scan event={} attempt {} failed with {}", event.id(), attempt, code);
     }
 }

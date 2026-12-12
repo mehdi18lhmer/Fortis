@@ -82,13 +82,17 @@ public class NewsWorker {
         try {
             checkId = UUID.fromString(String.valueOf(event.payload().get("checkId")));
         } catch (IllegalArgumentException e) {
-            outbox.markProcessed(event.id());
+            if (!outbox.markProcessed(event)) {
+                return;
+            }
             reports.failed(event, "BAD_PAYLOAD");
             return;
         }
         var check = news.find(checkId).filter(NewsRepository.Check::queued);
         if (check.isEmpty()) {
-            outbox.markProcessed(event.id()); // already finished
+            if (!outbox.markProcessed(event)) {
+                return;
+            }
             reports.succeeded(event, "ALREADY_DONE");
             return;
         }
@@ -99,14 +103,29 @@ public class NewsWorker {
         } catch (AiServiceException e) {
             boolean refused = "AI_HTTP_422".equals(e.code());
             Duration quota = ResearchWorker.quotaWait(e);
-            boolean gaveUp = refused
-                    || ResearchWorker.retryLater(outbox, event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF, quota, clock);
-            if (gaveUp) {
+            JdbcOutbox.FailureResult failure;
+            if (refused) {
+                Boolean committed = transaction.execute(tx -> {
+                    if (!outbox.markProcessed(event)) {
+                        return false;
+                    }
+                    news.finish(checkId, "FAILED", 0, null, e.code(), clock.instant());
+                    return true;
+                });
+                if (!Boolean.TRUE.equals(committed)) {
+                    return;
+                }
+                failure = JdbcOutbox.FailureResult.GAVE_UP;
+            } else {
+                failure = ResearchWorker.retryLater(outbox, event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF, quota, clock);
+                if (failure == JdbcOutbox.FailureResult.CLAIM_LOST) {
+                    return;
+                }
+            }
+            boolean gaveUp = failure == JdbcOutbox.FailureResult.GAVE_UP;
+            if (gaveUp && !refused) {
                 transaction.executeWithoutResult(tx -> {
                     news.finish(checkId, "FAILED", 0, null, e.code(), clock.instant());
-                    if (refused) {
-                        outbox.markProcessed(event.id());
-                    }
                 });
             }
             reports.attemptFailed(event, e.code(), gaveUp);
@@ -127,7 +146,10 @@ public class NewsWorker {
         LocalDate oldest = now.minus(maxAge).atOffset(ZoneOffset.UTC).toLocalDate();
         int[] stored = {0};
         int[] skipped = {0};
-        transaction.executeWithoutResult(tx -> {
+        Boolean committed = transaction.execute(tx -> {
+            if (!outbox.markProcessed(event)) {
+                return false;
+            }
             for (NewsResponse.Item item : response.items()) {
                 LocalDate published = storable(item, oldest, today);
                 if (published == null) {
@@ -140,8 +162,11 @@ public class NewsWorker {
             if (response.agent() != null) {
                 news.insertAgentRun(check.id(), response.agent(), response.searches(), "SUCCEEDED");
             }
-            outbox.markProcessed(event.id());
+            return true;
         });
+        if (!Boolean.TRUE.equals(committed)) {
+            return;
+        }
         String status = stored[0] > 0 ? "COMPLETED" : "NO_FINDINGS";
         reports.succeeded(event, status);
         log.info("news check={} provider={} status={} items={} skipped={}", check.id(), check.provider(), status, stored[0],

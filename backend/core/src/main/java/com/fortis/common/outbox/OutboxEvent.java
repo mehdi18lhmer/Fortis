@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * One row of the outbox_events table (database/migrations V6 + V8): "some work to do later".
+ * One claimed row of the outbox_events table (database/migrations V6, V8 and V23): "some work to do later".
  *
  * @param id              server id of the row
  * @param idempotencyKey  stable key chosen by the producer; the table refuses a second row with
@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param aggregateId     the main thing the event is about, e.g. the evidence id
  * @param payload         small JSON object with the ids the worker needs — NEVER raw receipt text
  * @param payloadVersion  version of the payload shape, so old rows can still be read after a change
+ * @param claimToken      unique token for this worker's current lease
  * @param retryCount      how many times processing already failed
  */
 public record OutboxEvent(
@@ -22,6 +23,7 @@ public record OutboxEvent(
         UUID aggregateId,
         Map<String, Object> payload,
         int payloadVersion,
+        UUID claimToken,
         int retryCount) {
 
     /** Event type names, in one place so a typo cannot create a new, never-processed type. */

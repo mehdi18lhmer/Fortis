@@ -13,9 +13,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.Clock;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,10 +28,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.fortis.common.outbox.JdbcOutbox;
+import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.ingestion.ReceiptRequest;
 import com.fortis.ingestion.ReceiptService;
 import com.fortis.support.IntegrationTest;
 import com.fortis.support.TestUsers;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * STEP 3 — Receipt -> outbox -> worker -> (mocked) Discovery Agent -> candidate, on real PostgreSQL.
@@ -52,6 +60,12 @@ class DiscoveryWorkerIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private Clock clock;
 
     private UUID user;
 
@@ -149,6 +163,50 @@ class DiscoveryWorkerIntegrationTest {
         assertThat(((java.sql.Timestamp) event.get("available_at")).toInstant()).isAfter(Instant.now());
         assertThat(evidenceRow(evidenceId)).containsEntry("status", "RECEIVED"); // untouched, safe
         assertThat(worker.processDue()).isZero(); // not due again yet (backoff)
+    }
+
+    @Test
+    void anExpiredWorkerCannotOverwriteTheReclaimedResultOrScheduleAnotherRetry() {
+        UUID evidenceId = receipts.receive(user, new ReceiptRequest("key-" + UUID.randomUUID(), CANVA_RECEIPT)).receipt().id();
+        JdbcOutbox workerA = new JdbcOutbox(jdbc, json, clock);
+        JdbcOutbox workerB = new JdbcOutbox(jdbc, json, clock);
+        OutboxEvent claimA = workerA.claimDue(OutboxEvent.EventTypes.EVIDENCE_RECEIVED, 1, Duration.ofMinutes(2)).get(0);
+        jdbc.sql("UPDATE outbox_events SET available_at = :expired WHERE id = :id")
+                .param("expired", clock.instant().minusSeconds(1).atOffset(ZoneOffset.UTC))
+                .param("id", claimA.id())
+                .update();
+
+        AtomicInteger calls = new AtomicInteger();
+        when(client.extract(any())).thenAnswer(invocation -> {
+            if (calls.getAndIncrement() == 0) {
+                OutboxEvent claimB = workerB.claimDue(OutboxEvent.EventTypes.EVIDENCE_RECEIVED, 1, Duration.ofMinutes(2)).get(0);
+                assertThat(claimB.claimToken()).isNotEqualTo(claimA.claimToken());
+                assertThat(discovery.process(user, evidenceId, claimB)).isEqualTo(DiscoveryService.Outcome.CANDIDATE_CREATED);
+                return abstained("NOT_A_SUBSCRIPTION_RECEIPT");
+            }
+            return completed(canvaFields());
+        });
+
+        assertThat(discovery.process(user, evidenceId, claimA)).isEqualTo(DiscoveryService.Outcome.CLAIM_LOST);
+        assertThat(workerA.failWithBackoff(claimA, "STALE_WORKER", DiscoveryWorker.MAX_ATTEMPTS,
+                DiscoveryWorker.FIRST_BACKOFF)).isEqualTo(JdbcOutbox.FailureResult.CLAIM_LOST);
+
+        assertThat(evidenceRow(evidenceId)).containsEntry("status", "EXTRACTED");
+        var candidate = jdbc.sql("""
+                        SELECT quality, proposed_fields_json->>'merchant' AS merchant
+                          FROM discovery_candidates WHERE evidence_id = :e""")
+                .param("e", evidenceId).query().singleRow();
+        assertThat(candidate).containsEntry("quality", "COMPLETE").containsEntry("merchant", "Canva");
+        assertThat(jdbc.sql("SELECT count(*) FROM agent_runs WHERE input_evidence_id = :e")
+                .param("e", evidenceId).query(Integer.class).single()).isEqualTo(1);
+
+        var event = jdbc.sql("""
+                        SELECT retry_count, error_status, processed_at, claim_token
+                          FROM outbox_events WHERE id = :id""")
+                .param("id", claimA.id()).query().singleRow();
+        assertThat(event).containsEntry("retry_count", 0).containsEntry("error_status", null);
+        assertThat(event.get("processed_at")).isNotNull();
+        assertThat(event.get("claim_token")).isNull();
     }
 
     @Test
