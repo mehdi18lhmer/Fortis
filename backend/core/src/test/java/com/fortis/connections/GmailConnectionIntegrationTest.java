@@ -383,8 +383,8 @@ class GmailConnectionIntegrationTest {
 
         scanWorker.processDue();
 
-        var run = jdbc.sql("SELECT status, error_code FROM email_scan_runs WHERE user_id = :u").param("u", user).query().singleRow();
-        assertThat(run).containsEntry("status", "CANCELLED").containsEntry("error_code", "CONSENT_MISSING");
+        assertThat(jdbc.sql("SELECT status FROM connections WHERE user_id=:u").param("u",user).query(String.class).single()).isEqualTo("REVOKED");
+        assertThat(jdbc.sql("SELECT count(*) FROM email_scan_runs WHERE user_id=:u AND status='RUNNING'").param("u",user).query(Integer.class).single()).isZero();
     }
 
     @Test

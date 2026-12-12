@@ -23,4 +23,5 @@ psql "${psql_args[@]}" -q -f "$database_dir/seeds/test_data.sql"
 psql "${psql_args[@]}" -q -f "$database_dir/tests/seed_rerun_test.sql"
 psql "${psql_args[@]}" -q -f "$database_dir/tests/constraints_test.sql"
 psql "${psql_args[@]}" -q -f "$database_dir/tests/traceability_test.sql"
-echo 'PASS: fresh migrations, rerunnable seeds, ownership, approvals and traceability'
+psql "${psql_args[@]}" -q -f "$database_dir/tests/v13_regression_test.sql"
+echo 'PASS: fresh migrations, rerunnable seeds, ownership, approvals, traceability and V13 regressions'

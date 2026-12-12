@@ -46,6 +46,7 @@ def full(**overrides) -> dict:
         "currency": {"value": "MAD", "quote": "Total paid: 110.00 MAD"},
         "billing_cycle": {"value": "MONTHLY", "quote": "Canva Pro (monthly)"},
         "renewal_date": {"value": "2026-12-21", "quote": "Next renewal: 2026-12-21"},
+        "charge_date": None,
     }
     payload.update(overrides)
     return payload
@@ -55,7 +56,7 @@ def test_extracts_grounded_fields_with_a_strict_schema():
     groq = FakeGroq(answer(full()))
     result = extract_receipt(RECEIPT, client=groq, model="m")
     assert result.status == "COMPLETED"
-    assert {k: v.value for k, v in result.fields.items()} == {
+    assert {k: v.value for k, v in result.fields.items() if v is not None} == {
         "merchant": "Canva", "plan": "Canva Pro", "amount": "110.00", "currency": "MAD",
         "billing_cycle": "MONTHLY", "renewal_date": "2026-12-21",
     }

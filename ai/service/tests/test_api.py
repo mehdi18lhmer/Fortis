@@ -16,7 +16,7 @@ BODY = {"schema_version": "ai-api-v1", "request_id": "req-1", "source_type": "PA
 
 
 def completed(_text: str) -> DiscoveryResult:
-    fields = {name: None for name in ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date")}
+    fields = {name: None for name in ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date", "charge_date")}
     fields["merchant"] = ExtractedField("Canva", "Canva Pro")
     return DiscoveryResult("COMPLETED", fields, None, "openai/gpt-oss-120b", 12)
 
@@ -40,7 +40,7 @@ def test_extract_returns_the_versioned_contract(client):
     assert body["schema_version"] == "ai-api-v1" and body["request_id"] == "req-1" and body["status"] == "COMPLETED"
     assert body["fields"]["merchant"] == {"value": "Canva", "quote": "Canva Pro"}
     assert body["fields"]["renewal_date"] is None
-    assert body["agent"]["model_id"] == "openai/gpt-oss-120b" and body["agent"]["prompt_version"] == "discovery-prompt-v1"
+    assert body["agent"]["model_id"] == "openai/gpt-oss-120b" and body["agent"]["prompt_version"] == "discovery-prompt-v2"
 
 
 @pytest.mark.parametrize("headers", [{}, {TOKEN_HEADER: "wrong"}])

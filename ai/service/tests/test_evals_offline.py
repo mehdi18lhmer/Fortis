@@ -140,7 +140,7 @@ def test_failed_requests_count_their_stated_fields_as_missed(report):
     assert d16["observed"]["missing"] == ["merchant", "plan", "amount", "currency", "billing_cycle"]
     stated = sum(sum(v is not None for v in c["label"]["fields"].values())
                  for c in datasets.load("discovery")["cases"])
-    assert part["metrics"]["fields"]["recall"]["denominator"] == stated == 157
+    assert part["metrics"]["fields"]["recall"]["denominator"] == stated == 158
 
 
 def test_only_policy_justified_fields_may_be_missing():

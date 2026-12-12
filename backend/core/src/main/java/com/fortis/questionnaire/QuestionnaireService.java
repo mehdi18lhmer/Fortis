@@ -63,6 +63,6 @@ public class QuestionnaireService {
                 "analysis:questionnaire:" + responseId,
                 OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                 userId,
-                Map.of("userId", userId.toString(), "reason", "QUESTIONNAIRE_ANSWERED")));
+                Map.of("userId", userId.toString(), "reason", "QUESTIONNAIRE_ANSWERED"), userId));
     }
 }

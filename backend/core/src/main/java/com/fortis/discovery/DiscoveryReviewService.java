@@ -16,6 +16,7 @@ import com.fortis.ingestion.EvidenceRepository;
 import com.fortis.merchants.MerchantRepository;
 import com.fortis.subscriptions.SubscriptionFields;
 import com.fortis.subscriptions.SubscriptionRepository;
+import com.fortis.subscriptions.SubscriptionChargeRepository;
 
 /**
  * STEP 4 — The user reviews what the Discovery Agent proposed (ARCHITECTURE.md §3.1 step 5,
@@ -31,15 +32,17 @@ public class DiscoveryReviewService {
     private final DiscoveryCandidateRepository candidates;
     private final MerchantRepository merchants;
     private final SubscriptionRepository subscriptions;
+    private final SubscriptionChargeRepository charges;
     private final EvidenceRepository evidence;
     private final Workflows workflows;
     private final Clock clock;
 
     public DiscoveryReviewService(DiscoveryCandidateRepository candidates, MerchantRepository merchants,
-            SubscriptionRepository subscriptions, EvidenceRepository evidence, Workflows workflows, Clock clock) {
+            SubscriptionRepository subscriptions, SubscriptionChargeRepository charges, EvidenceRepository evidence, Workflows workflows, Clock clock) {
         this.candidates = candidates;
         this.merchants = merchants;
         this.subscriptions = subscriptions;
+        this.charges = charges;
         this.evidence = evidence;
         this.workflows = workflows;
         this.clock = clock;
@@ -72,6 +75,8 @@ public class DiscoveryReviewService {
                 })
                 .orElseGet(() -> subscriptions.insert(userId, merchantId, fields, now));
         evidence.linkSubscription(userId, candidate.evidenceId(), subscriptionId);
+        charges.insertConfirmed(userId, subscriptionId, candidate.evidenceId(), merged.get("amount"),
+                merged.get("currency"), merged.get("billing_cycle"), merged.get("charge_date"));
         String status = merged.equals(candidate.fields()) ? DiscoveryCandidate.CONFIRMED : DiscoveryCandidate.CORRECTED;
         candidates.markReviewed(userId, candidate.id(), status, subscriptionId, now);
         requestAnalysis(userId, candidate.evidenceId(), candidate.id(), status);
@@ -90,7 +95,7 @@ public class DiscoveryReviewService {
                 "analysis:candidate-confirmed:" + candidateId,
                 OutboxEvent.EventTypes.ANALYSIS_REQUESTED,
                 userId,
-                Map.of("userId", userId.toString(), "reason", "SUBSCRIPTION_CONFIRMED")));
+                Map.of("userId", userId.toString(), "reason", "SUBSCRIPTION_CONFIRMED"), userId));
     }
 
     /** "This is not a subscription." Same lock + checks as confirm, but nothing is created. */

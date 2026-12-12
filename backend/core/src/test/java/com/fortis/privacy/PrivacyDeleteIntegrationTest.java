@@ -68,7 +68,7 @@ class PrivacyDeleteIntegrationTest {
                         INSERT INTO recommendations (user_id, subscription_id, action, explanation, reason_codes, policy_version, status)
                         VALUES (:u, :s, 'REVIEW', 'Synthetic', '["SYNTHETIC"]', 'value-v1', 'PRESENTED')""")
                 .param("u", owner).param("s", sub).update();
-        jdbc.sql("INSERT INTO connections (user_id, provider, status) VALUES (:u, 'GMAIL', 'ACTIVE')").param("u", owner).update();
+        jdbc.sql("INSERT INTO connections (user_id, provider, status) VALUES (:u, 'GMAIL', 'ERROR')").param("u", owner).update();
         UUID session = jdbc.sql("INSERT INTO chat_sessions (user_id) VALUES (:u) RETURNING id")
                 .param("u", owner).query(UUID.class).single();
         jdbc.sql("INSERT INTO chat_messages (user_id, session_id, role, content) VALUES (:u, :s, 'USER', 'Synthetic question')")

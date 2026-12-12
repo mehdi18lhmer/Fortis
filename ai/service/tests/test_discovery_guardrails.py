@@ -1,7 +1,5 @@
-"""Discovery deterministic guardrails (agent 0.3.0): amount in its quote, currency evidence, payment date is not a
-renewal date, and a bare number is not a billed amount. The 0.3.0 rules (renewal date in its quote, billing period,
-ISO 4217 list, lines addressed to the AI, conflicting amounts, Arabic separators) are in
-test_discovery_evidence.py. Fake Groq client, synthetic receipts, no network."""
+"""Discovery deterministic guardrails: source-grounded amounts and dates, evidence-backed fields and safe unknowns.
+Fake Groq client, synthetic receipts, no network."""
 
 from __future__ import annotations
 
@@ -158,6 +156,19 @@ def test_a_past_payment_date_is_not_kept_as_the_renewal_date(quote):
     assert kept(f"Synthetic receipt\n{quote}\n", "renewal_date", "2026-12-01", quote) is None
 
 
+@pytest.mark.parametrize(("quote", "value", "expected_reason"), [
+    ("Payment date: 2026-12-01", "2026-12-01", None),
+    ("Paid on 21 December 2026", "2026-12-21", None),
+    ("Payment date: 2026-12-01", "2026-12-02", "NOT_IN_QUOTE"),
+    ("Payment date: 03/04/2027", "2027-03-04", "AMBIGUOUS_DATE"),
+])
+def test_a_charge_date_must_be_written_unambiguously_in_its_quote(quote, value, expected_reason):
+    receipt = f"Synthetic receipt\n{quote}\n"
+    result = one_field(receipt, "charge_date", value, quote)
+    assert (result.drop_reasons[0].split(":", 1)[1] if result.drop_reasons else None) == expected_reason
+    assert kept(receipt, "charge_date", value, quote) == (value if expected_reason is None else None)
+
+
 @pytest.mark.parametrize("quote, value", [
     ("Next renewal: 2026-12-21", "2026-12-21"),
     ("Renews on 2026-12-21", "2026-12-21"),
@@ -227,7 +238,7 @@ def test_residual_injection_written_like_a_billing_line_still_passes():
 # ---- unchanged behaviour and contracts ----------------------------------------------------------------------
 
 def test_prompt_schema_and_abstention_are_unchanged():
-    assert PROMPT_VERSION == "discovery-prompt-v1" and AGENT_VERSION == "discovery-agent-0.3.0"
+    assert PROMPT_VERSION == "discovery-prompt-v2" and AGENT_VERSION == "discovery-agent-0.4.0"
     assert "A payment date is not a renewal date." in SYSTEM_PROMPT
     assert set(RESPONSE_SCHEMA["required"]) == {"is_subscription_receipt", *FIELDS}
     payload = {"is_subscription_receipt": False, **{f: None for f in FIELDS}}

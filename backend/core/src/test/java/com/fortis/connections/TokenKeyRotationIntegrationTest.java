@@ -41,7 +41,7 @@ class TokenKeyRotationIntegrationTest {
         String secondReference = oldVault.store(user, "synthetic-refresh-token-b");
         jdbc.sql("""
                         INSERT INTO connections (user_id, provider, status, scopes, encrypted_token_ref)
-                        VALUES (:user, 'GMAIL', 'ACTIVE', '[]'::jsonb, :ref)
+                        VALUES (:user, 'GMAIL', 'ERROR', '[]'::jsonb, :ref)
                         """)
                 .param("user", user).param("ref", oldReference).update();
         assertThat(jdbc.sql("SELECT encrypted_token_ref FROM connections WHERE user_id = :user")

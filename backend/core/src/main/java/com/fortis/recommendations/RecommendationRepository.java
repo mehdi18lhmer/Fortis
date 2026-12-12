@@ -90,7 +90,7 @@ public class RecommendationRepository {
      */
     public UUID insertTemplate(UUID userId, UUID subscriptionId, UUID assessmentId, RecommendationDraft draft,
             List<UUID> evidenceIds, String policyVersion, String status, Instant now) {
-        return jdbc.sql("""
+        UUID recommendationId = jdbc.sql("""
                         INSERT INTO recommendations (user_id, subscription_id, assessment_id, action, explanation,
                                                      reason_codes, evidence_refs, requires_user_approval,
                                                      model_version, prompt_version, policy_version, status,
@@ -112,5 +112,17 @@ public class RecommendationRepository {
                 .param("now", now.atOffset(ZoneOffset.UTC))
                 .query(UUID.class)
                 .single();
+        for (UUID evidenceId : evidenceIds.stream().distinct().toList()) {
+            jdbc.sql("""
+                            INSERT INTO recommendation_sources (user_id, recommendation_id, evidence_id)
+                            VALUES (:userId, :recommendationId, :evidenceId)
+                            ON CONFLICT DO NOTHING
+                            """)
+                    .param("userId", userId)
+                    .param("recommendationId", recommendationId)
+                    .param("evidenceId", evidenceId)
+                    .update();
+        }
+        return recommendationId;
     }
 }

@@ -213,7 +213,7 @@ class AnalysisServiceIntegrationTest {
     void theWorkerProcessesAnalysisRequestedEventsAndRetriesFailures() {
         subscription(jdbc, user, RENEWAL, "STATED_ON_EVIDENCE");
         outbox.add(new OutboxEvent.New("analysis:test:" + user, OutboxEvent.EventTypes.ANALYSIS_REQUESTED, user,
-                Map.of("userId", user.toString())));
+                Map.of("userId", user.toString()), user));
         doThrow(new AiServiceException("AI_HTTP_503")).when(client).run(any());
 
         assertThat(worker.processDue()).isEqualTo(1);

@@ -48,14 +48,14 @@ from fortis_ai.agents import discovery_evidence as evidence
 from fortis_ai.config import Settings, get_settings
 
 ROLE = "discovery"
-PROMPT_VERSION = "discovery-prompt-v1"
+PROMPT_VERSION = "discovery-prompt-v2"
 # 0.2.0: stricter deterministic checks (amount in its quote, currency evidence, payment date is not a renewal date).
 # 0.3.0: ISO 4217 allowlist, renewal date written in its quote with renewal evidence, billing period evidence,
 #        lines addressed to the AI, conflicting amounts, Arabic separators not read. Drop reasons are logged as codes.
-# The prompt, schema and wire contract are unchanged.
-AGENT_VERSION = "discovery-agent-0.3.0"
+# 0.4.0: extracts charge_date separately from renewal_date.
+AGENT_VERSION = "discovery-agent-0.4.0"
 
-FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date")
+FIELDS = ("merchant", "plan", "amount", "currency", "billing_cycle", "renewal_date", "charge_date")
 BILLING_CYCLES = ("WEEKLY", "MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL", "BIENNIAL", "IRREGULAR")
 NOT_A_SUBSCRIPTION_RECEIPT = "NOT_A_SUBSCRIPTION_RECEIPT"
 # One Groq call, no SDK retry: the backend reads for 30 s (fortis.ai.timeout) and its DiscoveryWorker retries a failed
@@ -79,6 +79,7 @@ SYSTEM_PROMPT = "\n".join(
         "- currency: the ISO 4217 code (e.g. MAD, EUR, USD). Use it only if the receipt shows the currency (a code, a symbol or a name such as DH or dirham).",
         f"- billing_cycle: one of {', '.join(BILLING_CYCLES)}, only if the receipt states the billing period.",
         "- renewal_date: the next renewal or next billing date as YYYY-MM-DD, only if the receipt states it. A payment date is not a renewal date.",
+        "- charge_date: the date this receipt says the payment was made/charged, as YYYY-MM-DD. Do not use invoice, receipt capture, or next-renewal dates as the charge date.",
         "- is_subscription_receipt: false if this is not a receipt, invoice or notice for a recurring subscription (e.g. a one-off purchase, a shipping notice, a newsletter).",
         "- Renewal wording alone does not prove that a payment was completed; do not claim it was.",
     )
@@ -236,14 +237,16 @@ def _problem(name: str, value: str, quote: str, text: str) -> str | None:
         if v not in BILLING_CYCLES:
             return "MALFORMED"
         return None if evidence.period_is_evidenced(v, quote) else "NO_PERIOD_EVIDENCE"
-    if name == "renewal_date":
+    if name in ("renewal_date", "charge_date"):
         try:
             day = date.fromisoformat(v)
         except ValueError:
             return "MALFORMED"
         if len(v) != 10:
             return "MALFORMED"
-        return evidence.renewal_date_problem(day, quote)
+        if name == "renewal_date":
+            return evidence.renewal_date_problem(day, quote)
+        return evidence.date_in_quote_problem(day, quote)
     return "MALFORMED"
 
 

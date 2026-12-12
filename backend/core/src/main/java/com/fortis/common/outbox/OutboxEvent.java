@@ -47,6 +47,13 @@ public record OutboxEvent(
     }
 
     /** What a producer passes to Outbox.add(): the row before the database gives it an id. */
-    public record New(String idempotencyKey, String eventType, UUID aggregateId, Map<String, Object> payload) {
+    public record New(String idempotencyKey, String eventType, UUID aggregateId, Map<String, Object> payload, UUID userId) {
+        public New(String key, String type, UUID aggregate, Map<String,Object> payload) {
+            this(key,type,aggregate,payload,owner(payload));
+        }
+        private static UUID owner(Map<String,Object> payload) {
+            Object raw=payload.getOrDefault("userId",payload.get("user_id"));
+            return raw==null?null:UUID.fromString(raw.toString());
+        }
     }
 }

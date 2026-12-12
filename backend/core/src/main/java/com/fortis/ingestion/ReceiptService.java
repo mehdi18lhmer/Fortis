@@ -130,7 +130,7 @@ public class ReceiptService {
                     OutboxEvent.EventTypes.EVIDENCE_RECEIVED,
                     stored.id(),
                     // Only ids in the payload — never the receipt text (personal data).
-                    Map.of("evidenceId", stored.id().toString(), "userId", userId.toString())));
+                    Map.of("evidenceId", stored.id().toString(), "userId", userId.toString()), userId));
             return new IntakeResult(stored, true);
         }
         if (stored.contentSha256().equals(candidate.contentSha256())) {

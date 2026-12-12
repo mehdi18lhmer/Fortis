@@ -127,7 +127,7 @@ class PrivacyExportIntegrationTest {
     void secretsAndInternalReferencesAreLeftOut() throws Exception {
         jdbc.sql("""
                         INSERT INTO connections (user_id, provider, provider_account_id, status, encrypted_token_ref, sync_cursor)
-                        VALUES (:u, 'GMAIL', 'synthetic-account', 'ACTIVE', 'vault://secret-token-ref', 'cursor-123')""")
+                        VALUES (:u, 'GMAIL', 'synthetic-account', 'ERROR', 'vault://secret-token-ref', 'cursor-123')""")
                 .param("u", user).update();
 
         JsonNode export = export(user);

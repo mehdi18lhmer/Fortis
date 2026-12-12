@@ -85,7 +85,8 @@ public class ExtractionValidator {
         List<String> unknownFields = DiscoveryFields.ALL.stream().filter(name -> !fields.containsKey(name)).toList();
         Quality quality = Quality.AMBIGUOUS;
         if (fields.containsKey(DiscoveryFields.MERCHANT)) {
-            quality = unknownFields.isEmpty() ? Quality.COMPLETE : Quality.PARTIAL;
+            quality = DiscoveryFields.CORE_FIELDS.stream().allMatch(fields::containsKey)
+                    ? Quality.COMPLETE : Quality.PARTIAL;
         }
         return new ValidatedExtraction(fields, quotes, unknownFields, quality);
     }
@@ -123,6 +124,7 @@ public class ExtractionValidator {
             // UNKNOWN is a valid database value but it tells us nothing: treat it as unknown.
             case DiscoveryFields.BILLING_CYCLE -> DiscoveryFields.BILLING_CYCLES.contains(v) && !"UNKNOWN".equals(v);
             case DiscoveryFields.RENEWAL_DATE -> isIsoDate(v);
+            case DiscoveryFields.CHARGE_DATE -> isIsoDate(v);
             default -> false; // a field we do not know is never accepted
         };
     }

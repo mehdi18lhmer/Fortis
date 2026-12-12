@@ -102,8 +102,8 @@ public class ConnectionRepository {
             String tokenRef, Instant now) {
         return jdbc.sql("""
                         INSERT INTO connections (user_id, provider, provider_account_id, provider_account_label, status,
-                                                 scopes, encrypted_token_ref, created_at)
-                        VALUES (:u, :p, :a, :label, 'ACTIVE', CAST(:s AS jsonb), :t, :now) RETURNING id""")
+                                                 scopes, encrypted_token_ref, created_at, consent_id)
+                        VALUES (:u, :p, :a, :label, 'ACTIVE', CAST(:s AS jsonb), :t, :now, (SELECT id FROM consents WHERE user_id=:u AND source_type='EMAIL_RECEIPT' AND purpose='DISCOVERY' AND revoked_at IS NULL AND COALESCE(scope_json->>'provider','GMAIL')=:p LIMIT 1)) RETURNING id""")
                 .param("u", userId).param("p", provider).param("a", accountId).param("label", accountLabel)
                 .param("s", json.writeValueAsString(scopes))
                 .param("t", tokenRef).param("now", ts(now)).query(UUID.class).single();
@@ -114,7 +114,8 @@ public class ConnectionRepository {
                         UPDATE connections
                            SET provider_account_id = :a, provider_account_label = :label, status = 'ACTIVE',
                                scopes = CAST(:s AS jsonb),
-                               encrypted_token_ref = :t, revoked_at = NULL, sync_cursor = NULL, last_sync_at = NULL
+                               encrypted_token_ref = :t, revoked_at = NULL, sync_cursor = NULL, last_sync_at = NULL,
+                               consent_id=(SELECT co.id FROM consents co WHERE co.user_id=:u AND co.source_type='EMAIL_RECEIPT' AND co.purpose='DISCOVERY' AND co.revoked_at IS NULL AND COALESCE(co.scope_json->>'provider','GMAIL')=connections.provider LIMIT 1)
                          WHERE user_id = :u AND id = :id
                         """)
                 .param("u", userId).param("id", id).param("a", accountId).param("label", accountLabel)
@@ -181,8 +182,8 @@ public class ConnectionRepository {
 
     public UUID startScan(UUID userId, UUID connectionId, String trigger, Instant now) {
         return jdbc.sql("""
-                        INSERT INTO email_scan_runs (user_id, connection_id, trigger, status, started_at)
-                        VALUES (:u, :c, :t, 'RUNNING', :now) RETURNING id""")
+                        INSERT INTO email_scan_runs (user_id, connection_id, trigger, status, started_at, consent_id)
+                        VALUES (:u, :c, :t, 'RUNNING', :now, (SELECT consent_id FROM connections WHERE user_id=:u AND id=:c)) RETURNING id""")
                 .param("u", userId).param("c", connectionId).param("t", trigger).param("now", ts(now)).query(UUID.class).single();
     }
 

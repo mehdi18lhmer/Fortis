@@ -21,8 +21,8 @@ END $$;
 DO $$
 DECLARE fixture_table RECORD; current_digest TEXT;
 BEGIN
-    IF (SELECT count(*) FROM fixture_snapshot) <> 30 THEN
-        RAISE EXCEPTION 'FAIL: expected all 30 Fortis tables in the fresh baseline';
+    IF (SELECT count(*) FROM fixture_snapshot) <> (SELECT count(*) FROM pg_tables WHERE schemaname='public') THEN
+        RAISE EXCEPTION 'FAIL: expected a snapshot of every Fortis table';
     END IF;
     FOR fixture_table IN SELECT * FROM fixture_snapshot LOOP
         EXECUTE format('SELECT md5(COALESCE(string_agg(to_jsonb(t)::text, '''' ORDER BY to_jsonb(t)::text), '''')) FROM %I t', fixture_table.table_name)

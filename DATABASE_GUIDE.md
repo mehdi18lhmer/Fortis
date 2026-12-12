@@ -2,9 +2,9 @@
 
 Fortis helps users understand subscriptions from sources they authorize. PostgreSQL keeps the canonical records. Spring Boot checks users, consent, validation and transactions; Python receives authorized inputs and returns analysis. The database does not make payments or cancel subscriptions.
 
-Eight migration files create and harden 30 tables. This branch replaces the earlier initial schema and requires a fresh database. For commands, tests and the migration boundary, use [database/README.md](database/README.md).
+Thirteen ordered migration files create and harden 33 tables. V1–V7 replace the earlier initial schema and require a fresh database; V8–V13 add traceability, renewal provenance, consent enforcement, normalized source links, retention, delivery bookkeeping, case-insensitive email identity, timestamp triggers, and V13 retention/reminder-link corrections. For commands, tests and the migration boundary, use [database/README.md](database/README.md).
 
-## The 30 tables
+## The 33 tables
 
 | Table | What it stores |
 |---|---|
@@ -30,14 +30,17 @@ Eight migration files create and harden 30 tables. This branch replaces the earl
 | `research_findings` | Proposed/verified plan, price, tax and alternative claims with dated sources |
 | `notifications` | Scheduled delivery and deduplication state |
 | `action_approvals` | Explicit decisions linked to an owned recommendation/subscription |
-| `agent_runs` | Agent/model/prompt versions, protected references, inputs and execution outcome |
+| `agent_runs` | Agent/model/prompt/tool versions, protected references, inputs and execution outcome |
 | `outbox_events` | Versioned durable work with stable event keys and retry metadata |
 | `reminders` | Unique logical renewal/trial/price-change reminder occurrences |
 | `email_scan_runs` | Initial/manual/scheduled inbox scans and cursors |
 | `email_message_refs` | Minimal provider message identities and processing outcomes |
 | `discovery_candidates` | Proposed extractions awaiting user confirmation or correction |
 | `chat_sessions` | Owned conversations and retention deadlines |
-| `chat_messages` | Bounded conversation content, called tools and producing-run links |
+| `chat_messages` | Conversation metadata, content references, called tools and producing-run links |
+| `chat_message_contents` | Separated bounded message text with a 90-day default retention deadline |
+| `recommendation_sources` | User-scoped relational citations to evidence and research findings |
+| `chat_message_sources` | User-scoped citations to evidence, research, assessments and recommendations |
 
 The previous `subscription_features`, `classification_predictions` and `service_prices` tables are superseded by analysis/results, deterministic value assessments and research findings under [ADR 0004](docs/adr/0004-four-agents-groq-value-policy.md). There is no custom neural network in V1.
 
@@ -49,13 +52,13 @@ Optional links need care: PostgreSQL skips a composite foreign-key check if any 
 
 ## Receipt to confirmed subscription
 
-1. The backend checks source consent and ownership, then stores evidence and a protected-content reference. Repeated receipt keys are unique per user.
+1. The authenticated backend stores evidence and a protected-content reference. Repeated receipt keys are unique per user. Gmail scans additionally require active EMAIL_RECEIPT/DISCOVERY consent bound to both the connection and scan.
 2. The Discovery Agent proposes extracted fields; the backend saves a `discovery_candidates` row at `PENDING_USER_REVIEW` and records its producing run.
 3. Unknown fields stay unknown. A proposal does not silently become a canonical subscription.
 4. The user confirms/corrects it. One backend transaction stores the review, canonical subscription and any resulting outbox event.
-5. Actual billed amounts belong in `subscription_charges`. Public plan-price findings never overwrite them.
+5. A confirmed receipt creates a `subscription_charges` row only when it contains an explicit amount, currency and payment date; this records the user's confirmed receipt claim, not independent bank settlement. Public plan-price findings never overwrite it. The unique evidence index makes confirmation idempotent.
 
-The schema supports this flow; the current Java receipt repository is in memory. Persistent ingestion and the full workflow still require backend integration.
+The Spring Boot receipt path persists evidence, receipt text, outbox work and discovery proposals in PostgreSQL. Gmail OAuth and inbox scanning remain separate integrations; the schema rejects Gmail scan work without active, bound consent.
 
 ## Usage and the value policy
 
@@ -69,13 +72,17 @@ The Recommendation Agent proposes an allowed suggestion; deterministic validator
 
 An approval targets an owned subscription, recommendation, or both. If both are present, their subscriptions must agree. Pending approvals have no decision/approval time; rejected or expired decisions have only `decided_at`; approved/completed/failed guidance has equal `decided_at` and `approval_at`. Decisions cannot predate creation. Approval records do not execute external actions, and a reported cancellation is not proof of cancellation.
 
-Runs distinguish success, failure, validator rejection, timeout, fallback and abstention. Abstention requires a reason. Agent audit records store protected references rather than private prompts or document bodies. Existing pasted receipt text is isolated in the retention-controlled staging table; external objects need a separately implemented deletion workflow.
+Runs distinguish success, failure, validator rejection, timeout, fallback and abstention. Abstention requires a reason. Agent audit records store protected references rather than private prompts or document bodies. Pasted receipt text and chat text are isolated in retention-controlled tables. The current receipt path stores no external object; any future connector that does must provide a deletion adapter before it is enabled.
 
 ## Research and asynchronous work
 
-`research_findings` begins at `PENDING_VERIFICATION`. A verified finding requires a verification time, source URL, country, retrieval time and expiration; consumers must check freshness. Community findings are context, never billing facts. Verification is an explicit backend workflow.
+`research_findings` begins at `PENDING_VERIFICATION`. A verified finding requires a verification time, source URL, country, retrieval time and expiration; consumers must check freshness. Community findings are context, never billing facts. Verification is an explicit backend workflow. Recommendation citations are also recorded in `recommendation_sources`, with foreign keys to evidence or research rows.
 
-An outbox row is written in the same transaction as its business change. It has an `event_type`, positive `payload_version`, stable producer `idempotency_key`, and safe ID-only payload. A retry reuses that key and version. Workers deliver at least once and use deduplication; restarting a worker must not create another reminder. The detailed event/transaction table lives in [database/README.md](database/README.md#outbox-contract-and-producer-transactions). No worker is installed by these SQL files.
+An outbox row is written in the same transaction as its business change. It has an `event_type`, positive `payload_version`, stable producer `idempotency_key`, safe ID-only payload and `user_id` for account-owned work. Account deletion cascades those events. Reminder events are deferred until `due_at`; the delivery worker checks reminder/subscription state and active `NOTIFICATIONS` consent, then records attempts and sends through `ReminderNotificationSender`. The adapter is not configured, so production delivery requires an approved push/email provider. Terminal events are removed after configurable retention; pending events are never eligible. The detailed event/transaction table lives in [database/README.md](database/README.md#outbox-contract-and-producer-transactions).
+
+V12 normalizes stored email with `lower(trim(email))` and enforces a unique `lower(email)` index. If old accounts collide under that rule, migration stops and asks for explicit account reconciliation; it never merges or deletes them. The current auth fixture uses UUIDs, so email registration/login is not yet present. Every table with `updated_at` uses a PostgreSQL trigger: meaningful row changes set database time; timestamp-only/no-op updates preserve the prior value.
+
+Account deletion is `DELETE /v1/me` (authenticated and target derived only from the principal), with `POST /v1/privacy/delete-request` kept as a backward-compatible alias. It is an idempotent hard delete returning 204; database cascades remove account-owned relational rows and outbox events. No external token vault or object-storage adapter is present to clean up external artifacts.
 
 ## Relationships
 
@@ -94,13 +101,14 @@ flowchart TD
     N --> P[User approval: owned target and decision time]
     S --> M[Unique reminder]
     M --> O[Transactional outbox]
-    O --> W[Worker and notification: future integration]
+    O --> W[Reminder delivery worker]
+    W --> N[Approved push/email adapter required]
 ```
 
-These arrows show the intended workflow, not a claim that all integrations exist. Source-dependent discovery candidates are removed when their source or confirmed subscription is deleted. Other optional audit links are cleared as documented; account deletion removes owned relational records. Queued work and external protected objects require backend cleanup.
+The reminder worker and delivery audit exist; external push/email delivery still requires an approved provider adapter. Source-dependent discovery candidates are removed when their source or confirmed subscription is deleted. Other optional audit links are cleared as documented; account deletion removes owned relational records and outbox events. External protected objects require their own cleanup adapter.
 
 ## Testing and fixtures
 
-Run `PGDATABASE=fortis_test bash database/tests/run_tests.sh` against a fresh disposable database. It applies V1–V8, loads the seed twice, compares all fixture contents, and checks ownership, approvals, snapshots, proposals, deduplication, unknown/zero usage, finite money and deletion. The suite is verified on PostgreSQL 17.
+Run `PGDATABASE=fortis_test bash database/tests/run_tests.sh` against a fresh disposable database. It applies V1–V13, loads the seed twice, compares all fixture contents, and checks ownership, approvals, snapshots, proposals, deduplication, unknown/zero usage, finite money, deletion, and V13 constraints. `database/tests/v13_upgrade_test.sh` separately requires an empty disposable database, applies V1–V10, inserts legacy chat rows, then checks V11–V13 upgrade behavior. The suite targets PostgreSQL 17.
 
 Fixtures use synthetic names, reserved `.test` emails, protected fixture references and illustrative outputs. `ON CONFLICT DO NOTHING` prevents duplicate insertion and preserves existing values; it does not refresh fixtures after they change. Use a new disposable database to test a new fixture definition.

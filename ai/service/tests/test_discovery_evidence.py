@@ -430,7 +430,7 @@ def test_the_api_logs_reason_codes_but_no_receipt_content(monkeypatch, caplog):
     body = response.json()
     assert body["status"] == "COMPLETED" and body["fields"]["amount"] is None
     assert set(body) == {"schema_version", "request_id", "status", "fields", "abstention_reason", "agent"}
-    assert body["agent"]["agent_version"] == "discovery-agent-0.3.0"
+    assert body["agent"]["agent_version"] == "discovery-agent-0.4.0"
     logged = "\n".join(r.getMessage() for r in caplog.records if "discovery request_id=req-o1" in r.getMessage())
     assert "reasons=amount:INSTRUCTION_TO_AI" in logged
     for content in ("Canva", "0.00", "MAD", "assistant", "report"):

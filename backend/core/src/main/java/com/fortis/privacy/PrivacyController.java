@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -78,4 +79,10 @@ public class PrivacyController {
     public PrivacyService.Erasure deleteEverything(@Valid @RequestBody DeleteRequest request) {
         return privacy.erase(currentUser.id());
     }
+    @DeleteMapping("/v1/me")
+    public ResponseEntity<Void> deleteCurrentAccount() {
+        privacy.erase(currentUser.id());
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
 }

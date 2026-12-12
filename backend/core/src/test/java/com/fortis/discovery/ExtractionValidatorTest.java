@@ -49,7 +49,7 @@ class ExtractionValidatorTest {
         var result = validator.validate(good(), RECEIPT);
 
         assertThat(result.quality()).isEqualTo(Quality.COMPLETE);
-        assertThat(result.unknownFields()).isEmpty();
+        assertThat(result.unknownFields()).containsExactly("charge_date");
         assertThat(result.fields()).containsExactly(
                 Map.entry("merchant", "Canva"), Map.entry("plan", "Canva Pro"), Map.entry("amount", "110.00"),
                 Map.entry("currency", "MAD"), Map.entry("billing_cycle", "MONTHLY"), Map.entry("renewal_date", "2026-12-21"));
@@ -64,7 +64,7 @@ class ExtractionValidatorTest {
         var result = validator.validate(proposal, RECEIPT);
 
         assertThat(result.fields()).doesNotContainKey("renewal_date");
-        assertThat(result.unknownFields()).containsExactly("renewal_date");
+        assertThat(result.unknownFields()).containsExactly("renewal_date", "charge_date");
         assertThat(result.quality()).isEqualTo(Quality.PARTIAL);
     }
 
@@ -96,7 +96,7 @@ class ExtractionValidatorTest {
 
         assertThat(result.fields()).doesNotContainKeys("amount", "currency");
         assertThat(result.quotes()).doesNotContainKeys("amount", "currency");
-        assertThat(result.unknownFields()).containsExactly("amount", "currency"); // in field order
+        assertThat(result.unknownFields()).containsExactly("amount", "currency", "charge_date"); // in field order
     }
 
     @Test
@@ -107,7 +107,7 @@ class ExtractionValidatorTest {
         var result = validator.validate(proposal, RECEIPT);
 
         assertThat(result.fields()).doesNotContainKeys("amount", "currency");
-        assertThat(result.unknownFields()).containsExactly("amount", "currency");
+        assertThat(result.unknownFields()).containsExactly("amount", "currency", "charge_date");
     }
 
     @Test
@@ -154,7 +154,7 @@ class ExtractionValidatorTest {
         proposal.put("plan", null);
         proposal.put("renewal_date", f(null, "Next renewal: 2026-12-21"));
         var partial = validator.validate(proposal, RECEIPT);
-        assertThat(partial.unknownFields()).containsExactly("plan", "renewal_date");
+        assertThat(partial.unknownFields()).containsExactly("plan", "renewal_date", "charge_date");
         assertThat(partial.quality()).isEqualTo(Quality.PARTIAL);
 
         var empty = validator.validate(null, RECEIPT);

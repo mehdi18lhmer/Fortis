@@ -82,7 +82,7 @@ class DiscoveryWorkerIntegrationTest {
                 .containsEntry("quality", "COMPLETE")
                 .containsEntry("amount", "110.00")
                 .containsEntry("amount_quote", "Total paid: 110.00 MAD")
-                .containsEntry("unknown", "[]")
+                .containsEntry("unknown", "[\"charge_date\"]")
                 .containsEntry("model_id", "openai/gpt-oss-120b");
 
         var run = jdbc.sql("SELECT agent_role, status, input_evidence_id, latency_ms, agent_version FROM agent_runs WHERE id = :id")
@@ -107,7 +107,7 @@ class DiscoveryWorkerIntegrationTest {
                         SELECT quality, unknown_fields::text AS unknown, (proposed_fields_json->'renewal_date') IS NOT NULL AS has_date
                           FROM discovery_candidates WHERE evidence_id = :e""")
                 .param("e", evidenceId).query().singleRow();
-        assertThat(row).containsEntry("quality", "PARTIAL").containsEntry("unknown", "[\"renewal_date\"]")
+        assertThat(row).containsEntry("quality", "PARTIAL").containsEntry("unknown", "[\"renewal_date\", \"charge_date\"]")
                 .containsEntry("has_date", false);
     }
 
