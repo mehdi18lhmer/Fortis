@@ -529,7 +529,7 @@ The following is a **proposed relational schema**, not a claim that migrations a
 | Table | Essential fields | Purpose |
 |---|---|---|
 | `reminders` | id, user_id, subscription_id, kind, target_date, lead_days, state | Logical reminder occurrence |
-| `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status | Transactional outbox for notifications and other side effects |
+| `outbox_events` | id, event_type, aggregate_id, payload, created_at, retry_count, processed_at, error_status, available_at, claim_token | Transactional outbox for notifications and other side effects. A worker's claim token fences completion/retry writes to its current, unexpired lease; sequential receipt processing claims one event at a time |
 | `workflow_runs` | id, user_id, workflow, definition_version, subject_id, trigger, status, current_step, outcome, started_at, updated_at, finished_at | One orchestrator run (V13, ADR 0008); finished runs deleted after 30 days |
 | `workflow_steps` | id, run_id, position, step, kind, status, job_key, attempts, error_code, outcome, started_at, finished_at | Every step of a run; `job_key` = the outbox idempotency key of the job doing it |
 | `notifications` | id, user_id, type, due_at, sent_at, dedup_key, delivery_status, read_at | Delivery record and user inbox read state |

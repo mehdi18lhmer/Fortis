@@ -37,9 +37,13 @@ public class ReminderDeliveryWorker {
         for (OutboxEvent event : events) {
             try {
                 delivery.deliver(event);
-                outbox.markProcessed(event.id());
+                outbox.markProcessed(event);
             } catch (RuntimeException e) {
-                boolean gaveUp = outbox.failWithBackoff(event, "PUSH_DELIVERY_FAILED", MAX_ATTEMPTS, FIRST_BACKOFF);
+                JdbcOutbox.FailureResult result = outbox.failWithBackoff(event, "PUSH_DELIVERY_FAILED", MAX_ATTEMPTS, FIRST_BACKOFF);
+                if (result == JdbcOutbox.FailureResult.CLAIM_LOST) {
+                    continue;
+                }
+                boolean gaveUp = result == JdbcOutbox.FailureResult.GAVE_UP;
                 if (gaveUp) {
                     delivery.failed(event);
                 }

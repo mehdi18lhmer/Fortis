@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fortis.common.ai.AiServiceException;
 import com.fortis.common.outbox.JdbcOutbox;
+import com.fortis.common.outbox.JdbcOutbox.FailureResult;
 import com.fortis.common.outbox.OutboxEvent;
 import com.fortis.orchestration.JobReports;
 
@@ -82,13 +83,17 @@ public class ResearchWorker {
         try {
             lookupId = UUID.fromString(String.valueOf(event.payload().get("lookupId")));
         } catch (IllegalArgumentException e) {
-            outbox.markProcessed(event.id());
+            if (!outbox.markProcessed(event)) {
+                return;
+            }
             reports.failed(event, "BAD_PAYLOAD");
             return;
         }
         var lookup = repository.find(lookupId).filter(ResearchRepository.Lookup::queued);
         if (lookup.isEmpty()) {
-            outbox.markProcessed(event.id()); // already finished
+            if (!outbox.markProcessed(event)) {
+                return;
+            }
             reports.succeeded(event, "ALREADY_DONE");
             return;
         }
@@ -106,13 +111,29 @@ public class ResearchWorker {
         } catch (AiServiceException e) {
             boolean refused = "AI_HTTP_422".equals(e.code());
             Duration quota = quotaWait(e);
-            boolean gaveUp = refused || retryLater(outbox, event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF, quota, clock);
-            if (gaveUp) {
+            FailureResult failure;
+            if (refused) {
+                Boolean committed = transaction.execute(tx -> {
+                    if (!outbox.markProcessed(event)) {
+                        return false;
+                    }
+                    repository.finish(lookupId, "FAILED", 0, 0, null, e.code(), clock.instant());
+                    return true;
+                });
+                if (!Boolean.TRUE.equals(committed)) {
+                    return;
+                }
+                failure = FailureResult.GAVE_UP;
+            } else {
+                failure = retryLater(outbox, event, e.code(), MAX_ATTEMPTS, FIRST_BACKOFF, quota, clock);
+                if (failure == FailureResult.CLAIM_LOST) {
+                    return;
+                }
+            }
+            boolean gaveUp = failure == FailureResult.GAVE_UP;
+            if (gaveUp && !refused) {
                 transaction.executeWithoutResult(tx -> {
                     repository.finish(lookupId, "FAILED", 0, 0, null, e.code(), clock.instant());
-                    if (refused) {
-                        outbox.markProcessed(event.id());
-                    }
                 });
             }
             reports.attemptFailed(event, e.code(), gaveUp);
@@ -152,9 +173,9 @@ public class ResearchWorker {
      * postponed without counting an attempt, for up to {@link #QUOTA_GIVE_UP_AFTER}; any other failure uses the normal
      * backoff and attempt limit.
      *
-     * @return true if the work is now given up
+     * @return the scheduled outcome, or {@link FailureResult#CLAIM_LOST} if the lease is no longer owned
      */
-    static boolean retryLater(JdbcOutbox outbox, OutboxEvent event, String code, int maxAttempts, Duration firstBackoff,
+    static FailureResult retryLater(JdbcOutbox outbox, OutboxEvent event, String code, int maxAttempts, Duration firstBackoff,
             Duration quota, Clock clock) {
         return quota.isZero()
                 ? outbox.failWithBackoff(event, code, maxAttempts, firstBackoff)
@@ -170,7 +191,10 @@ public class ResearchWorker {
             default -> "NO_FINDINGS";
         };
         int verified = (int) response.findings().stream().filter(TaxLookupResponse.Rate::verified).count();
-        transaction.executeWithoutResult(tx -> {
+        Boolean committed = transaction.execute(tx -> {
+            if (!outbox.markProcessed(event)) {
+                return false;
+            }
             for (TaxLookupResponse.Rate r : response.findings()) {
                 repository.insertTaxFinding(lookupId, lookup.country(), r, response.domainsVersion(), now,
                         now.plus(vat.freshness()));
@@ -179,8 +203,11 @@ public class ResearchWorker {
             if (response.agent() != null) {
                 repository.insertAgentRun(lookupId, response.agent(), response.searches(), "SUCCEEDED");
             }
-            outbox.markProcessed(event.id());
+            return true;
         });
+        if (!Boolean.TRUE.equals(committed)) {
+            return;
+        }
         reports.succeeded(event, status);
         log.info("research lookup={} VAT country={} status={} rates={} verified={}", lookupId, lookup.country(), status,
                 response.findings().size(), verified);
@@ -194,7 +221,10 @@ public class ResearchWorker {
             default -> "NO_FINDINGS";
         };
         int verified = (int) response.findings().stream().filter(LookupResponse.Finding::verified).count();
-        transaction.executeWithoutResult(tx -> {
+        Boolean committed = transaction.execute(tx -> {
+            if (!outbox.markProcessed(event)) {
+                return false;
+            }
             for (LookupResponse.Finding f : response.findings()) {
                 repository.insertFinding(lookupId, lookup.provider(), lookup.country(), f, response.domainsVersion(), now,
                         now.plus(freshness));
@@ -207,8 +237,11 @@ public class ResearchWorker {
             if (response.agent() != null) {
                 repository.insertAgentRun(lookupId, response.agent(), response.searches(), "SUCCEEDED");
             }
-            outbox.markProcessed(event.id());
+            return true;
         });
+        if (!Boolean.TRUE.equals(committed)) {
+            return;
+        }
         reports.succeeded(event, status);
         log.info("research lookup={} provider={} status={} findings={} verified={}", lookupId, lookup.provider(), status,
                 response.findings().size(), verified);

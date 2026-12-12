@@ -16,8 +16,8 @@ import com.fortis.orchestration.JobReports;
  * STEP 3 — The background worker that empties the outbox (ARCHITECTURE.md §5, §20 "transactional
  * outbox + scheduled/worker processing first").
  *
- * Every few seconds (fortis.workers.poll-interval) Spring calls poll(). It claims up to
- * BATCH due EVIDENCE_RECEIVED events and, for each one, asks DiscoveryService to process it.
+ * Every few seconds (fortis.workers.poll-interval) Spring calls poll(). It claims one due
+ * EVIDENCE_RECEIVED event at a time, up to BATCH per poll, and asks DiscoveryService to process it.
  *
  * Failures are normal (Python restarting, Groq rate limit, network). So:
  *   success            -> markProcessed (done forever)
@@ -54,20 +54,29 @@ public class DiscoveryWorker {
 
     /** Processes one batch. @return how many events were claimed. */
     public int processDue() {
-        var events = outbox.claimDue(OutboxEvent.EventTypes.EVIDENCE_RECEIVED, BATCH, LEASE);
-        for (OutboxEvent event : events) {
-            handle(event);
+        int claimed = 0;
+        while (claimed < BATCH) {
+            var events = outbox.claimDue(OutboxEvent.EventTypes.EVIDENCE_RECEIVED, 1, LEASE);
+            if (events.isEmpty()) {
+                break;
+            }
+            claimed++;
+            if (!handle(events.get(0))) {
+                break;
+            }
         }
-        return events.size();
+        return claimed;
     }
 
-    private void handle(OutboxEvent event) {
+    private boolean handle(OutboxEvent event) {
         reports.started(event);
         try {
             UUID userId = UUID.fromString(String.valueOf(event.payload().get("userId")));
             UUID evidenceId = UUID.fromString(String.valueOf(event.payload().get("evidenceId")));
-            DiscoveryService.Outcome outcome = discovery.process(userId, evidenceId);
-            outbox.markProcessed(event.id());
+            DiscoveryService.Outcome outcome = discovery.process(userId, evidenceId, event);
+            if (outcome == DiscoveryService.Outcome.CLAIM_LOST) {
+                return false;
+            }
             switch (outcome) {
                 case CANDIDATE_CREATED -> reports.succeeded(event, outcome.name()); // next: the user reviews it
                 case ALREADY_DONE -> { } // a redelivery: the first delivery already reported
@@ -76,22 +85,28 @@ public class DiscoveryWorker {
             }
             // Log ids and codes only — never receipt text or extracted values (§13 logging rule).
             log.info("discovery event={} evidence={} outcome={}", event.id(), evidenceId, outcome);
+            return true;
         } catch (DiscoveryUnavailableException e) {
-            retryOrGiveUp(event, e.code());
+            return retryOrGiveUp(event, e.code());
         } catch (RuntimeException e) {
             // Unexpected bug: log the exception TYPE only; its message could contain data.
             log.error("discovery event={} failed with {}", event.id(), e.getClass().getName());
-            retryOrGiveUp(event, "UNEXPECTED_ERROR");
+            return retryOrGiveUp(event, "UNEXPECTED_ERROR");
         }
     }
 
-    private void retryOrGiveUp(OutboxEvent event, String code) {
-        boolean gaveUp = outbox.failWithBackoff(event, code, MAX_ATTEMPTS, FIRST_BACKOFF);
+    private boolean retryOrGiveUp(OutboxEvent event, String code) {
+        JdbcOutbox.FailureResult result = outbox.failWithBackoff(event, code, MAX_ATTEMPTS, FIRST_BACKOFF);
+        if (result == JdbcOutbox.FailureResult.CLAIM_LOST) {
+            return false;
+        }
+        boolean gaveUp = result == JdbcOutbox.FailureResult.GAVE_UP;
         reports.attemptFailed(event, code, gaveUp);
         if (gaveUp) {
             log.warn("discovery event={} gave up after {} attempts, last error {}", event.id(), event.retryCount() + 1, code);
         } else {
             log.warn("discovery event={} attempt {} failed with {}", event.id(), event.retryCount() + 1, code);
         }
+        return true;
     }
 }

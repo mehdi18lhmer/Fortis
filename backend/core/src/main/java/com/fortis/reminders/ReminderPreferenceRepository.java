@@ -69,7 +69,7 @@ public class ReminderPreferenceRepository {
                 .update();
         jdbc.sql("""
                         UPDATE outbox_events o
-                           SET processed_at = :now, error_status = 'REMINDER_CANCELLED'
+                           SET processed_at = :now, error_status = 'REMINDER_CANCELLED', claim_token = NULL
                           FROM reminders r
                          WHERE r.outbox_event_id = o.id AND r.user_id = :userId
                            AND r.kind = 'RENEWAL' AND r.state = 'CANCELLED'

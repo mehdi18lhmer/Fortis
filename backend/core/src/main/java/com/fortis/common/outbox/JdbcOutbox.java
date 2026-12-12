@@ -26,6 +26,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Repository
 public class JdbcOutbox implements Outbox {
 
+    public enum FailureResult {
+        RETRIED,
+        GAVE_UP,
+        CLAIM_LOST
+    }
+
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {
     };
 
@@ -79,7 +85,7 @@ public class JdbcOutbox implements Outbox {
     }
 
     /**
-     * Takes up to {@code limit} due events of one type for this worker, using a LEASE.
+     * Takes up to {@code limit} due events of one type for this worker, using a lease and a unique claim token.
      *
      * Why a lease and not "SELECT ... FOR UPDATE" kept open during the work?
      *   The work is an HTTP call that can take seconds. Holding a database transaction (and its
@@ -95,7 +101,7 @@ public class JdbcOutbox implements Outbox {
         OffsetDateTime now = utcNow();
         return jdbc.sql("""
                         UPDATE outbox_events
-                           SET available_at = :leaseUntil
+                           SET available_at = :leaseUntil, claim_token = gen_random_uuid()
                          WHERE id IN (
                                SELECT id FROM outbox_events
                                 WHERE processed_at IS NULL
@@ -105,7 +111,7 @@ public class JdbcOutbox implements Outbox {
                                 LIMIT :limit
                                 FOR UPDATE SKIP LOCKED)
                         RETURNING id, idempotency_key, event_type, aggregate_id, payload::text AS payload,
-                                  payload_version, retry_count
+                                  payload_version, claim_token, retry_count
                         """)
                 .param("leaseUntil", now.plus(lease))
                 .param("type", eventType)
@@ -116,11 +122,17 @@ public class JdbcOutbox implements Outbox {
     }
 
     /** The work succeeded: this event is done forever. */
-    public void markProcessed(UUID id) {
-        jdbc.sql("UPDATE outbox_events SET processed_at = :now, error_status = NULL WHERE id = :id")
-                .param("now", utcNow())
-                .param("id", id)
-                .update();
+    public boolean markProcessed(OutboxEvent event) {
+        OffsetDateTime now = utcNow();
+        return jdbc.sql("""
+                        UPDATE outbox_events
+                           SET processed_at = :now, error_status = NULL, claim_token = NULL
+                         WHERE id = :id AND claim_token = :claimToken AND available_at > :now AND processed_at IS NULL
+                        """)
+                .param("now", now)
+                .param("id", event.id())
+                .param("claimToken", event.claimToken())
+                .update() == 1;
     }
 
     /**
@@ -128,45 +140,52 @@ public class JdbcOutbox implements Outbox {
      * errorStatus is a short CODE like "AI_UNAVAILABLE" — never an exception message, which could
      * contain personal data.
      */
-    public void markFailed(UUID id, String errorStatus, Instant retryAt) {
-        jdbc.sql("""
+    public boolean markFailed(OutboxEvent event, String errorStatus, Instant retryAt) {
+        OffsetDateTime now = utcNow();
+        return jdbc.sql("""
                         UPDATE outbox_events
-                           SET retry_count = retry_count + 1, error_status = :error, available_at = :retryAt
-                         WHERE id = :id
+                           SET retry_count = retry_count + 1, error_status = :error, available_at = :retryAt,
+                               claim_token = NULL
+                         WHERE id = :id AND claim_token = :claimToken AND available_at > :now AND processed_at IS NULL
                         """)
                 .param("error", errorStatus)
                 .param("retryAt", retryAt.atOffset(ZoneOffset.UTC))
-                .param("id", id)
-                .update();
+                .param("id", event.id())
+                .param("claimToken", event.claimToken())
+                .param("now", now)
+                .update() == 1;
     }
 
     /** Too many failures: stop retrying. The row stays (with its error code) for a human to look at. */
-    public void giveUp(UUID id, String errorStatus) {
-        jdbc.sql("""
+    public boolean giveUp(OutboxEvent event, String errorStatus) {
+        OffsetDateTime now = utcNow();
+        return jdbc.sql("""
                         UPDATE outbox_events
-                           SET retry_count = retry_count + 1, error_status = :error, processed_at = :now
-                         WHERE id = :id
+                           SET retry_count = retry_count + 1, error_status = :error, processed_at = :now,
+                               claim_token = NULL
+                         WHERE id = :id AND claim_token = :claimToken AND available_at > :now AND processed_at IS NULL
                         """)
                 .param("error", errorStatus)
-                .param("now", utcNow())
-                .param("id", id)
-                .update();
+                .param("now", now)
+                .param("id", event.id())
+                .param("claimToken", event.claimToken())
+                .update() == 1;
     }
 
     /**
      * Shared retry rule for workers: wait FIRST_BACKOFF, then twice as long each time
      * (30 s, 60 s, 120 s …), and give up after {@code maxAttempts} failures.
      *
-     * @return true if this was the last attempt (the event is now given up)
+     * @return the update outcome; {@link FailureResult#CLAIM_LOST} means another worker owns or completed the event
      */
-    public boolean failWithBackoff(OutboxEvent event, String code, int maxAttempts, Duration firstBackoff) {
+    public FailureResult failWithBackoff(OutboxEvent event, String code, int maxAttempts, Duration firstBackoff) {
         int attempt = event.retryCount() + 1;
         if (attempt >= maxAttempts) {
-            giveUp(event.id(), code);
-            return true;
+            return giveUp(event, code) ? FailureResult.GAVE_UP : FailureResult.CLAIM_LOST;
         }
-        markFailed(event.id(), code, clock.instant().plus(firstBackoff.multipliedBy(1L << (attempt - 1))));
-        return false;
+        return markFailed(event, code, clock.instant().plus(firstBackoff.multipliedBy(1L << (attempt - 1))))
+                ? FailureResult.RETRIED
+                : FailureResult.CLAIM_LOST;
     }
 
     /**
@@ -175,24 +194,27 @@ public class JdbcOutbox implements Outbox {
      * and counting each wait as an attempt would give up on work that is fine. Bounded by age instead: an event older
      * than {@code giveUpAfter} is given up, so it can never wait forever.
      *
-     * @return true if the event is now given up
+     * @return the update outcome; {@link FailureResult#CLAIM_LOST} means another worker owns or completed the event
      */
-    public boolean postpone(OutboxEvent event, String code, Instant retryAt, Duration giveUpAfter) {
+    public FailureResult postpone(OutboxEvent event, String code, Instant retryAt, Duration giveUpAfter) {
+        OffsetDateTime now = utcNow();
         int updated = jdbc.sql("""
                         UPDATE outbox_events
-                           SET error_status = :error, available_at = :retryAt
-                         WHERE id = :id AND created_at > :oldest
+                           SET error_status = :error, available_at = :retryAt, claim_token = NULL
+                         WHERE id = :id AND claim_token = :claimToken AND available_at > :now
+                           AND processed_at IS NULL AND created_at > :oldest
                         """)
                 .param("error", code)
                 .param("retryAt", retryAt.atOffset(ZoneOffset.UTC))
                 .param("oldest", clock.instant().minus(giveUpAfter).atOffset(ZoneOffset.UTC))
                 .param("id", event.id())
+                .param("claimToken", event.claimToken())
+                .param("now", now)
                 .update();
-        if (updated == 0) {
-            giveUp(event.id(), code);
-            return true;
+        if (updated == 1) {
+            return FailureResult.RETRIED;
         }
-        return false;
+        return giveUp(event, code) ? FailureResult.GAVE_UP : FailureResult.CLAIM_LOST;
     }
 
     private OutboxEvent mapRow(ResultSet rs, int rowNum) throws SQLException {
@@ -203,6 +225,7 @@ public class JdbcOutbox implements Outbox {
                 rs.getObject("aggregate_id", UUID.class),
                 json.readValue(rs.getString("payload"), MAP),
                 rs.getInt("payload_version"),
+                rs.getObject("claim_token", UUID.class),
                 rs.getInt("retry_count"));
     }
 

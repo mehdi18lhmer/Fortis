@@ -61,7 +61,9 @@ public class AnalysisWorker {
         try {
             UUID userId = UUID.fromString(String.valueOf(event.payload().get("userId")));
             AnalysisService.Outcome outcome = analysis.run(userId, "analysis:" + event.id());
-            outbox.markProcessed(event.id());
+            if (!outbox.markProcessed(event)) {
+                return;
+            }
             reports.succeeded(event, outcome.status());
             log.info("analysis event={} outcome={} queued={} cancelled={} assessed={}", event.id(), outcome.status(),
                     outcome.remindersQueued(), outcome.remindersCancelled(), outcome.assessments());
@@ -74,7 +76,11 @@ public class AnalysisWorker {
     }
 
     private void retry(OutboxEvent event, String code) {
-        boolean gaveUp = outbox.failWithBackoff(event, code, MAX_ATTEMPTS, FIRST_BACKOFF);
+        JdbcOutbox.FailureResult result = outbox.failWithBackoff(event, code, MAX_ATTEMPTS, FIRST_BACKOFF);
+        if (result == JdbcOutbox.FailureResult.CLAIM_LOST) {
+            return;
+        }
+        boolean gaveUp = result == JdbcOutbox.FailureResult.GAVE_UP;
         reports.attemptFailed(event, code, gaveUp);
         log.warn("analysis event={} attempt {} failed with {}{}", event.id(), event.retryCount() + 1, code,
                 gaveUp ? " (gave up)" : "");
