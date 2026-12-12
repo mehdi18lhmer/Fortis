@@ -6,9 +6,9 @@ confirms or fills in every field before anything becomes a subscription.
 
 What these checks establish, and what they do not:
 
-- A value must be written in its own quote (amount by value, renewal date by calendar date, merchant and plan as
-  text) and the quote must carry the right KIND of evidence (a currency for an amount, a period word for a billing
-  cycle, a forward-looking word for a renewal date).
+- A value must be written in its own quote (amount by value, dates by calendar date, merchant and plan as text) and
+  the quote must carry the right KIND of evidence (a currency for an amount, a period word for a billing cycle, a
+  forward-looking word for a renewal date).
 - They cannot tell a true statement from a false one that is written in the same shape. In particular, an
   injected line that looks exactly like a billing line passes them (offline case d24). Protection against prompt
   injection is therefore PARTIAL: the prompt, the receipt fence, these checks and the user's review together.
@@ -311,6 +311,16 @@ def dates_in(quote: str) -> tuple[list[tuple[int, int, date]], list[tuple[int, i
             elif options:
                 ambiguous.append((m.start(), m.end(), options))
     return clear, ambiguous
+
+
+def date_in_quote_problem(value: date, quote: str) -> str | None:
+    """None when ``value`` is written unambiguously in ``quote``; otherwise a reason code."""
+    clear, ambiguous = dates_in(quote)
+    if any(day == value for _, _, day in clear):
+        return None
+    if any(value in options for _, _, options in ambiguous):
+        return "AMBIGUOUS_DATE"
+    return "NOT_IN_QUOTE"
 
 
 # ---- R2: positive renewal evidence --------------------------------------------------------------------------

@@ -246,7 +246,7 @@ def _problem(name: str, value: str, quote: str, text: str) -> str | None:
             return "MALFORMED"
         if name == "renewal_date":
             return evidence.renewal_date_problem(day, quote)
-        return None
+        return evidence.date_in_quote_problem(day, quote)
     return "MALFORMED"
 
 

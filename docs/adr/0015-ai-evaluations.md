@@ -138,7 +138,7 @@ The tests set no accuracy target, because §14 says targets come from pilot eval
     - Lines addressed to the AI are refused in English, French and Arabic (d21–d23).
     - Arabic decimal separators are not misread (d26).
     - An unlabelled amount that conflicts with a labelled total is refused (d33); a legitimate multi-total receipt is kept (d29).
-    - **Added in discovery-agent-0.4.0:** an explicitly stated payment date is extracted as `charge_date`, separate from `renewal_date` (d06). The date is grounded and format-checked, but its payment meaning is not independently verified; the user review remains authoritative.
+    - **Added in discovery-agent-0.4.0:** an explicitly stated payment date is extracted as `charge_date`, separate from `renewal_date` (d06). The date is grounded, unambiguous and format-checked, but its payment meaning is not independently verified; the user review remains authoritative.
 
     Still open:
     - The `is_subscription_receipt` flag cannot be overruled (d05; the abstention rule waits for a decision on backend user review).
